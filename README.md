@@ -4,6 +4,10 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı 6 eksenli robot kol. Mekanik CAD, ko
 
 > **Durum:** Tasarım aşaması. Bazı değerler henüz doğrulanmadı, bkz. [Açık konular](#açık-konular).
 
+## Prototip 1 kapsamı
+
+İlk prototip **yalnızca J1–J3** (3x NEMA17 + 3x TMC2209). Servolar (J4, J5, gripper) bu aşamada yok. Firmware ve HMI buna göre 3 eksenli.
+
 ## Özet
 
 | Özellik | Değer |
@@ -45,7 +49,7 @@ flowchart LR
 | Klasör | İçerik |
 |---|---|
 | [`CLAUDE.md`](CLAUDE.md) | Donanım/mekanik proje bağlamı ve çalışma kuralları |
-| [`hmi/`](hmi) | Windows HMI ve kontrol uygulaması ([spesifikasyon](hmi/CLAUDE.md)) |
+| [`hmi/`](hmi) | Windows HMI (Python/PySide6). Çalıştırma: [`hmi/README.md`](hmi/README.md), spesifikasyon: [`hmi/CLAUDE.md`](hmi/CLAUDE.md) |
 | [`mechanical/`](mechanical) | CAD dosyaları, STL, dişli parametreleri |
 | [`electronics/`](electronics) | Şema, pin haritası, BOM |
 | [`firmware/`](firmware) | ESP32 firmware (IK, STEP/PWM üretimi) |
@@ -59,7 +63,7 @@ flowchart LR
 
 ## Elektronik
 
-- Pin haritası **öneri** aşamasında (ESP32 DevKit): J1 STEP/DIR 25/26, J2 27/14, J3 32/33, EN 13, servolar 18/19/21, joystick 34/35/23, E-Stop girişi 4. Ayrıntı: [`firmware/src/config.h`](firmware/src/config.h).
+- Pin haritası **öneri** aşamasında (ESP32 DevKit): J1 STEP/DIR 25/26, J2 27/14, J3 32/33, EN 13, joystick Y/SW 35/23, E-Stop girişi 4 (servo pinleri prototip 1'de yok). Ayrıntı: [`firmware/src/config.h`](firmware/src/config.h).
 - Adım/derece (200 adım/tur, 38.4:1): 1/8 mikroadım = 170.667, 1/16 = 341.333.
 - Her TMC2209 VM girişine en az 100 µF / 35 V kapasitör, ortak GND, servo hattı ESP32 beslemesinden ayrı filtrelenir.
 - Enkoder (AS5600) kullanılmayacak, ilk baskıda limit switch yok. Açılışta joystick ile elle homing gerekir.

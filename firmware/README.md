@@ -1,6 +1,8 @@
 # Firmware (ESP32)
 
-PlatformIO, Arduino framework. Kütüphaneler: FastAccelStepper (donanım darbe üretimi), ESP32Servo.
+PlatformIO, Arduino framework. Kütüphane: FastAccelStepper (donanım darbe üretimi).
+
+**Prototip 1 kapsamı: yalnızca J1–J3.** Servolar (J4, J5, gripper) ve ilgili komutlar sonraki prototipe bırakıldı.
 
 > **Durum:** İskelet. Henüz derlenmedi ve donanımda test edilmedi. Pin haritası ve limitler **öneri**, `src/config.h` içinde.
 
@@ -17,11 +19,10 @@ pio device monitor        # 115200
 - Açılışta sürücüler kapalı (EN = HIGH), durum `NEEDS_HOME`.
 - Enkoder ve limit switch olmadığı için homing elle yapılır: `EN 1` → joystick veya `JOG` ile eklemleri sıfır poza getir → `ZERO`.
 - `ZERO` öncesi soft limit ve `MOVEJ` devre dışıdır (konum bilinmiyor).
-- Joystick: Y ekseni seçili eklemi sürer, buton eklemi seçer (J1 → J6 döngüsü). Joystick bırakılınca 150 ms içinde durur.
+- Joystick: Y ekseni seçili eklemi sürer, buton eklemi seçer (J1 → J3 döngüsü). Joystick bırakılınca 150 ms içinde durur.
 - Jog "dead-man" mantığındadır: her `JOG` komutu bir TTL (varsayılan 150 ms, en fazla 300 ms) verir, yenilenmezse eklem durur.
 - Heartbeat: ilk `HB` alındıktan sonra 600 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur).
 - `ESTOP` anında durdurur, alarm kilitlidir. `CLEAR` olmadan hareket komutları reddedilir.
-- Servolar 60 °/s hızla yumuşatılır (akım sıçramasını azaltmak için). Açılışta servolar 90°'ye gider.
 
 ## Seri komutlar (satır sonu `\n`)
 
@@ -34,13 +35,12 @@ pio device monitor        # 115200
 | `EN 0/1` | Sürücüleri kapat/aç |
 | `ZERO` | Mevcut step eklem konumunu 0° yap, homing tamam |
 | `SPEED p` | Hız çarpanı %10–%100 |
-| `JOG j v [ttl]` | j = 1..6, v = -1..1 (hız oranı), ttl ms (yanıt yok) |
-| `MOVEJ a1 a2 a3 [a4 a5 g]` | Derece cinsinden eklem hedefi, J1–J3 aynı anda varır |
-| `SERVO k açı` | k = 4, 5, 6 (J4, J5, Gripper) |
+| `JOG j v [ttl]` | j = 1..3, v = -1..1 (hız oranı), ttl ms (yanıt yok) |
+| `MOVEJ a1 a2 a3` | Derece cinsinden eklem hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
-| `TLM ms` | Periyodik telemetri (0 = kapalı), biçim: `T,ms,durum,j1,j2,j3,s4,s5,g` |
+| `TLM ms` | Periyodik telemetri (0 = kapalı), biçim: `T,ms,durum,j1,j2,j3,en,homed` |
 
-Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `SERVO_LIMIT`, `JOINT`, `ARGS`, `UNKNOWN`). Alarmlar `ALARM ...` satırıdır.
+Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `JOINT`, `ARGS`, `UNKNOWN`). Alarmlar `ALARM ...` satırıdır.
 
 ## Adım hesabı
 

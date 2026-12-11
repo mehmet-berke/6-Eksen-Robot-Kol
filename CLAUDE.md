@@ -9,6 +9,10 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD ve kontrol el
 - "Açık konular" bölümündeki değerleri doğrulanmış kabul etme.
 - "Öneri" etiketli bilgiler henüz onaylanmadı.
 
+## Prototip 1 kapsamı
+
+İlk prototip yalnızca J1–J3 (NEMA17 + TMC2209). Servolar (J4, J5, gripper) kapsam dışı. Firmware ve HMI 3 eksenli.
+
 ## Yol haritası
 
 ```mermaid

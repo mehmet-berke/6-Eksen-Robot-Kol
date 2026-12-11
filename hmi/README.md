@@ -1,0 +1,63 @@
+# Robot Kol HMI (Prototip 1: J1–J3)
+
+Windows masaüstü kontrol arayüzü. Python 3.10+ ve PySide6. Mimari ve güvenlik kuralları: [`CLAUDE.md`](CLAUDE.md).
+
+## Çalıştırma (Windows)
+
+1. [Python 3.10+](https://www.python.org/downloads/) kur (kurulumda **"Add python.exe to PATH"** işaretli olsun).
+2. `hmi/run_hmi.bat` dosyasına çift tıkla. İlk çalıştırmada sanal ortam ve bağımlılıklar otomatik kurulur.
+3. Donanım olmadan denemek için üst bardaki port listesinden **MOCK** seçip **Bağlan**. Ya da `run_hmi.bat --mock`.
+
+Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requirements.txt && .venv\Scripts\python -m robot_hmi`
+
+## Gerçek robota bağlanma
+
+1. ESP32'ye `firmware/` yüklü olmalı (115200 baud).
+2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
+3. **Motorlar** düğmesiyle sürücüleri aç.
+4. Homing: kolu jog düğmeleriyle (veya firmware'deki joystick ile) sıfır pozisyona getir, **ZERO**'ya bas.
+5. Sonra **MoveJ** ile açı hedefi ver.
+
+## Arayüz
+
+| Bölüm | İşlev |
+|---|---|
+| Üst bar | Port, bağlantı, FSM durumu, telemetri Hz, hız çarpanı (%10–100), **E-STOP** |
+| Eklem Jog | J1–J3 basılı-tut butonları, açı göstergesi, limit çubuğu |
+| Kontrol | Motor aç/kapa, ZERO, STOP, CLEAR FAULT |
+| Eklem Hedefi | MoveJ, SafetyValidator engel sebebini gösterir |
+| Canlı grafik | Son 10 sn eklem açıları, 30 FPS, 50 Hz telemetri |
+| Alarmlar | Kilitli alarmlar, CLEAR FAULT'a kadar hareket bloke |
+| Seri konsol | Ham trafik ve komut girişi (hareket komutları Safety Gate'ten geçer) |
+| Simülasyon menüsü | MOCK'ta heartbeat düşürme ve kablo çekme (fault injection) |
+
+## Güvenlik davranışları
+
+- **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında. Görev durdurma → TX kuyruğu temizleme → 3x `ESTOP` (P0).
+- **Dead-man jog:** Buton basılıyken 75 ms'de bir `JOG` (TTL 150 ms). Buton bırakılınca, pencere odağı kaybolunca veya limit/alarm olunca `STOP`.
+- **Heartbeat:** 200 ms'de bir `HB`. Firmware 600 ms alamazsa `FAULT_COMM` (kontrollü duruş, tork tutulur).
+- **Kilitli alarm:** `ESTOP`, `FAULT_COMM`, bağlantı kopması. `CLEAR FAULT` olmadan hareket yok.
+- **Kablo kopması:** Algılanır, alarm verilir, port listesi 2 sn'de bir yenilenir, yeniden bağlanabilirsin.
+- Yakalanmayan hatalar `%APPDATA%\RobotHMI\logs\hmi.log` dosyasına yazılır ve acil duruş denenir.
+
+## Katmanlar
+
+```
+robot_hmi/
+  config.py       Domain: eklem limitleri, zamanlamalar
+  protocol.py     ASCII protokol (ileride binary ICD + CRC16)
+  safety.py       SafetyValidator (soft limit, kilit, enable)
+  store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer
+  transport.py    ITransport, SerialTransport, MockRobotTransport
+  controller.py   I/O worker thread, öncelikli TX kuyruğu, heartbeat, alarm
+  ui/             PySide6 arayüz (UI thread yalnızca snapshot okur)
+tests/            pytest (protokol, kuyruk, mock FSM, safety, uçtan uca)
+```
+
+## Testler
+
+`run_tests.bat` veya `python -m pytest -q tests`
+
+## Kapsam dışı (sonraki fazlar)
+
+Binary ICD/CRC16, kinematik (FK/IK), Teach & Playback, CSV oturum kaydı, 3D dijital ikiz, installer. Servo/gripper prototip 1'de yok.

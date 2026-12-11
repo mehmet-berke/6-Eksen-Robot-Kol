@@ -1,9 +1,8 @@
 // 6 Eksen Robot Kol - ESP32 firmware iskeleti
-// 3x step (J1..J3, TMC2209 STEP/DIR) + 3x servo (J4, J5, Gripper)
+// PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Servo yok.
 // Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. firmware/README.md)
 #include <Arduino.h>
 #include <FastAccelStepper.h>
-#include <ESP32Servo.h>
 #include "config.h"
 
 enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_FAULT_COMM, ST_ESTOP };
@@ -11,7 +10,6 @@ static const char* STATE_NAME[] = {"NEEDS_HOME", "READY", "MOVING", "FAULT_COMM"
 
 static FastAccelStepperEngine engine;
 static FastAccelStepper* st[3];
-static Servo servo[3];
 
 static State state = ST_NEEDS_HOME;
 static bool homed = false;          // ZERO komutu alındı mı
@@ -22,13 +20,11 @@ static bool hbSeen = false;
 static uint32_t tlmPeriodMs = 0;
 static uint32_t lastTlmMs = 0;
 
-// Jog durumu: 0..2 step, 3..5 servo
-static float jogVel[6] = {0};              // -1..1
-static uint32_t jogEndMs[6] = {0};
-static float servoCur[3], servoTgt[3];
+static float jogVel[3] = {0};              // -1..1
+static uint32_t jogEndMs[3] = {0};
 
 static bool jogActive(uint32_t now) {
-  for (int i = 0; i < 6; i++) if (jogVel[i] != 0 && (int32_t)(jogEndMs[i] - now) > 0) return true;
+  for (int i = 0; i < 3; i++) if (jogVel[i] != 0 && (int32_t)(jogEndMs[i] - now) > 0) return true;
   return false;
 }
 
@@ -39,14 +35,11 @@ static void setEnable(bool on) {
   digitalWrite(EN_PIN, on ? LOW : HIGH);   // aktif LOW
 }
 
-static void stopStepper(int i, bool hard) {
-  if (hard) st[i]->forceStop(); else st[i]->stopMove();
-}
-
 static void stopAll(bool hard) {
-  for (int i = 0; i < 3; i++) stopStepper(i, hard);
-  for (int i = 0; i < 6; i++) jogVel[i] = 0;
-  for (int k = 0; k < 3; k++) servoTgt[k] = servoCur[k];
+  for (int i = 0; i < 3; i++) {
+    if (hard) st[i]->forceStop(); else st[i]->stopMove();
+    jogVel[i] = 0;
+  }
 }
 
 static void applySpeed(int i, float degPerSec, float accDegS2) {
@@ -56,7 +49,7 @@ static void applySpeed(int i, float degPerSec, float accDegS2) {
 }
 
 static void triggerEstop(const char* why) {
-  stopAll(true);                 // P0: anında dur, kuyruk temizlenir
+  stopAll(true);                 // P0: anında dur
   state = ST_ESTOP;
   Serial.printf("ALARM ESTOP %s\n", why);
 }
@@ -75,47 +68,27 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now) {
   ttl = min(ttl, JOG_TTL_MAX_MS);
   jogVel[j] = v;
   jogEndMs[j] = now + ttl;
-  if (j < 3) {
-    if (v == 0) { st[j]->stopMove(); return; }
-    float pct = speedPct / 100.0f;
-    applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct, MAX_ACC_DEG_S2[j] * pct);
-    if (v > 0) st[j]->runForward(); else st[j]->runBackward();
-  }
+  if (v == 0) { st[j]->stopMove(); return; }
+  float pct = speedPct / 100.0f;
+  applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct, MAX_ACC_DEG_S2[j] * pct);
+  if (v > 0) st[j]->runForward(); else st[j]->runBackward();
 }
 
-static void jogService(uint32_t dt, uint32_t now) {
-  for (int j = 0; j < 6; j++) {
+static void jogService(uint32_t now) {
+  for (int j = 0; j < 3; j++) {
     if (jogVel[j] == 0) continue;
-    bool expired = (int32_t)(jogEndMs[j] - now) <= 0;
-    if (j < 3) {
-      if (expired) { st[j]->stopMove(); jogVel[j] = 0; continue; }
-      if (homed) {                                // soft limit (konum ancak homing sonrası bilinir)
-        float d = stepDeg(j);
-        if ((jogVel[j] > 0 && d >= MAX_DEG[j]) || (jogVel[j] < 0 && d <= MIN_DEG[j])) {
-          st[j]->stopMove(); jogVel[j] = 0;
-        }
+    if ((int32_t)(jogEndMs[j] - now) <= 0) { st[j]->stopMove(); jogVel[j] = 0; continue; }
+    if (homed) {                                  // soft limit (konum ancak homing sonrası bilinir)
+      float d = stepDeg(j);
+      if ((jogVel[j] > 0 && d >= MAX_DEG[j]) || (jogVel[j] < 0 && d <= MIN_DEG[j])) {
+        st[j]->stopMove(); jogVel[j] = 0;
       }
-    } else {
-      int k = j - 3;
-      if (expired) { jogVel[j] = 0; continue; }
-      float step = jogVel[j] * SERVO_MAX_RATE_DEG_S * (speedPct / 100.0f) * dt / 1000.0f;
-      servoTgt[k] = constrain(servoTgt[k] + step, SERVO_MIN_DEG[k], SERVO_MAX_DEG[k]);
     }
   }
 }
 
-static void servoService(uint32_t dt) {
-  float maxStep = SERVO_MAX_RATE_DEG_S * dt / 1000.0f;
-  for (int k = 0; k < 3; k++) {
-    float diff = servoTgt[k] - servoCur[k];
-    if (fabsf(diff) < 0.05f) continue;
-    servoCur[k] += constrain(diff, -maxStep, maxStep);
-    servo[k].write((int)lroundf(servoCur[k]));
-  }
-}
-
 // ---------------- Joystick (elle jog / homing) ----------------
-static int joySel = 0;                 // 0..5
+static int joySel = 0;                 // 0..2
 static int joyCenter = 2048;
 static bool joyLastSw = true;
 static uint32_t joyDebounce = 0;
@@ -123,12 +96,12 @@ static uint32_t joyDebounce = 0;
 static void joystickService(uint32_t now) {
   bool sw = digitalRead(JOY_SW);
   if (!sw && joyLastSw && now - joyDebounce > 250) {
-    joySel = (joySel + 1) % 6;
+    joySel = (joySel + 1) % 3;
     joyDebounce = now;
     Serial.printf("JOY SEL J%d\n", joySel + 1);
   }
   joyLastSw = sw;
-  if (latched() || jogActive(now)) return;   // PC jog varsa joystick devre dışı
+  if (latched() || jogActive(now) || !motorsEnabled) return;   // PC jog varsa joystick devre dışı
   int d = analogRead(JOY_Y) - joyCenter;
   if (abs(d) < JOY_DEADZONE) return;
   setJog(joySel, constrain(d / 2000.0f, -1.0f, 1.0f), JOG_TTL_DEFAULT, now);
@@ -139,15 +112,13 @@ static void reply(bool ok, const char* msg = "") {
   Serial.printf(ok ? "OK %s\n" : "ERR %s\n", msg);
 }
 
-static void doMoveJ(float* a, int n, uint32_t now) {
+static void doMoveJ(float* a, int n) {
   if (latched()) { reply(false, "LATCHED"); return; }
   if (!homed) { reply(false, "NOT_HOMED"); return; }
   if (!motorsEnabled) { reply(false, "DISABLED"); return; }
-  if (n < 3) { reply(false, "ARGS"); return; }
+  if (n != 3) { reply(false, "ARGS"); return; }
   for (int i = 0; i < 3; i++)                      // SafetyValidator: soft limit
     if (a[i] < MIN_DEG[i] || a[i] > MAX_DEG[i]) { reply(false, "SOFT_LIMIT"); return; }
-  for (int k = 0; k < n - 3 && k < 3; k++)
-    if (a[3 + k] < SERVO_MIN_DEG[k] || a[3 + k] > SERVO_MAX_DEG[k]) { reply(false, "SERVO_LIMIT"); return; }
 
   float pct = speedPct / 100.0f, dist[3], tMax = 0;
   for (int i = 0; i < 3; i++) {
@@ -161,7 +132,6 @@ static void doMoveJ(float* a, int n, uint32_t now) {
     applySpeed(i, v, MAX_ACC_DEG_S2[i] * pct * scale);
     st[i]->moveTo((int32_t)lroundf(a[i] * STEPS_PER_DEG));
   }
-  for (int k = 0; k < n - 3 && k < 3; k++) servoTgt[k] = a[3 + k];
   reply(true, "MOVEJ");
 }
 
@@ -205,18 +175,12 @@ static void handleLine(char* line) {
   }
   if (!strcmp(cmd, "JOG") && n >= 2) {
     int j = (int)arg[0] - 1;
-    if (j < 0 || j > 5) { reply(false, "JOINT"); return; }
-    if (j < 3 && !motorsEnabled) { reply(false, "DISABLED"); return; }
+    if (j < 0 || j > 2) { reply(false, "JOINT"); return; }
+    if (!motorsEnabled) { reply(false, "DISABLED"); return; }
     setJog(j, arg[1], n >= 3 ? (uint32_t)arg[2] : JOG_TTL_DEFAULT, now);
     return;                                                              // jog tick'e yanıt verilmez
   }
-  if (!strcmp(cmd, "MOVEJ")) { doMoveJ(arg, n, now); return; }
-  if (!strcmp(cmd, "SERVO") && n >= 2) {
-    int k = (int)arg[0] - 4;
-    if (k < 0 || k > 2) { reply(false, "JOINT"); return; }
-    servoTgt[k] = constrain(arg[1], SERVO_MIN_DEG[k], SERVO_MAX_DEG[k]);
-    reply(true, "SERVO"); return;
-  }
+  if (!strcmp(cmd, "MOVEJ")) { doMoveJ(arg, n); return; }
   reply(false, "UNKNOWN");
 }
 
@@ -230,11 +194,12 @@ static void readSerial() {
   }
 }
 
+// T,ms,durum,j1,j2,j3,en,homed
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
-  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f\n", (unsigned long)now, STATE_NAME[state],
-                stepDeg(0), stepDeg(1), stepDeg(2), servoCur[0], servoCur[1], servoCur[2]);
+  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d\n", (unsigned long)now, STATE_NAME[state],
+                stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed);
 }
 
 void setup() {
@@ -252,19 +217,11 @@ void setup() {
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
     applySpeed(i, MAX_VEL_DEG_S[i] * 0.5f, MAX_ACC_DEG_S2[i]);
   }
-  ESP32PWM::allocateTimer(0); ESP32PWM::allocateTimer(1);
-  for (int k = 0; k < 3; k++) {
-    servo[k].setPeriodHertz(50);
-    servo[k].attach(SERVO_PIN[k], SERVO_US_MIN, SERVO_US_MAX);
-    servoCur[k] = servoTgt[k] = SERVO_INIT_DEG[k];
-    servo[k].write((int)SERVO_INIT_DEG[k]);
-  }
-  Serial.println("BOOT robot-kol fw0.1 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.2 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
 }
 
 void loop() {
-  static uint32_t lastMs = millis();
-  uint32_t now = millis(), dt = now - lastMs; lastMs = now;
+  uint32_t now = millis();
 
   readSerial();
 
@@ -272,8 +229,7 @@ void loop() {
   if (hbSeen && !latched() && now - lastHbMs > HB_TIMEOUT_MS) triggerCommFault();
 
   if (!latched()) joystickService(now);
-  jogService(dt, now);
-  servoService(dt);
+  jogService(now);
 
   if (!latched()) {
     bool moving = jogActive(now);
