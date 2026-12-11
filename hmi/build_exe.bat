@@ -2,6 +2,12 @@
 REM RobotHMI.exe uretir. Bir kez calistir, cikti: dist\\RobotHMI.exe
 setlocal
 cd /d "%~dp0"
+if not exist requirements.txt (
+    echo HATA: Bu dosya tek basina calistirilamaz. Tum repo klasoru gerekli.
+    echo GitHub ^> Code ^> Download ZIP, zip i cikar, hmi klasorundeki bat dosyasini ORADAN calistir.
+    pause
+    exit /b 1
+)
 
 if not exist .venv (
     echo [1/3] Sanal ortam olusturuluyor...

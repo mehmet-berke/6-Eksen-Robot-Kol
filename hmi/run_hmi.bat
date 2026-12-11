@@ -2,6 +2,12 @@
 REM Robot Kol HMI - ilk calistirmada sanal ortam kurar, sonra uygulamayi acar.
 REM Kullanim: cift tikla  |  Simulasyon icin: run_hmi.bat --mock
 cd /d "%~dp0"
+if not exist requirements.txt (
+    echo HATA: Bu dosya tek basina calistirilamaz. Tum repo klasoru gerekli.
+    echo GitHub ^> Code ^> Download ZIP, zip i cikar, hmi klasorundeki bat dosyasini ORADAN calistir.
+    pause
+    exit /b 1
+)
 if not exist .venv (
     echo [1/2] Sanal ortam olusturuluyor...
     py -3 -m venv .venv || (echo Python 3.10+ kurulu degil: https://www.python.org/downloads/ & pause & exit /b 1)
