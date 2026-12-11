@@ -10,6 +10,16 @@ Windows masaüstü kontrol arayüzü. Python 3.10+ ve PySide6. Mimari ve güvenl
 
 Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requirements.txt && .venv\Scripts\python -m robot_hmi`
 
+## Tek dosya .exe oluşturma (Windows)
+
+Kaynak kurmadan çalışan tek bir `RobotHMI.exe` istersen:
+
+1. `hmi/build_exe.bat` dosyasına çift tıkla.
+2. Betik sanal ortamı, bağımlılıkları ve PyInstaller'ı kurar, sonra exe'yi derler (birkaç dakika sürer, ~90 MB).
+3. Biter bitmez `dist` klasörü açılır. **`dist\RobotHMI.exe`** çift tıkla ve kullan; Python kurulu olmayan Windows'ta da çalışır.
+
+Not: exe yalnızca Windows'ta Windows için derlenir; hazır exe repoda tutulmaz (her derlemede yeniden üretilir).
+
 ## Gerçek robota bağlanma
 
 1. ESP32'ye `firmware/` yüklü olmalı (115200 baud).
