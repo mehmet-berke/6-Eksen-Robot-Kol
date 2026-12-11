@@ -112,6 +112,17 @@ QSlider::handle:horizontal {{ background: {TEXT}; width: 14px; height: 14px; mar
     border-radius: 7px; border: 2px solid {ACCENT}; }}
 QSlider::handle:horizontal:hover {{ background: {ACCENT}; }}
 
+QTabWidget::pane {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; top: -1px; }}
+QTabBar::tab {{ background: {CARD_HI}; color: {TEXT_DIM}; padding: 7px 18px; border: 1px solid {BORDER};
+    border-bottom: none; border-top-left-radius: 7px; border-top-right-radius: 7px; margin-right: 3px;
+    font-weight: 600; }}
+QTabBar::tab:selected {{ background: {ACCENT_DK}; color: {TEXT}; border-color: {ACCENT}; }}
+QTabBar::tab:hover {{ color: {TEXT}; }}
+QCheckBox {{ color: {TEXT_DIM}; spacing: 7px; }}
+QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid {BORDER_HI}; border-radius: 3px;
+    background: {BG2}; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
+
 QStatusBar {{ background: {CARD}; color: {TEXT_DIM}; border-top: 1px solid {BORDER}; }}
 QStatusBar::item {{ border: none; }}
 QMenuBar {{ background: {CARD}; color: {TEXT_DIM}; border-bottom: 1px solid {BORDER}; }}

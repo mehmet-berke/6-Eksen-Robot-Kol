@@ -74,7 +74,8 @@ flowchart LR
 - Ters kinematik ESP32 üzerinde çalışacak (tasarım bittikten sonra).
 - Nokta tipleri: `1 = tut`, `2 = ara nokta`, `3 = bırak`.
 - Bağlantı kabloyla, Wi-Fi yok.
-- Windows HMI mimarisi, güvenlik kuralları, ICD ve 6 fazlı iş planı: [`hmi/CLAUDE.md`](hmi/CLAUDE.md).
+- Windows HMI: jog, MoveJ, **ters kinematik (XYZ)** ve **motorlarla 1:1 hareket eden 3B dijital ikiz**. Çalıştırma: [`hmi/README.md`](hmi/README.md).
+- Kinematik varsayımları (STEP'ten): taban→omuz 163 mm, J2→J3 246 mm, J3→TCP ~190 mm (öneri). Gerçek STL giydirme: [`hmi/robot_hmi/assets/meshes/README.md`](hmi/robot_hmi/assets/meshes/README.md).
 
 ## Açık konular
 

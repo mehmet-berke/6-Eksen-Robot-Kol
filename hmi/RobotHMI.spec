@@ -17,7 +17,7 @@ a = Analysis(
     ["run.py"],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[("robot_hmi/assets", "robot_hmi/assets")],
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

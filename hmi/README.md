@@ -36,7 +36,9 @@ Not: exe yalnızca Windows'ta Windows için derlenir; hazır exe repoda tutulmaz
 | Eklem Jog | J1–J3 basılı-tut butonları, açı göstergesi, limit çubuğu |
 | Kontrol | Motor aç/kapa, ZERO, STOP, CLEAR FAULT |
 | Eklem Hedefi | MoveJ, SafetyValidator engel sebebini gösterir |
-| Canlı grafik | Son 10 sn eklem açıları, 30 FPS, 50 Hz telemetri |
+| 3B Dijital İkiz | Robotun gerçek link ölçüleriyle 3B modeli, motorlarla 1:1, hedef önizleme (ghost), TCP izi; fare ile döndür/yakınlaş |
+| Kartezyen hedef | X,Y,Z gir → ters kinematik → MoveJ; dirsek yukarı/aşağı |
+| Canlı grafik | Son 10 sn eklem açıları (ayrı sekme) |
 | Alarmlar | Kilitli alarmlar, CLEAR FAULT'a kadar hareket bloke |
 | Seri konsol | Ham trafik ve komut girişi (hareket komutları Safety Gate'ten geçer) |
 | Simülasyon menüsü | MOCK'ta heartbeat düşürme ve kablo çekme (fault injection) |
@@ -50,17 +52,31 @@ Not: exe yalnızca Windows'ta Windows için derlenir; hazır exe repoda tutulmaz
 - **Kablo kopması:** Algılanır, alarm verilir, port listesi 2 sn'de bir yenilenir, yeniden bağlanabilirsin.
 - Yakalanmayan hatalar `%APPDATA%\RobotHMI\logs\hmi.log` dosyasına yazılır ve acil duruş denenir.
 
+## Kinematik ve 3B ikiz
+
+- **Model:** 3R eklemli kol (`kinematics.py`, saf numpy). İleri kinematik (FK) ve
+  analitik ters kinematik (IK, dirsek yukarı/aşağı, mevcut açıya en yakın çözüm).
+- **Parametreler:** `assets/robot_config.json` — `h1` (taban→omuz), `l2` (J2→J3),
+  `l3` (J3→TCP) ve eklem yön/ofset eşleştirmesi. Varsayılanlar STEP'ten alındı,
+  `l3` ve ZERO duruşu tasarım kesinleşince güncellenecek (**öneri**).
+- **3B ikiz:** `viewer3d.py` — OpenGL'siz yazılımsal çizim (her Windows'ta çalışır).
+  Telemetriyi okur, FK ile kolu kurar, motorlarla 1:1 hareket eder.
+- **Gerçek STL'yi giydirme:** `assets/meshes/README.md`.
+- IK, gönderilmeden önce `SafetyValidator`'dan geçer (limit/enable/homing).
+
 ## Katmanlar
 
 ```
 robot_hmi/
   config.py       Domain: eklem limitleri, zamanlamalar
+  kinematics.py   FK / analitik IK (3R), robot_config yükleme
   protocol.py     ASCII protokol (ileride binary ICD + CRC16)
   safety.py       SafetyValidator (soft limit, kilit, enable)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer
   transport.py    ITransport, SerialTransport, MockRobotTransport
   controller.py   I/O worker thread, öncelikli TX kuyruğu, heartbeat, alarm
-  ui/             PySide6 arayüz (UI thread yalnızca snapshot okur)
+  ui/             PySide6 arayüz + scene3d/viewer3d (yazılımsal 3B)
+  assets/         robot_config.json, meshes/
 tests/            pytest (protokol, kuyruk, mock FSM, safety, uçtan uca)
 ```
 
@@ -70,4 +86,4 @@ tests/            pytest (protokol, kuyruk, mock FSM, safety, uçtan uca)
 
 ## Kapsam dışı (sonraki fazlar)
 
-Binary ICD/CRC16, kinematik (FK/IK), Teach & Playback, CSV oturum kaydı, 3D dijital ikiz, installer. Servo/gripper prototip 1'de yok.
+Binary ICD/CRC16, Teach & Playback, CSV oturum kaydı, gerçek STL giydirme, installer, MoveL (düz çizgi). Servo/gripper prototip 1'de yok.

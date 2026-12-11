@@ -4,16 +4,18 @@ import threading
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QKeyEvent
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QComboBox, QDoubleSpinBox, QFrame,
-                               QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QSlider,
-                               QSplitter, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton,
+                               QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 from ..config import JOINTS, N_JOINTS, UI_FPS, LATCHED_STATES
 from ..controller import RobotController
+from ..kinematics import load_model
 from ..store import LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import theme
+from .viewer3d import Viewer3D
 from .widgets import JointRow, StatusLed
 
 MOCK_LABEL = "MOCK — simülatör (donanımsız)"
@@ -55,8 +57,9 @@ class MainWindow(QMainWindow):
     def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController):
         super().__init__()
         self.store, self.ring, self.log, self.ctl = store, ring, log, ctl
+        self.model = load_model()
         self.setWindowTitle("Robot Kol HMI  ·  Prototip 1 (J1–J3)")
-        self.resize(1320, 820)
+        self.resize(1340, 840)
         self._log_count = 0
         self._alarm_key = None
         self._connecting = False
@@ -188,12 +191,43 @@ class MainWindow(QMainWindow):
         self.lbl_move = QLabel(""); self.lbl_move.setObjectName("faint"); self.lbl_move.setWordWrap(True)
         ml.addWidget(self.lbl_move, N_JOINTS + 1, 0, 1, 2)
         v.addWidget(m)
+
+        k = QGroupBox("KARTEZYEN HEDEF  ·  ters kinematik"); kl = QGridLayout(k); kl.setSpacing(8)
+        reach = self.model.max_reach() + self.model.h1
+        self.xyz = []
+        for i, (lab, lo, hi) in enumerate((("X", -reach, reach), ("Y", -reach, reach),
+                                           ("Z", 0.0, reach))):
+            kl.addWidget(QLabel(lab), i, 0)
+            sp = QDoubleSpinBox(); sp.setRange(lo, hi); sp.setDecimals(0); sp.setSuffix(" mm")
+            sp.setSingleStep(5.0); self.xyz.append(sp); kl.addWidget(sp, i, 1)
+        kl.addWidget(QLabel("Dirsek"), N_JOINTS, 0)
+        self.elbow = QComboBox(); self.elbow.addItems(["En yakın", "Yukarı", "Aşağı"])
+        kl.addWidget(self.elbow, N_JOINTS, 1)
+        bt = QPushButton("Mevcut TCP'yi al"); bt.clicked.connect(self._copy_tcp)
+        self.btn_ik = QPushButton("Git  ·  IK ile ▶"); self.btn_ik.setObjectName("primary")
+        self.btn_ik.clicked.connect(self._do_ik)
+        kl.addWidget(bt, N_JOINTS + 1, 0); kl.addWidget(self.btn_ik, N_JOINTS + 1, 1)
+        self.chk_ghost = QCheckBox("Hedefi 3B'de önizle (ghost)"); self.chk_ghost.setChecked(True)
+        self.chk_ghost.toggled.connect(self._ghost_toggle)
+        kl.addWidget(self.chk_ghost, N_JOINTS + 2, 0, 1, 2)
+        self.lbl_ik = QLabel(""); self.lbl_ik.setObjectName("faint"); self.lbl_ik.setWordWrap(True)
+        kl.addWidget(self.lbl_ik, N_JOINTS + 3, 0, 1, 2)
+        v.addWidget(k)
         v.addStretch(1)
         return w
 
     # ================================================================= sağ panel
     def _build_right(self) -> QWidget:
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10)
+
+        self.tabs = QTabWidget()
+        self.viewer = Viewer3D(self.model)
+        tv = QWidget(); tv.setStyleSheet(f'background:{theme.CARD};border-radius:8px;')
+        tvl = QVBoxLayout(tv); tvl.setContentsMargins(8, 8, 8, 6)
+        tvl.addWidget(self.viewer)
+        hint = QLabel("Sol-sürükle: döndür · tekerlek: yakınlaş · sağ-sürükle: kaydır")
+        hint.setObjectName("faint"); tvl.addWidget(hint)
+        self.tabs.addTab(tv, "3B Dijital İkiz")
 
         g = QGroupBox("CANLI EKLEM AÇILARI  ·  son 10 sn"); gl = QVBoxLayout(g)
         pg.setConfigOptions(antialias=True)
@@ -212,7 +246,9 @@ class MainWindow(QMainWindow):
             cur = self.plot.plot(pen=pg.mkPen(col, width=2), name=f"{j.key} {j.name}")
             self.curves.append(cur)
         gl.addWidget(self.plot)
-        v.addWidget(g, 3)
+        self.tabs.addTab(g, "Açı Grafiği")
+        self.tabs.currentChanged.connect(self._on_tab)
+        v.addWidget(self.tabs, 3)
 
         lower = QHBoxLayout(); lower.setSpacing(10)
         a = QGroupBox("ALARMLAR  ·  kilitli"); al = QVBoxLayout(a)
@@ -279,8 +315,46 @@ class MainWindow(QMainWindow):
             sp.setValue(a)
 
     def _do_move(self):
-        r = self.ctl.move_j([sp.value() for sp in self.spins])
+        targets = [sp.value() for sp in self.spins]
+        r = self.ctl.move_j(targets)
+        if r.ok:
+            self._set_ghost(targets)
         self._flash("MoveJ gönderildi." if r.ok else f"MoveJ engellendi: {r.reason}")
+
+    def _on_tab(self, idx: int):
+        # 3B sekmesi görünür değilken animasyon zamanlayıcısını durdur (CPU)
+        if idx == 0:
+            self.viewer._timer.start()
+        else:
+            self.viewer._timer.stop()
+
+    def _copy_tcp(self):
+        t = self.model.tcp(self.store.snapshot().angles)
+        for sp, val in zip(self.xyz, t):
+            sp.setValue(val)
+
+    def _set_ghost(self, deg):
+        self.viewer.set_ghost(deg if (deg is not None and self.chk_ghost.isChecked()) else None)
+
+    def _ghost_toggle(self, on: bool):
+        if not on:
+            self.viewer.set_ghost(None)
+
+    def _do_ik(self):
+        s = self.store.snapshot()
+        target = [sp.value() for sp in self.xyz]
+        mode = {0: "nearest", 1: "up", 2: "down"}[self.elbow.currentIndex()]
+        sol = self.model.ik(target, s.angles, elbow=mode)
+        if sol is None:
+            self.lbl_ik.setText("⚠ Erişilemez veya eklem limiti dışı.")
+            self._flash("IK: hedefe ulaşılamıyor."); return
+        self._set_ghost(sol)
+        self.lbl_ik.setText("Çözüm: " + "  ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, sol)))
+        r = self.ctl.move_j(sol)
+        if not r.ok:
+            self._flash(f"IK çözüldü ama hareket engellendi: {r.reason}")
+        else:
+            self._flash("IK çözüldü, MoveJ gönderildi.")
 
     def _console_send(self):
         txt = self.cmd_line.text().strip()
@@ -393,6 +467,11 @@ class MainWindow(QMainWindow):
         chk = v.check_move(s, [sp.value() for sp in self.spins])
         self.btn_go.setEnabled(chk.ok)
         self.lbl_move.setText("" if chk.ok else f"⚠ {chk.reason}")
+        self.btn_ik.setEnabled(s.connected and s.enabled and s.homed and not latched)
+
+        # 3B dijital ikiz: canlı açılarla besle (motorlarla 1:1)
+        self.viewer.set_angles(s.angles, s.connected)
+
         is_mock = isinstance(self.ctl.transport, MockRobotTransport)
         self.act_drop.setEnabled(is_mock); self.act_cable.setEnabled(is_mock)
 
