@@ -59,13 +59,14 @@ flowchart LR
 
 ## Elektronik
 
-- Pin haritası **öneri** aşamasında (ESP32 DevKit): J1 STEP/DIR 25/26, J2 27/14, J3 32/33, EN 13, servolar 18/19/21, joystick 34/35/23.
+- Pin haritası **öneri** aşamasında (ESP32 DevKit): J1 STEP/DIR 25/26, J2 27/14, J3 32/33, EN 13, servolar 18/19/21, joystick 34/35/23, E-Stop girişi 4. Ayrıntı: [`firmware/src/config.h`](firmware/src/config.h).
 - Adım/derece (200 adım/tur, 38.4:1): 1/8 mikroadım = 170.667, 1/16 = 341.333.
 - Her TMC2209 VM girişine en az 100 µF / 35 V kapasitör, ortak GND, servo hattı ESP32 beslemesinden ayrı filtrelenir.
 - Enkoder (AS5600) kullanılmayacak, ilk baskıda limit switch yok. Açılışta joystick ile elle homing gerekir.
 
 ## Firmware ve arayüz
 
+- Firmware iskeleti hazır (derlenmedi): [`firmware/`](firmware). Seri komutlar, jog dead-man, heartbeat, E-Stop.
 - Ters kinematik ESP32 üzerinde çalışacak (tasarım bittikten sonra).
 - Nokta tipleri: `1 = tut`, `2 = ara nokta`, `3 = bırak`.
 - Bağlantı kabloyla, Wi-Fi yok.
@@ -74,7 +75,7 @@ flowchart LR
 ## Açık konular
 
 1. **Merkez mesafesi:** m1.5 ile 14/45 diş 44.25 mm eder, hedef 39 mm değil. 39 mm için toplam diş 52 olmalı.
-2. **Oran:** 38.4:1 = 15:1 sikloidal + 2.56:1 ek kademe mi? Taban 45/14 = 3.21:1 bununla uyuşmuyor.
+2. **Oran:** Kullanılan redüktör [MakerWorld 95265](https://makerworld.com/tr/models/95265-robot-actuators) (compound planetary, 38.4:1) görünüyor. Redüktör satırı ve taban 14/45 dişli kararı güncellenmeli.
 3. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
 4. **Omuz torku:** 17HS4401 yeterliliği belirsiz; link kütleleri ve yük gerekli.
 5. **Link boyları:** Toplam 450 mm biliniyor, tek tek uzunluklar yok.
