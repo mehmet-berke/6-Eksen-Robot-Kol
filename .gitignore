@@ -1,0 +1,29 @@
+# CAD yedek / geçici dosyalar
+*.SLDPRT.bak
+~$*
+*.sldlfp
+*.f3z.bak
+*.autosave
+
+# Derleme çıktıları
+build/
+dist/
+.pio/
+.vscode/
+*.o
+*.elf
+*.bin
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# HMI log ve oturum kayıtları
+logs/
+*.csv.tmp
+*.tmp
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
