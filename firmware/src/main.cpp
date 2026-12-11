@@ -1,6 +1,6 @@
 // 6 Eksen Robot Kol - ESP32 firmware iskeleti
 // PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Servo yok.
-// Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. firmware/README.md)
+// Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. CLAUDE.md)
 #include <Arduino.h>
 #include <FastAccelStepper.h>
 #include "config.h"

@@ -1,6 +1,6 @@
 """Nötr koyu antrasit endüstriyel tema.
 
-Görsel kural (hmi/CLAUDE.md): parlak kırmızı/sarı/yeşil yalnızca alarm, acil durum ve
+Görsel kural (CLAUDE.md): parlak kırmızı/sarı/yeşil yalnızca alarm, acil durum ve
 dikkat gerektiren donanım durumları için. Normal çalışma nötr gri + çelik mavisi aksan.
 """
 

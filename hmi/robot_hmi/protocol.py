@@ -1,6 +1,6 @@
-"""Satır tabanlı ASCII protokol (firmware/README.md). Saf fonksiyonlar, I/O yok.
+"""Satır tabanlı ASCII protokol (CLAUDE.md, Firmware bölümü). Saf fonksiyonlar, I/O yok.
 
-Not: hmi/CLAUDE.md'deki binary ICD (CRC16) sonraki aşamada bu katmanın yerine geçer.
+Not: CLAUDE.md'deki binary ICD (CRC16) sonraki aşamada bu katmanın yerine geçer.
 """
 from __future__ import annotations
 from dataclasses import dataclass
