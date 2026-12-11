@@ -1,49 +1,129 @@
-"""Nötr koyu antrasit endüstriyel tema. Kırmızı/sarı/yeşil yalnızca alarm ve acil durum için."""
+"""Nötr koyu antrasit endüstriyel tema.
 
-BG = "#1b1d20"
-PANEL = "#24272b"
-PANEL_HI = "#2d3136"
-BORDER = "#3a3f45"
-TEXT = "#d5d9de"
-TEXT_DIM = "#8b929a"
-ACCENT = "#6f8fb0"        # nötr çelik mavisi
-ALARM = "#e53935"         # yalnızca alarm / acil durum
-ALARM_DARK = "#8e1c1a"
-WARN = "#f2b01e"          # yalnızca uyarı
+Görsel kural (hmi/CLAUDE.md): parlak kırmızı/sarı/yeşil yalnızca alarm, acil durum ve
+dikkat gerektiren donanım durumları için. Normal çalışma nötr gri + çelik mavisi aksan.
+"""
 
-SERIES = ("#8fb4d9", "#c9ccd1", "#b39ddb")   # grafik çizgileri (kırmızı/sarı/yeşil değil)
+# Katmanlı yüzeyler
+BG = "#15171a"            # pencere zemini
+BG2 = "#191c20"           # grafik / konsol zemini
+CARD = "#212529"          # panel kartı
+CARD_HI = "#2a2f35"       # buton / girdi
+BORDER = "#343a41"
+BORDER_HI = "#424953"
+
+TEXT = "#e4e7ea"
+TEXT_DIM = "#8b939c"
+TEXT_FAINT = "#5c646d"
+
+ACCENT = "#5e9ed6"        # çelik mavisi (nötr aksan)
+ACCENT_DK = "#2b445c"
+
+# Yalnızca durum/alarm renkleri
+OK_LED = "#54b47e"        # bağlı / hazır (yeşil, sadece durum LED'i)
+WARN = "#e6a833"          # dikkat (homing gerek, hız kısık)
+ALARM = "#e5484d"         # acil durum / kritik
+ALARM_DK = "#5c1f21"
+IDLE_LED = "#5c646d"      # pasif
+
+SERIES = ("#6fb0e8", "#d7dbe0", "#b79ce0")   # J1, J2, J3 grafik çizgileri
+
+FONT = '"Segoe UI", "Inter", "Roboto", "Arial", sans-serif'
+MONO = '"Cascadia Mono", "Consolas", "JetBrains Mono", "DejaVu Sans Mono", monospace'
 
 STYLESHEET = f"""
-* {{ font-family: "Segoe UI", "Inter", "Arial"; font-size: 13px; color: {TEXT}; }}
+* {{ font-family: {FONT}; font-size: 13px; color: {TEXT}; outline: none; }}
 QMainWindow, QWidget#root {{ background: {BG}; }}
-QFrame#topbar {{ background: {PANEL}; border-bottom: 1px solid {BORDER}; }}
-QGroupBox {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 6px; margin-top: 14px; padding: 10px 8px 8px 8px; }}
-QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 6px; color: {TEXT_DIM}; font-weight: 600; }}
+
+/* Üst bar */
+QFrame#topbar {{ background: {CARD}; border: none; border-bottom: 1px solid {BORDER}; }}
+QFrame#sep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
+
 QLabel#dim {{ color: {TEXT_DIM}; }}
-QLabel#readout {{ font-size: 26px; font-weight: 600; font-family: "Consolas", "Cascadia Mono", monospace; }}
-QLabel#badge {{ background: {PANEL_HI}; border: 1px solid {BORDER}; border-radius: 4px; padding: 4px 10px; font-weight: 600; }}
-QLabel#badge[alarm="true"] {{ background: {ALARM_DARK}; border-color: {ALARM}; color: white; }}
-QPushButton {{ background: {PANEL_HI}; border: 1px solid {BORDER}; border-radius: 5px; padding: 7px 14px; }}
-QPushButton:hover {{ border-color: {ACCENT}; }}
-QPushButton:pressed {{ background: {ACCENT}; color: #101214; }}
-QPushButton:disabled {{ color: #5b6168; background: #202327; border-color: #2c3036; }}
-QPushButton#jog {{ font-size: 18px; font-weight: 700; min-width: 64px; min-height: 40px; }}
-QPushButton#estop {{ background: {ALARM}; color: white; font-weight: 800; font-size: 15px; border: 2px solid #ff8a80;
-                     border-radius: 6px; min-width: 120px; min-height: 40px; }}
-QPushButton#estop:hover {{ background: #ff5249; }}
-QPushButton#estop:pressed {{ background: {ALARM_DARK}; }}
-QPushButton:checked {{ background: {ACCENT}; color: #101214; }}
-QComboBox, QDoubleSpinBox, QLineEdit {{ background: #17191c; border: 1px solid {BORDER}; border-radius: 4px; padding: 4px 6px; }}
-QPlainTextEdit {{ background: #14161a; border: 1px solid {BORDER}; font-family: "Consolas", monospace; font-size: 12px; }}
-QListWidget {{ background: #14161a; border: 1px solid {BORDER}; }}
-QListWidget::item {{ color: {ALARM}; padding: 4px; }}
-QProgressBar {{ background: #14161a; border: 1px solid {BORDER}; border-radius: 3px; height: 10px; }}
-QProgressBar::chunk {{ background: {ACCENT}; }}
-QSlider::groove:horizontal {{ height: 4px; background: {BORDER}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {ACCENT}; width: 14px; margin: -6px 0; border-radius: 7px; }}
-QStatusBar {{ background: {PANEL}; color: {TEXT_DIM}; border-top: 1px solid {BORDER}; }}
-QMenuBar {{ background: {PANEL}; }}
-QMenuBar::item:selected, QMenu::item:selected {{ background: {PANEL_HI}; }}
-QMenu {{ background: {PANEL}; border: 1px solid {BORDER}; }}
-QToolTip {{ background: {PANEL_HI}; color: {TEXT}; border: 1px solid {BORDER}; }}
+QLabel#faint {{ color: {TEXT_FAINT}; font-size: 12px; }}
+QLabel#h {{ color: {TEXT_FAINT}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+QLabel#readout {{ font-size: 30px; font-weight: 600; font-family: {MONO}; color: {TEXT}; }}
+QLabel#jointkey {{ font-size: 17px; font-weight: 700; }}
+QLabel#statetext {{ font-size: 14px; font-weight: 700; letter-spacing: .5px; }}
+
+/* Kart / grup kutusu */
+QGroupBox {{
+    background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px;
+    margin-top: 16px; padding: 12px 12px 12px 12px;
+    font-size: 11px; font-weight: 700;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin; subcontrol-position: top left; left: 12px; top: 2px;
+    padding: 0 4px; color: {TEXT_FAINT}; letter-spacing: 1px;
+}}
+
+/* Butonlar */
+QPushButton {{
+    background: {CARD_HI}; border: 1px solid {BORDER_HI}; border-radius: 6px;
+    padding: 8px 14px; font-weight: 600;
+}}
+QPushButton:hover {{ background: #323942; border-color: {ACCENT}; }}
+QPushButton:pressed {{ background: {ACCENT_DK}; }}
+QPushButton:disabled {{ color: {TEXT_FAINT}; background: #1d2126; border-color: #2a2f35; }}
+QPushButton:checked {{ background: {ACCENT_DK}; border-color: {ACCENT}; color: {TEXT}; }}
+
+QPushButton#jog {{
+    font-size: 15px; font-weight: 700; min-width: 58px; min-height: 52px;
+    font-family: {MONO};
+}}
+QPushButton#jog:pressed {{ background: {ACCENT}; color: #0e1114; border-color: {ACCENT}; }}
+
+QPushButton#estop {{
+    background: {ALARM}; color: #fff; font-weight: 800; font-size: 14px; letter-spacing: .5px;
+    border: 2px solid #ff7a7d; border-radius: 7px; min-width: 128px; min-height: 44px;
+}}
+QPushButton#estop:hover {{ background: #ef5a5e; }}
+QPushButton#estop:pressed {{ background: {ALARM_DK}; }}
+
+QPushButton#primary {{ background: {ACCENT_DK}; border-color: {ACCENT}; color: {TEXT}; }}
+QPushButton#primary:hover {{ background: #355573; }}
+QPushButton#primary:disabled {{ background: #1d2126; border-color: #2a2f35; color: {TEXT_FAINT}; }}
+
+/* Girdiler */
+QComboBox, QDoubleSpinBox, QLineEdit {{
+    background: {BG2}; border: 1px solid {BORDER_HI}; border-radius: 5px; padding: 6px 8px;
+    selection-background-color: {ACCENT_DK};
+}}
+QComboBox:hover, QDoubleSpinBox:hover, QLineEdit:focus {{ border-color: {ACCENT}; }}
+QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {BORDER_HI};
+    selection-background-color: {ACCENT_DK}; }}
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ width: 18px; background: {CARD_HI};
+    border-left: 1px solid {BORDER}; }}
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{ background: #323942; }}
+
+QPlainTextEdit {{ background: {BG2}; border: 1px solid {BORDER}; border-radius: 6px;
+    font-family: {MONO}; font-size: 12px; color: #c4cad1; }}
+QListWidget {{ background: {BG2}; border: 1px solid {BORDER}; border-radius: 6px; }}
+QListWidget::item {{ padding: 6px 8px; border-bottom: 1px solid #22262b; }}
+
+/* Çubuklar */
+QProgressBar {{ background: {BG2}; border: 1px solid {BORDER}; border-radius: 4px; height: 8px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
+
+QSlider::groove:horizontal {{ height: 4px; background: {BORDER_HI}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {TEXT}; width: 14px; height: 14px; margin: -6px 0;
+    border-radius: 7px; border: 2px solid {ACCENT}; }}
+QSlider::handle:horizontal:hover {{ background: {ACCENT}; }}
+
+QStatusBar {{ background: {CARD}; color: {TEXT_DIM}; border-top: 1px solid {BORDER}; }}
+QStatusBar::item {{ border: none; }}
+QMenuBar {{ background: {CARD}; color: {TEXT_DIM}; border-bottom: 1px solid {BORDER}; }}
+QMenuBar::item {{ padding: 6px 10px; }}
+QMenuBar::item:selected {{ background: {CARD_HI}; color: {TEXT}; }}
+QMenu {{ background: {CARD}; border: 1px solid {BORDER_HI}; }}
+QMenu::item {{ padding: 6px 24px; }}
+QMenu::item:selected {{ background: {ACCENT_DK}; }}
+QToolTip {{ background: {CARD_HI}; color: {TEXT}; border: 1px solid {BORDER_HI}; padding: 4px; }}
+QSplitter::handle {{ background: transparent; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: {BORDER_HI}; border-radius: 5px; min-height: 24px; }}
+QScrollBar::handle:vertical:hover {{ background: {TEXT_FAINT}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 """
