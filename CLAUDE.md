@@ -176,7 +176,7 @@ flowchart LR
 **Aşama 1: Mekanik kararlar ve baskı**
 
 - [x] (K) Taban tahriki: yalnızca redüktör (38.4:1), 14/45 ek dişli yok. Firmware ve HMI zaten buna göre.
-- [ ] (K) CAD'de 14/45 taban dişlileri varsa kaldır; redüktör çıkışı tabana doğrudan bağlanır.
+- [x] (K) CAD'de 14/45 taban dişlileri varsa kaldır; redüktör çıkışı tabana doğrudan bağlanır.
 - [ ] (K) Omuzdaki iki 348 cm³ parçayı hafiflet, J3 motorunu omuza yaklaştır (Açık konular 2).
 - [ ] (K) "Tasarım bitti" de ve yeni STEP'i yükle. (C) Eksenler, link boyları, yanal ofset, kütle ve torku yeniden hesapla.
 - [ ] (K) Parçaları bas, üç redüktörü topla, pimleri (M4x14) ve yağlamayı yap.
@@ -185,10 +185,10 @@ flowchart LR
 **Aşama 2: Elektronik**
 
 - [x] (C) BOM ve ayrıntılı bağlantı tablosu (Elektronik bölümünde).
-- [ ] (K) Kaynağın etiketinde **24 V DC** yazdığını doğrula.
-- [ ] (K) BOM'daki "Alınacak: zorunlu" listesini al.
-- [ ] (K) Bağlantı tablosuna göre bağla; motorları henüz takma.
-- [ ] (K) Multimetre kontrolü (enerjisiz): 24 V–GND, 5 V–GND ve 3.3 V–GND arasında kısa devre yok; tüm GND'ler ortak.
+- [x] (K) Kaynağın etiketinde **24 V DC** yazdığını doğrula.
+- [x] (K) BOM'daki "Alınacak: zorunlu" listesini al.
+- [x] (K) Bağlantı tablosuna göre bağla; motorları henüz takma.
+- [x] (K) Multimetre kontrolü (enerjisiz): 24 V–GND, 5 V–GND ve 3.3 V–GND arasında kısa devre yok; tüm GND'ler ortak.
 - [ ] (K) LM2596'yı yüksüz 5.0 V'a ayarla. HMI ile çalışırken JP1 sökülü kalır.
 - **Bitti ölçütü:** kısa devre yok; E-STOP basılınca VM 0 V'a iniyor, ESP32 açık kalıyor.
 
@@ -205,7 +205,7 @@ flowchart LR
 
 **Aşama 4: Tek motor, masada** (redüktörlü, kola bağlı değil; J1, J2, J3 için ayrı ayrı)
 
-- [ ] (K) Enerjisizken bobin çiftlerini ölçüp motoru tak.
+- [x] (K) Enerjisizken bobin çiftlerini ölçüp motoru tak.
 - [ ] (K) Hız %10, eklem jog 1°: yönü kontrol et. Ters ise (C) `DIR_INVERT`.
 - [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım). Kalibrasyon sayfası 2. adımı bunu yapar ve gerçek redüktör oranını hesaplar.
 - [ ] (K) Hızı %10 → %25 → %50 → %100 artır, her kademede 10 kez git-gel yap; adım kaçırma ve ses kontrolü.
