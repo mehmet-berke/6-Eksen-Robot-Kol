@@ -1,4 +1,12 @@
-"""Çizgi ikonlar: küçük SVG'ler (QtSvg ile), tema rengine boyanır."""
+"""Çizgi ikonlar: küçük SVG'ler (QtSvg ile), tema rengine boyanır.
+
+Kurallar (tasarım sistemi):
+- Glif 24x24 kutuda, canlı alan 20px (2px kenar payı), optik merkezde.
+- Çizgi kalınlığı CİHAZDA sabit 1.5px: viewBox birimi olduğu için boyutla ölçeklenir
+  (`stroke = STROKE_PX * 24 / size`), yoksa 16px'te 1.2px, 22px'te 1.65px olurdu.
+- Pixmap gerçek `devicePixelRatio` ile üretilir (%125/%150 Windows ölçeğinde bulanıklaşmasın).
+- Varsayılan renk temadan gelir; dosyada sert kodlanmış renk yoktur.
+"""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -7,9 +15,14 @@ from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
+from . import theme
+
+STROKE_PX = 1.5   # cihaz pikseli cinsinden çizgi kalınlığı
+
 _P = {
-    "control": '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'
-               '<circle cx="12" cy="12" r="8"/>',
+    # Kontrol: joystick (gezinme ailesinde daireden ayrışsın diye silüet farklı)
+    "control": '<path d="M12 4v7"/><circle cx="12" cy="13.5" r="3.2"/>'
+               '<path d="M6 20h12"/><circle cx="12" cy="4" r="2"/>',
     "program": '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6l1.5 1.5L3 9M3 12h.01M3 18h.01"/>',
     "monitor": '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
     "events": '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
@@ -20,9 +33,11 @@ _P = {
                 'a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0'
                 ' 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1'
                 ' 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-    "alert": '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'
-             '<path d="M12 9v4M12 17h.01"/>',
-    "play": '<path d="M6 4l14 8-14 8z"/>',
+    "warning": '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'
+               '<path d="M12 9v4M12 17h.01"/>',
+    "play": '<path d="M5 4l14 8-14 8z"/>',
+    # Kuru koşu / önizleme: komut göndermez, bu yüzden Başlat ile aynı glif OLMAZ
+    "preview": '<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/>',
     "pause": '<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
     "stop": '<rect x="5" y="5" width="14" height="14" rx="1"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
@@ -32,13 +47,25 @@ _P = {
     "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     "save": '<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/>',
     "file": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
-    "target": '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
+    "target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>'
+              '<path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
     "record": '<circle cx="12" cy="12" r="7"/>',
+    "estop": '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+    "link-off": '<path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 3.5 8.5"/><path d="M4 4l16 16"/>',
+    "motor": '<rect x="4" y="8" width="11" height="8" rx="1.5"/><path d="M15 11h3l2-2v6l-2-2h-3"/>'
+             '<path d="M7 8V6M12 8V6"/>',
+    "csv": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'
+           '<path d="M8 13h3M8 17h6M13 13h3"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    "search": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+    "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/>',
     "power": '<path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/>',
     "home": '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
     "plug": '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
     "check": '<path d="M5 12l5 5L20 7"/>',
-    "teach": '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+    # Öğret: nokta kaydet (artı + nokta)
+    "teach": '<circle cx="9" cy="12" r="2.5"/><path d="M17 8v8M13 12h8"/>',
     "undo": '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.6-7.1L3 9"/>',
     "calib": '<path d="M3 20h18"/><path d="M6 20v-4M10 20v-7M14 20v-5M18 20v-9"/>',
     "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>'
@@ -47,25 +74,50 @@ _P = {
 }
 
 
-@lru_cache(maxsize=256)
-def pixmap(name: str, color: str = "#9ba4ae", size: int = 20, stroke: float = 1.8) -> QPixmap:
+_ALIAS = {"alert": "warning"}
+NAMES = tuple(sorted(_P))          # testler ve denetim için ikon kataloğu
+
+
+def device_ratio() -> float:
+    """Ekranın gerçek piksel oranı (2.0 varsayımı %125/%150 ölçekte bulanıklaştırıyordu)."""
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            r = float(app.devicePixelRatio())
+            if r > 0:
+                return min(4.0, max(1.0, round(r * 2) / 2))
+    except Exception:
+        pass
+    return 2.0
+
+
+@lru_cache(maxsize=512)
+def _render(name: str, color: str, size: int, stroke: float, ratio: float) -> QPixmap:
     fill = "currentColor" if name in ("play", "pause", "stop", "record") else "none"
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" stroke="{color}" '
            f'stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round" color="{color}">'
-           f'{_P[name]}</svg>')
+           f'{_P[_ALIAS.get(name, name)]}</svg>')
     r = QSvgRenderer(QByteArray(svg.encode()))
-    img = QImage(size * 2, size * 2, QImage.Format_ARGB32_Premultiplied)
+    px = max(1, int(round(size * ratio)))
+    img = QImage(px, px, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
-    r.render(p, QRectF(0, 0, size * 2, size * 2))
+    r.render(p, QRectF(0, 0, px, px))
     p.end()
     pm = QPixmap.fromImage(img)
-    pm.setDevicePixelRatio(2.0)
+    pm.setDevicePixelRatio(ratio)
     return pm
 
 
-def icon(name: str, color: str = "#9ba4ae", active: str | None = None, size: int = 20) -> QIcon:
+def pixmap(name: str, color: str | None = None, size: int = 20, stroke: float | None = None) -> QPixmap:
+    """İkonu cihazda sabit çizgi kalınlığıyla üretir. `stroke` verilirse viewBox birimi sayılır."""
+    width = stroke if stroke is not None else STROKE_PX * 24.0 / max(1, size)
+    return _render(name, color or theme.TEXT_DIM, size, round(width, 3), device_ratio())
+
+
+def icon(name: str, color: str | None = None, active: str | None = None, size: int = 20) -> QIcon:
     ic = QIcon(pixmap(name, color, size))
     if active:
         ic.addPixmap(pixmap(name, active, size), QIcon.Normal, QIcon.On)
@@ -90,9 +142,9 @@ def render_app_icon(s: int) -> QImage:
     p.setRenderHint(QPainter.Antialiasing)
     k = s / 64.0
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor("#1a2129"))
+    p.setBrush(QColor(theme.SURFACE))
     p.drawRoundedRect(QRectF(1 * k, 1 * k, 62 * k, 62 * k), 14 * k, 14 * k)
-    steel, acc = QColor("#c9d1da"), QColor("#5aa2e0")
+    steel, acc = QColor(theme.TEXT), QColor(theme.ACCENT)
     p.setBrush(steel)
     p.drawRoundedRect(QRectF(14 * k, 50 * k, 26 * k, 6 * k), 2 * k, 2 * k)
     pen = QPen(steel, 7 * k, Qt.SolidLine, Qt.RoundCap)

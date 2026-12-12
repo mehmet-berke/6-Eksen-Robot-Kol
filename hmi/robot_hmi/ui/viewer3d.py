@@ -326,7 +326,7 @@ class Viewer3D(QWidget):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
         g = QRadialGradient(self.width() * 0.5, self.height() * 0.35, max(self.width(), self.height()) * 0.8)
-        g.setColorAt(0, QColor("#1b1f25"))
+        g.setColorAt(0, QColor(theme.CARD))
         g.setColorAt(1, QColor(theme.BG2))
         qp.fillRect(self.rect(), g)
         self._draw_grid(qp)
@@ -389,7 +389,7 @@ class Viewer3D(QWidget):
             if cz[k] > 1 and cz[k + 1] > 1:
                 axis = abs(pts[k][0] - pts[k + 1][0]) > 1 and pts[k][1] == 0 or \
                     abs(pts[k][1] - pts[k + 1][1]) > 1 and pts[k][0] == 0
-                qp.setPen(QPen(QColor(62, 70, 80) if axis else QColor(40, 45, 52), 1))
+                qp.setPen(QPen(QColor(theme.GRID_AXIS) if axis else QColor(theme.GRID_LINE), 1))
                 qp.drawLine(QPointF(*scr[k]), QPointF(*scr[k + 1]))
 
     def _draw_workspace(self, qp):
@@ -497,7 +497,7 @@ class Viewer3D(QWidget):
             ey = np.array([0, 1.0, 0])
         ey = ey / np.linalg.norm(ey)
         ez = np.cross(ex, ey)
-        for d, col in ((ex, "#e07a7a"), (ey, "#7ad08a"), (ez, "#7aa8e0")):
+        for d, col in ((ex, theme.AXIS_X), (ey, theme.AXIS_Y), (ez, theme.AXIS_Z)):
             scr, cz = self._project(np.array([T, T + d * 55]))
             if cz[0] > 1 and cz[1] > 1:
                 qp.setPen(QPen(QColor(col), 2.2))
@@ -507,7 +507,7 @@ class Viewer3D(QWidget):
         r, u, _ = self._basis()
         o = QPointF(34, self.height() - 52)
         qp.setFont(QFont("Segoe UI", 8, QFont.Bold))
-        for vec, col, name in (((1, 0, 0), "#e07a7a", "X"), ((0, 1, 0), "#7ad08a", "Y"), ((0, 0, 1), "#7aa8e0", "Z")):
+        for vec, col, name in (((1, 0, 0), theme.AXIS_X, "X"), ((0, 1, 0), theme.AXIS_Y, "Y"), ((0, 0, 1), theme.AXIS_Z, "Z")):
             v = np.array(vec, float)
             p = QPointF(o.x() + 20 * float(v @ r), o.y() - 20 * float(v @ u))
             qp.setPen(QPen(QColor(col), 2))
@@ -536,6 +536,6 @@ class Viewer3D(QWidget):
         if self._ghost is not None:
             g = self.model.fk(self._ghost).tcp
             qp.setFont(QFont("Consolas", 9))
-            qp.setPen(QColor("#7fd6a0"))
+            qp.setPen(QColor(theme.OK_LED))
             qp.drawText(QRectF(0, 32, self.width() - 12, 20), Qt.AlignRight | Qt.AlignVCenter,
                         f"hedef  X {g[0]:+.0f}  Y {g[1]:+.0f}  Z {g[2]:+.0f}")

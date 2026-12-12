@@ -1,48 +1,217 @@
-"""Yeniden kullanılabilir arayüz bileşenleri."""
+"""Yeniden kullanılabilir arayüz bileşenleri (tasarım sistemi).
+
+Sayfalar renk ve punto yazmaz; buradaki bileşenleri ve `theme` nesne adlarını kullanır.
+Her yenilemede (30 FPS) `setStyleSheet` çağırmak Qt'de stili yeniden ayrıştırır: değişmedikçe
+uygulamamak için `set_css` ve `set_role` kullanılır.
+"""
 from __future__ import annotations
 
 from typing import Optional, Sequence
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ..config import JOG_PERIOD_S, Joint
-from . import theme
+from . import icons, theme
+
+# Metin rolleri: düz metin yerine bu sabitler kullanılır (yazım hatası stili sessizce kaybettiriyordu).
+DIM = "dim"
+FAINT = "faint"
+MONO = "mono"
+HEAD = "h"
+CARDTITLE = "cardtitle"
+READOUT = "readout"
+READOUT_SM = "readout_sm"
+WARNTEXT = "warntext"
+ALARMTEXT = "alarmtext"
+OKTEXT = "oktext"
+EMPTY = "empty"
+FIELDERROR = "fielderror"
+_ROLES = {"", DIM, FAINT, MONO, HEAD, CARDTITLE, READOUT, READOUT_SM, "readout_warn", "readout_dim",
+          WARNTEXT, ALARMTEXT, OKTEXT, EMPTY, FIELDERROR, "pagetitle", "jointkey", "ledsmall", "unit",
+          "badge", "badge_ok", "badge_warn", "brand", "brandsub"}
+
+
+def set_css(w: QWidget, css: str) -> None:
+    """Stil yalnızca değiştiyse uygulanır (yoksa her karede yeniden ayrıştırılır)."""
+    if getattr(w, "_css_cache", None) == css:
+        return
+    w._css_cache = css
+    w.setStyleSheet(css)
+
+
+def set_role(w: QWidget, role: str) -> None:
+    """Nesne adını (QSS rolü) yalnızca değiştiyse değiştirir ve stili yeniler."""
+    if w.objectName() == role:
+        return
+    w.setObjectName(role)
+    st = w.style()
+    st.unpolish(w)
+    st.polish(w)
 
 
 class Card(QFrame):
     """Başlıklı kart. body: QVBoxLayout. header_right: başlık satırının sağına widget."""
 
-    def __init__(self, title: str = "", parent=None):
+    def __init__(self, title: str = "", parent=None, readonly: bool = False):
         super().__init__(parent)
-        self.setObjectName("card")
+        self.setObjectName("card_ro" if readonly else "card")
         self.outer = QVBoxLayout(self)
-        self.outer.setContentsMargins(16, 12, 16, 14)
-        self.outer.setSpacing(10)
+        self.outer.setContentsMargins(theme.SPACE_4, theme.SPACE_3, theme.SPACE_4, theme.SPACE_3)
+        self.outer.setSpacing(theme.SPACE_3)
         self.header = QHBoxLayout()
-        self.header.setSpacing(8)
+        self.header.setSpacing(theme.SPACE_2)
+        self.title = None
         if title:
             self.title = QLabel(title.upper())
-            self.title.setObjectName("cardtitle")
+            self.title.setObjectName(CARDTITLE)
             self.header.addWidget(self.title)
         self.header.addStretch(1)
         self.outer.addLayout(self.header)
         self.body = QVBoxLayout()
-        self.body.setSpacing(8)
+        self.body.setSpacing(theme.SPACE_2)
         self.outer.addLayout(self.body)
 
     def add_header_widget(self, w: QWidget):
         self.header.addWidget(w)
 
+    def set_title_suffix(self, suffix: str):
+        """Başlığa durum eki ekler (ör. '· DEĞİŞİKLİK VAR'). Boş metin eki kaldırır."""
+        if self.title is None:
+            return
+        base = getattr(self, "_title_base", None)
+        if base is None:
+            base = self._title_base = self.title.text()
+        self.title.setText(f"{base} {suffix.upper()}" if suffix else base)
+
 
 def label(text: str, obj: str = "", wrap: bool = False) -> QLabel:
     lb = QLabel(text)
     if obj:
+        if obj not in _ROLES:   # yazım hatasını sessizce yutmak yerine geliştirme sırasında yakala
+            raise ValueError(f"bilinmeyen metin rolü: {obj!r}")
         lb.setObjectName(obj)
     lb.setWordWrap(wrap)
     return lb
+
+
+def badge(text: str, kind: str = "") -> QLabel:
+    """Küçük rozet: '', 'ok' veya 'warn'."""
+    lb = QLabel(text)
+    lb.setObjectName("badge" if not kind else f"badge_{kind}")
+    return lb
+
+
+def empty_state(text: str) -> QLabel:
+    """Boş tablo/liste yerine yönlendirme metni."""
+    lb = QLabel(text)
+    lb.setObjectName(EMPTY)
+    lb.setWordWrap(True)
+    lb.setAlignment(Qt.AlignCenter)
+    return lb
+
+
+def icon_button(name: str, tip: str, color: str | None = None) -> QToolButton:
+    """İkonlu araç çubuğu düğmesi; dokunma hedefi en az 32 px (temadan)."""
+    b = QToolButton()
+    b.setObjectName("iconbtn")
+    b.setIcon(icons.icon(name, color or theme.TEXT_DIM, active=theme.TEXT, size=18))
+    b.setToolTip(tip)
+    b.setAccessibleName(tip)
+    return b
+
+
+class Toolbar(QWidget):
+    """Kart başlığında ya da satır başında duran yatay düğme şeridi."""
+
+    def __init__(self, spacing: int = theme.SPACE_1):
+        super().__init__()
+        self.lay = QHBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(spacing)
+
+    def add(self, w: QWidget) -> QWidget:
+        self.lay.addWidget(w)
+        return w
+
+    def add_icon(self, name: str, tip: str) -> QToolButton:
+        return self.add(icon_button(name, tip))
+
+    def add_stretch(self):
+        self.lay.addStretch(1)
+
+
+class FieldRow:
+    """Etiket + sayı girdisi + birim + (gerekirse) hata satırı. `KeyValueGrid` ile kullanılır."""
+
+    def __init__(self, text: str, lo: float, hi: float, step: float, unit: str = "",
+                 decimals: int = 1, tip: str = ""):
+        self.label = label(text, DIM)
+        self.label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.spin = QDoubleSpinBox()
+        self.spin.setRange(lo, hi)
+        self.spin.setSingleStep(step)
+        self.spin.setDecimals(decimals)
+        self.spin.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.spin.setAccessibleName(f"{text} ({lo:g}–{hi:g}{(' ' + unit) if unit else ''})")
+        self.spin.setToolTip(tip or f"Aralık: {lo:g} – {hi:g}{(' ' + unit) if unit else ''}")
+        self.label.setBuddy(self.spin)
+        self.unit = label(unit, "unit") if unit else None
+        self.error = label("", FIELDERROR)
+        self.error.setVisible(False)
+
+    def set_error(self, msg: str):
+        """Hata metnini alanın yanında gösterir ve kenarı kırmızıya çevirir."""
+        self.spin.setProperty("error", bool(msg))
+        st = self.spin.style()
+        st.unpolish(self.spin)
+        st.polish(self.spin)
+        self.error.setText(msg)
+        self.error.setVisible(bool(msg))
+
+
+class KeyValueGrid(QWidget):
+    """Etiket | değer (| birim) ızgarası: salt okunur bilgi ve form alanları için tek düzen."""
+
+    def __init__(self, value_width: int = 0):
+        super().__init__()
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(theme.SPACE_3)
+        self.grid.setVerticalSpacing(theme.SPACE_2)
+        self.grid.setColumnStretch(0, 0)
+        self.grid.setColumnStretch(1, 1)
+        self._row = 0
+        self._vw = value_width
+
+    def add_text(self, key: str, value: str, role: str = MONO) -> QLabel:
+        k = label(key, DIM)
+        k.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        v = label(value, role)
+        v.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.grid.addWidget(k, self._row, 0)
+        self.grid.addWidget(v, self._row, 1)
+        self._row += 1
+        return v
+
+    def add_field(self, field: FieldRow) -> FieldRow:
+        if self._vw:
+            field.spin.setMinimumWidth(self._vw)
+        self.grid.addWidget(field.label, self._row, 0)
+        self.grid.addWidget(field.spin, self._row, 1)
+        if field.unit is not None:
+            self.grid.addWidget(field.unit, self._row, 2)
+        self._row += 1
+        self.grid.addWidget(field.error, self._row, 1, 1, 2)
+        self._row += 1
+        return field
+
+    def add_widget(self, w: QWidget, span: int = 2) -> QWidget:
+        self.grid.addWidget(w, self._row, 0, 1, span)
+        self._row += 1
+        return w
 
 
 class StatusLed(QWidget):
@@ -52,10 +221,10 @@ class StatusLed(QWidget):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6 if small else 7)
+        lay.setSpacing(theme.SPACE_1 + 2)
         self._dot = _Dot(QColor(theme.IDLE_LED), 7 if small else 10)
         self._lbl = QLabel(text)
-        self._lbl.setObjectName("ledsmall" if small else "dim")
+        self._lbl.setObjectName("ledsmall" if small else DIM)
         lay.addWidget(self._dot)
         lay.addWidget(self._lbl)
         self._text = text
@@ -65,6 +234,7 @@ class StatusLed(QWidget):
         if text is not None and text != self._text:
             self._text = text
             self._lbl.setText(text)
+            self.setAccessibleName(text)
 
 
 class _Dot(QWidget):
@@ -89,12 +259,13 @@ class _Dot(QWidget):
 
 
 class StatePill(QLabel):
-    """FSM durumunu renkli hap olarak gösterir."""
+    """FSM durumunu renkli hap olarak gösterir. Genişlik sabit değil: uzun durum metni kırpılmaz."""
 
     def __init__(self):
         super().__init__("")
         self.setAlignment(Qt.AlignCenter)
-        self.setMinimumWidth(120)
+        self.setMinimumWidth(150)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._key = None
 
     def set_state(self, text: str, color: str):
@@ -105,15 +276,17 @@ class StatePill(QLabel):
         c = QColor(color)
         bg = f"rgba({c.red()},{c.green()},{c.blue()},38)"
         self.setText(text)
-        self.setStyleSheet(f"QLabel {{ background:{bg}; color:{color}; border:1px solid {color};"
-                           f" border-radius:13px; padding:4px 14px; font-weight:700; letter-spacing:.4px; }}")
+        self.setAccessibleName(f"Durum: {text}")
+        set_css(self, f"QLabel {{ background:{bg}; color:{color}; border:1px solid {color};"
+                      f" border-radius:{theme.RADIUS_FULL}px; padding:5px 14px;"
+                      f" font-size:{theme.TYPE['md'][0]}px; font-weight:700; letter-spacing:.4px; }}")
 
 
 class Segmented(QWidget):
-    """Tek seçimli düğme grubu."""
+    """Tek seçimli düğme grubu. Klavyeyle erişilebilir (odak alır)."""
     changed = Signal(int)
 
-    def __init__(self, items: Sequence[str], current: int = 0):
+    def __init__(self, items: Sequence[str], current: int = 0, name: str = ""):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -123,8 +296,9 @@ class Segmented(QWidget):
         for i, t in enumerate(items):
             b = QPushButton(t)
             b.setCheckable(True)
-            b.setFocusPolicy(Qt.NoFocus)
             b.setObjectName("seg_first" if i == 0 else ("seg_last" if i == len(items) - 1 else "seg"))
+            if name:
+                b.setAccessibleName(f"{name}: {t}")
             self.group.addButton(b, i)
             lay.addWidget(b)
         self.group.button(current).setChecked(True)
@@ -133,19 +307,31 @@ class Segmented(QWidget):
     def index(self) -> int:
         return self.group.checkedId()
 
+    def set_index(self, i: int):
+        b = self.group.button(i)
+        if b is not None:
+            b.setChecked(True)
+
 
 class JogButton(QPushButton):
     """Dead-man: basılı kaldıkça her JOG_PERIOD_S'de `tick`; bırakma/odak kaybında `released_hold`.
-    hold_mode=False iken (adım modu) her tıklama tek `step` sinyali üretir."""
+    hold_mode=False iken (adım modu) her tıklama tek `step` sinyali üretir.
+
+    Basılı tutulurken `driving` özelliği açılır: tema bunu aksan rengiyle gösterir, böylece
+    komutun gerçekten aktığı görülür (eskiden yalnız `:pressed` rengi vardı)."""
     tick = Signal()
     released_hold = Signal()
     step = Signal()
 
-    def __init__(self, text: str):
+    def __init__(self, text: str, tip: str = ""):
         super().__init__(text)
         self.setObjectName("jog")
         self.setAutoRepeat(False)
+        # Dead-man düğmesi odak almaz: Space ile tetiklenmesi E-STOP kısayolunu gölgeler.
         self.setFocusPolicy(Qt.NoFocus)
+        if tip:
+            self.setToolTip(tip)
+            self.setAccessibleName(tip)
         self.hold_mode = True
         self._timer = QTimer(self)
         self._timer.setInterval(int(JOG_PERIOD_S * 1000))
@@ -158,11 +344,20 @@ class JogButton(QPushButton):
     def holding(self) -> bool:
         return self._holding
 
+    def _set_driving(self, on: bool):
+        if bool(self.property("driving")) == on:
+            return
+        self.setProperty("driving", on)
+        st = self.style()
+        st.unpolish(self)
+        st.polish(self)
+
     def _begin(self):
         if not self.hold_mode:
             self.step.emit()
             return
         self._holding = True
+        self._set_driving(True)
         self.tick.emit()
         self._timer.start()
 
@@ -170,6 +365,7 @@ class JogButton(QPushButton):
         if not self._holding:
             return
         self._holding = False
+        self._set_driving(False)
         self._timer.stop()
         self.released_hold.emit()
 
@@ -210,7 +406,7 @@ class LimitBar(QWidget):
         h = self.height()
         cy = h / 2
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(theme.BG2))
+        p.setBrush(QColor(theme.SUNKEN))
         p.drawRoundedRect(QRectF(6, cy - 3, self.width() - 12, 6), 3, 3)
         x0 = self._x(0.0)
         if self.value is not None:
@@ -230,27 +426,57 @@ class LimitBar(QWidget):
             p.drawEllipse(QRectF(xv - 6, cy - 6, 12, 12))
 
 
-class JointRow(QFrame):
+class _JogRowBase(QFrame):
+    """Jog satırlarının paylaşılan iskeleti: eksi düğmesi | orta | artı düğmesi."""
+
+    def __init__(self, neg_glyph: str, pos_glyph: str, neg_tip: str, pos_tip: str):
+        super().__init__()
+        self.lay = QHBoxLayout(self)
+        self.lay.setContentsMargins(0, theme.SPACE_1, 0, theme.SPACE_1)
+        self.lay.setSpacing(theme.SPACE_3)
+        self.minus = JogButton(neg_glyph, neg_tip)
+        self.plus = JogButton(pos_glyph, pos_tip)
+
+    def set_hold_mode(self, hold: bool):
+        for b in (self.minus, self.plus):
+            b.force_release()
+            b.hold_mode = hold
+
+    @property
+    def driving(self) -> bool:
+        return self.minus.holding or self.plus.holding
+
+
+# Eksen başına yön glifi: yatay "−/+" ile J1 dönüşü ve Z yüksekliği mekânsal karşılık bulmuyordu.
+JOINT_GLYPHS = {
+    "J1": ("↺", "↻", "Saat yönünün tersine", "Saat yönünde"),
+    "J2": ("↓", "↑", "Omuz aşağı", "Omuz yukarı"),
+    "J3": ("↓", "↑", "Dirsek aşağı", "Dirsek yukarı"),
+}
+CART_GLYPHS = {
+    "X": ("←", "→", "X eksi (geri)", "X artı (ileri)"),
+    "Y": ("→", "←", "Y eksi (sağ)", "Y artı (sol)"),
+    "Z": ("↓", "↑", "Z eksi (aşağı)", "Z artı (yukarı)"),
+}
+
+
+class JointRow(_JogRowBase):
     """Tek eklem: jog(−) | ad + açı + aralık çubuğu | jog(+)."""
 
     def __init__(self, joint: Joint):
-        super().__init__()
+        ng, pg, nt, pt = JOINT_GLYPHS.get(joint.key, ("−", "+", "Eksi yön", "Artı yön"))
+        super().__init__(ng, pg, f"{joint.key} {joint.name}: {nt}", f"{joint.key} {joint.name}: {pt}")
         self.joint = joint
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 4, 0, 4)
-        lay.setSpacing(12)
-        self.minus = JogButton("−")
-        self.plus = JogButton("+")
-        lay.addWidget(self.minus)
+        self.lay.addWidget(self.minus)
 
         mid = QVBoxLayout()
-        mid.setSpacing(4)
+        mid.setSpacing(theme.SPACE_1)
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(theme.SPACE_2)
         top.addWidget(label(joint.key, "jointkey"))
-        top.addWidget(label(joint.name, "dim"))
+        top.addWidget(label(joint.name, DIM))
         top.addStretch(1)
-        self.readout = label("—", "readout")
+        self.readout = label("—", READOUT)
         self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.readout.setMinimumWidth(112)
         top.addWidget(self.readout)
@@ -258,12 +484,15 @@ class JointRow(QFrame):
         self.bar = LimitBar(joint.min_deg, joint.max_deg)
         mid.addWidget(self.bar)
         rng = QHBoxLayout()
-        rng.addWidget(label(f"{joint.min_deg:+.0f}°", "faint"))
+        rng.addWidget(label(f"{joint.min_deg:+.0f}°", FAINT))
         rng.addStretch(1)
-        rng.addWidget(label(f"{joint.max_deg:+.0f}°", "faint"))
+        self.limit_note = label("", WARNTEXT)
+        rng.addWidget(self.limit_note)
+        rng.addStretch(1)
+        rng.addWidget(label(f"{joint.max_deg:+.0f}°", FAINT))
         mid.addLayout(rng)
-        lay.addLayout(mid, 1)
-        lay.addWidget(self.plus)
+        self.lay.addLayout(mid, 1)
+        self.lay.addWidget(self.plus)
         self._last_txt = None
 
     def set_angle(self, deg: Optional[float], homed: bool, target: Optional[float] = None):
@@ -274,46 +503,42 @@ class JointRow(QFrame):
         warn = False
         if deg is not None and homed:
             warn = deg <= self.joint.min_deg + 0.5 or deg >= self.joint.max_deg - 0.5
-        self.readout.setStyleSheet(f"color:{theme.WARN};" if warn else
-                                   (f"color:{theme.TEXT_DIM};" if not homed else ""))
+        set_role(self.readout, "readout_warn" if warn else (READOUT if homed else "readout_dim"))
+        # Yalnız renkle anlatmak yeterli değil: limitte metin de çıkar.
+        note = "⚠ limitte" if warn else ""
+        if self.limit_note.text() != note:
+            self.limit_note.setText(note)
         self.bar.set(deg, target, warn)
 
-    def set_hold_mode(self, hold: bool):
-        for b in (self.minus, self.plus):
-            b.force_release()
-            b.hold_mode = hold
 
-
-class CartRow(QFrame):
+class CartRow(_JogRowBase):
     """Tek eksen (X/Y/Z): jog(−) | ad + konum | jog(+)."""
 
     def __init__(self, key: str, name: str):
-        super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 4, 0, 4)
-        lay.setSpacing(12)
-        self.minus, self.plus = JogButton("−"), JogButton("+")
-        lay.addWidget(self.minus)
-        lay.addWidget(label(key, "jointkey"))
-        lay.addWidget(label(name, "dim"))
-        lay.addStretch(1)
-        self.readout = label("—", "readout")
+        ng, pg, nt, pt = CART_GLYPHS.get(key, ("−", "+", "Eksi yön", "Artı yön"))
+        super().__init__(ng, pg, f"{key} {name}: {nt}", f"{key} {name}: {pt}")
+        self.lay.addWidget(self.minus)
+        self.lay.addWidget(label(key, "jointkey"))
+        self.lay.addWidget(label(name, DIM))
+        self.lay.addStretch(1)
+        self.readout = label("—", READOUT)
         self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        lay.addWidget(self.readout)
-        lay.addWidget(self.plus)
+        self.readout.setMinimumWidth(112)   # basamak değişince satır oynamasın
+        self.lay.addWidget(self.readout)
+        self.unit = label("mm", "unit")
+        self.lay.addWidget(self.unit)
+        self.lay.addWidget(self.plus)
 
     def set_value(self, mm: Optional[float]):
-        txt = "—" if mm is None else f"{mm:+.1f} mm"
+        txt = "—" if mm is None else f"{mm:+.1f}"
         if txt != self.readout.text():
             self.readout.setText(txt)
-
-    set_hold_mode = JointRow.set_hold_mode
 
 
 def hsep() -> QFrame:
     f = QFrame()
+    f.setObjectName("hsep")
     f.setFixedHeight(1)
-    f.setStyleSheet(f"background:{theme.BORDER};")
     return f
 
 

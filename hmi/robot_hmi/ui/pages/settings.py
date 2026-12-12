@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QPushButton,
-                               QScrollArea, QVBoxLayout, QWidget)
+                               QScrollArea, QWidget)
 
 from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
                        JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
@@ -16,7 +16,7 @@ from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
 from .. import icons, theme
 from ..firmware_card import FirmwareCard
-from ..widgets import Card, label
+from ..widgets import Card, label, set_role
 from .base import Ctx, Page
 
 FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
@@ -82,8 +82,11 @@ class SettingsPage(Page):
         k.body.addLayout(g2)
         row = QHBoxLayout()
         b_def = QPushButton("Varsayılana dön")
-        b_def.clicked.connect(lambda: self._load(KinematicModel()))
+        b_def.setToolTip("Alanları paketle gelen varsayılan ölçülere döndürür (kaydetmez)")
+        b_def.clicked.connect(self._load_defaults)
         b_rev = QPushButton("Geri al")
+        b_rev.setIcon(icons.icon("undo", theme.TEXT_DIM))
+        b_rev.setToolTip("Alanları kayıtlı değerlere döndürür")
         b_rev.clicked.connect(lambda: self._load(self.ctx.ctl.model))
         b_save = QPushButton("Kaydet ve uygula")
         b_save.setObjectName("primary")
@@ -91,6 +94,7 @@ class SettingsPage(Page):
         b_save.clicked.connect(self._save)
         b_home = QPushButton("Home'u dik duruş yap")
         b_home.setToolTip("Kayıtlı home pozunu 0° / 0° / 0° yapar; kol hareket etmez")
+        b_home.setIcon(icons.icon("home", theme.TEXT_DIM))
         b_home.clicked.connect(self._reset_home)
         row.addWidget(b_def)
         row.addWidget(b_rev)
@@ -98,6 +102,14 @@ class SettingsPage(Page):
         row.addStretch(1)
         row.addWidget(b_save)
         k.body.addLayout(row)
+        self.kin_card = k
+        self.b_save, self.b_rev = b_save, b_rev
+        self._kin_loading = False
+        self._kin_dirty = False
+        for wdg in list(self.f.values()) + self.off:
+            wdg.valueChanged.connect(self._mark_kin_dirty)
+        for cb in self.sign:
+            cb.currentIndexChanged.connect(self._mark_kin_dirty)
         grid.addWidget(k, 0, 0, 2, 1)
 
         # sürücü bilgisi
@@ -197,6 +209,9 @@ class SettingsPage(Page):
         b_open = QPushButton("Veri klasörünü aç")
         b_open.setIcon(icons.icon("folder", theme.TEXT_DIM))
         b_open.clicked.connect(lambda: os.startfile(data_dir()) if hasattr(os, "startfile") else None)
+        b_open.setEnabled(hasattr(os, "startfile"))
+        b_open.setToolTip(data_dir() if hasattr(os, "startfile")
+                          else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.addWidget(p, 2, 1)
         grid.setRowStretch(3, 1)
@@ -244,12 +259,41 @@ class SettingsPage(Page):
         if prefs is not None:
             prefs.setValue("motion/smooth_movej", bool(on))
 
+    def _mark_kin_dirty(self, *_):
+        if self._kin_loading or self._kin_dirty:
+            return
+        self._kin_dirty = True
+        self.kin_card.set_title_suffix("· kaydedilmedi")
+        set_role(self.b_save, "primary")
+
+    def _clear_kin_dirty(self):
+        self._kin_dirty = False
+        self.kin_card.set_title_suffix("")
+
+    @property
+    def kin_dirty(self) -> bool:
+        return self._kin_dirty
+
+    def _load_defaults(self):
+        if not self.ctx.confirm("Varsayılana dön",
+                                "Alanlar paketle gelen varsayılan ölçülere dönecek. Ölçülen değerler "
+                                "alanlardan silinir (kaydedene kadar dosyaya yazılmaz). Devam?",
+                                "Varsayılanları yükle"):
+            return
+        self._load(KinematicModel())
+        self._mark_kin_dirty()
+
     def _load(self, m: KinematicModel):
-        for key, sp in self.f.items():
-            sp.setValue(getattr(m, key))
-        for cb, sp, jm in zip(self.sign, self.off, m.maps):
-            cb.setCurrentIndex(0 if jm.sign > 0 else 1)
-            sp.setValue(jm.offset_deg)
+        self._kin_loading = True
+        try:
+            for key, sp in self.f.items():
+                sp.setValue(getattr(m, key))
+            for cb, sp, jm in zip(self.sign, self.off, m.maps):
+                cb.setCurrentIndex(0 if jm.sign > 0 else 1)
+                sp.setValue(jm.offset_deg)
+        finally:
+            self._kin_loading = False
+        self._clear_kin_dirty()
         self._show_workspace(m)
 
     def _show_workspace(self, m: KinematicModel):
@@ -262,6 +306,11 @@ class SettingsPage(Page):
                             f"(Kontrol sayfasında 3B 'Hacim' düğmesi)")
 
     def _reset_home(self):
+        if not self.ctx.confirm("Home'u dik duruş yap",
+                                "Kayıtlı home pozu 0° / 0° / 0° olacak. Önceki home pozu kaybolur ve "
+                                "\"Home'a git\" bundan sonra dik duruşa gider. Devam?",
+                                "Home'u sıfırla", danger=True):
+            return
         m = replace(self.ctx.ctl.model, home=(0.0, 0.0, 0.0))
         try:
             save_model(m)
@@ -282,5 +331,6 @@ class SettingsPage(Page):
         except (ValueError, OSError) as e:
             self.ctx.notify("error", f"Ayar kaydedilemedi: {e}")
             return
+        self._clear_kin_dirty()
         self.model_changed.emit(m)
         self.ctx.notify("ok", f"Kinematik ayarı kaydedildi ve uygulandı ({os.path.basename(path)})")

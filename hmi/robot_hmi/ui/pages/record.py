@@ -14,8 +14,8 @@ from typing import Optional
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QSlider,
-                               QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QSlider)
 
 from ...config import JOINTS
 from ...replay import Session, TorqueParams, list_recordings, load_csv, recordings_dir, speed_envelope
@@ -75,8 +75,11 @@ class RecordPage(Page):
         self.b_scan.clicked.connect(self.rescan)
         self.b_browse = QPushButton("Gözat…")
         self.b_browse.clicked.connect(self._browse)
-        for b in (self.b_load, self.b_scan, self.b_browse):
-            b.setFocusPolicy(Qt.NoFocus)
+        self.b_load.setToolTip("Seçili CSV kaydını okur ve çözümler")
+        self.b_scan.setIcon(icons.icon("search", theme.TEXT_DIM))
+        self.b_scan.setToolTip("Kayıt klasörünü yeniden tarar")
+        self.b_browse.setIcon(icons.icon("file", theme.TEXT_DIM))
+        self.b_browse.setToolTip("Başka bir klasörden CSV seç")
         fl.addWidget(label("Dosya", "dim"))
         fl.addWidget(self.files, 1)
         for b in (self.b_load, self.b_scan, self.b_browse):
@@ -109,18 +112,20 @@ class RecordPage(Page):
         gc.body.addLayout(gh)
         pg.setConfigOptions(antialias=True)
         self.plot = pg.PlotWidget(background=theme.BG2)
-        self.plot.showGrid(x=True, y=True, alpha=0.15)
+        self.plot.showGrid(x=True, y=True, alpha=theme.GRID_ALPHA)
         for ax in ("left", "bottom"):
-            self.plot.getAxis(ax).setTextPen(theme.TEXT_DIM)
-            self.plot.getAxis(ax).setPen(theme.BORDER_HI)
+            self.plot.getAxis(ax).setTextPen(theme.TEXT)
+            self.plot.getAxis(ax).setPen(theme.BORDER_STRONG)
         self.plot.setLabel("bottom", "saniye", color=theme.TEXT_DIM)
         self.plot.setMouseEnabled(False, False)
         self.plot.setMenuEnabled(False)
         self.plot.hideButtons()
-        leg = self.plot.addLegend(offset=(10, 8), labelTextColor=theme.TEXT_DIM)
-        leg.setBrush(pg.mkBrush(28, 32, 38, 200))
-        self.curves = [self.plot.plot(pen=pg.mkPen(col, width=2), name=f"{j.key} {j.name}")
-                       for col, j in zip(theme.SERIES, JOINTS)]
+        leg = self.plot.addLegend(offset=(10, 8), labelTextColor=theme.TEXT)
+        leg.setBrush(pg.mkBrush(QColor(theme.CARD)))
+        leg.setPen(pg.mkPen(QColor(theme.BORDER)))
+        # Eğriler renk + çizgi deseniyle ayrılır (renk körlüğü).
+        self.curves = [self.plot.plot(pen=pg.mkPen(col, width=2, dash=dash), name=f"{j.key} {j.name}")
+                       for col, j, dash in zip(theme.SERIES, JOINTS, (None, [6, 4], [2, 4]))]
         self.cursor = pg.InfiniteLine(angle=90, pen=pg.mkPen(theme.ACCENT, width=1.5))
         self.cursor.setVisible(False)
         self.plot.addItem(self.cursor)
@@ -134,21 +139,24 @@ class RecordPage(Page):
         self.b_play = QPushButton("Oynat")
         self.b_play.setIcon(icons.icon("play", theme.TEXT_DIM))
         self.b_play.clicked.connect(self._toggle_play)
+        self.b_play.setToolTip("Kaydı seçili hızda oynatır (gerçek robota komut gönderilmez)")
         self.b_begin = QPushButton("Başa al")
+        self.b_begin.setIcon(icons.icon("undo", theme.TEXT_DIM))
         self.b_begin.clicked.connect(lambda: self._seek(0.0))
-        for b in (self.b_play, self.b_begin):
-            b.setFocusPolicy(Qt.NoFocus)
         self.rate = QComboBox()
         for _, t in RATES:
             self.rate.addItem(t)
         self.rate.currentIndexChanged.connect(self._set_rate)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, 1000)
-        self.slider.setFocusPolicy(Qt.NoFocus)
+        self.slider.setAccessibleName("Kayıt konumu")
         self.slider.sliderPressed.connect(lambda: setattr(self, "_scrub", True))
         self.slider.sliderReleased.connect(self._scrub_end)
         self.slider.valueChanged.connect(self._scrub_move)
         self.pos_lbl = label("—", "readout_sm")
+        self.pos_lbl.setMinimumWidth(120)
+        self.pos_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.rate.setAccessibleName("Oynatma hızı")
         pl.addWidget(self.b_play, 0, 0)
         pl.addWidget(self.b_begin, 0, 1)
         pl.addWidget(label("Hız", "dim"), 0, 2)

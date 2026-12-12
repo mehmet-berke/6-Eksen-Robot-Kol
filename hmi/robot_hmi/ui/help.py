@@ -9,10 +9,11 @@ from typing import Dict, List, Tuple
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QTextBrowser,
-                               QVBoxLayout)
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QMessageBox,
+                               QPushButton, QTextBrowser, QVBoxLayout)
 
 from ..config import APP_VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
+from . import theme
 
 # (sinyal, GPIO, not) — kaynak: firmware/src/config.h. ÖNERİ, donanımda doğrulanmadı.
 PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
@@ -46,10 +47,20 @@ FIRST_POWER = (
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
 )
 
+def _page_shortcut_range() -> str:
+    """Sayfa kısayolu aralığı ana pencerenin sayfa listesinden gelir (elle yazılınca kayıyordu)."""
+    try:
+        from .main_window import MainWindow
+        n = len(MainWindow.PAGES)
+    except Exception:
+        n = 7
+    return f"Ctrl+1 … Ctrl+{n}"
+
+
 SHORTCUTS = (
     ("Esc", "E-STOP (her yerde, her zaman)"),
     ("Space", "E-STOP (metin girişi dışında)"),
-    ("Ctrl+1 … Ctrl+6", "Sayfa değiştir"),
+    (_page_shortcut_range(), "Sayfa değiştir"),
     ("Ctrl+Z / Ctrl+Y", "Program düzenlemesini geri al / yinele"),
     ("F1", "Bu yardım penceresi"),
     ("Jog butonuna basılı tut", "Dead-man jog: bırakınca durur"),
@@ -229,24 +240,45 @@ class HelpDialog(QDialog):
         self.setWindowTitle(f"Yardım · Robot Kol HMI v{APP_VERSION}")
         self.setObjectName("page")
         self.resize(940, 680)
+        self.setMinimumSize(720, 480)
         self._topics: Dict[str, str] = dict(topics())
         v = QVBoxLayout(self)
         row = QHBoxLayout()
         self.list = QListWidget()
-        self.list.setFixedWidth(190)
+        self.list.setMaximumWidth(210)
+        self.list.setMinimumWidth(150)
         self.list.addItems(list(self._topics))
         self.view = QTextBrowser()
+        # Markdown gövdesi için koyu belge stili: kod, tablo ve alıntılar okunur olsun.
+        self.view.document().setDefaultStyleSheet(theme.DOC_STYLESHEET)
         self.view.setOpenExternalLinks(False)
         self.view.anchorClicked.connect(QDesktopServices.openUrl)
         self.view.setOpenLinks(False)
         row.addWidget(self.list)
         row.addWidget(self.view, 1)
         v.addLayout(row, 1)
+        self.btn_save = QPushButton("Yardımı dosyaya kaydet…")
         box = QDialogButtonBox(QDialogButtonBox.Close)
+        box.button(QDialogButtonBox.Close).setText("Kapat")      # Qt'nin İngilizce varsayılanı
+        box.addButton(self.btn_save, QDialogButtonBox.ActionRole)
+        self.btn_save.clicked.connect(self._save)
         box.rejected.connect(self.close)
         v.addWidget(box)
         self.list.currentTextChanged.connect(self.show_topic)
         self.list.setCurrentRow(max(0, list(self._topics).index(start) if start in self._topics else 0))
+
+    def _save(self):
+        """Yardımın tamamını Markdown olarak kaydeder (help_markdown zaten üretiliyordu)."""
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Yardımı kaydet", "robot-kol-yardim.md",
+                                              "Markdown (*.md)")
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(help_markdown())
+        except OSError as e:
+            QMessageBox.warning(self, "Kaydedilemedi", str(e))
 
     def show_topic(self, name: str):
         self.view.document().setMarkdown(self._topics.get(name, ""))

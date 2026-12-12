@@ -10,9 +10,9 @@ import threading
 import time
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPlainTextEdit, QProgressBar,
-                               QPushButton, QWidget)
+                               QPushButton)
 
 from .. import flasher
 from ..flasher import PROFILES, FlashJob, Image
@@ -52,7 +52,7 @@ class FirmwareCard(Card):
         self.cb_port = QComboBox()
         self.cb_port.setMinimumWidth(220)
         b_scan = QPushButton("Portları tara")
-        b_scan.setFocusPolicy(Qt.NoFocus)
+        b_scan.setIcon(icons.icon("search", theme.TEXT_DIM))
         b_scan.clicked.connect(self._scan)
         g.addWidget(label("Port", "dim"), 1, 0)
         g.addWidget(self.cb_port, 1, 1)
@@ -65,19 +65,19 @@ class FirmwareCard(Card):
         self.body.addWidget(self.lbl_img)
         row = QHBoxLayout()
         self.b_pick = QPushButton("Dosyadan .bin seç…")
-        self.b_pick.setFocusPolicy(Qt.NoFocus)
+        self.b_pick.setToolTip("Paketle gelmeyen bir birleşik .bin dosyası seç")
         self.b_pick.clicked.connect(self._pick)
         self.b_drop = QPushButton("Pakete dön")
-        self.b_drop.setFocusPolicy(Qt.NoFocus)
+        self.b_drop.setToolTip("Paketle gelen .bin dosyasına geri dön")
         self.b_drop.clicked.connect(self._drop_file)
         self.b_flash = QPushButton("Yükle")
         self.b_flash.setObjectName("primary")
         self.b_flash.setIcon(icons.icon("plug", theme.TEXT))
-        self.b_flash.setFocusPolicy(Qt.NoFocus)
+        self.b_flash.setToolTip("Seçili profili seçili porta yazar; ESP32 yeniden başlar ve kol tork kaybeder")
         self.b_flash.clicked.connect(self._start)
         self.b_cancel = QPushButton("İptal")
         self.b_cancel.setObjectName("danger")
-        self.b_cancel.setFocusPolicy(Qt.NoFocus)
+        self.b_cancel.setToolTip("Yüklemeyi durdurur (esptool süreci öldürülür)")
         self.b_cancel.clicked.connect(self._cancel)
         row.addWidget(self.b_pick)
         row.addWidget(self.b_drop)
@@ -90,6 +90,7 @@ class FirmwareCard(Card):
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
         self.bar.setTextVisible(True)
+        self.bar.setAccessibleName("Yükleme ilerlemesi")
         self.body.addWidget(self.bar)
         self.lbl_state = label("Hazır.", "dim", wrap=True)
         self.body.addWidget(self.lbl_state)

@@ -6,6 +6,7 @@ import os
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -16,10 +17,11 @@ from ...collision import program_preview
 from ...workspace import check_program, program_duration
 from .. import icons, theme
 from ..viewer3d import Viewer3D
-from ..widgets import Card, label
+from ..widgets import Card, empty_state, hsep, label, set_role
 from .base import Ctx, Page
 
 MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
+TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle"}
 
 
 def _btn(text, icon=None, obj="", tip=""):
@@ -30,7 +32,9 @@ def _btn(text, icon=None, obj="", tip=""):
         b.setObjectName(obj)
     if tip:
         b.setToolTip(tip)
-    b.setFocusPolicy(Qt.NoFocus)
+        b.setAccessibleName(tip if not text else f"{text}: {tip}")
+    elif not text:
+        b.setAccessibleName(icon or "")
     return b
 
 
@@ -44,6 +48,8 @@ class ProgramPage(Page):
         self.history = EditHistory()
         self._last_run_key = None
         self._last_hist_key = None
+        self._loading = False          # _on_select alanları doldururken kirli işareti çıkmasın
+        self._ed_dirty = False
 
         h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT).")
         self.b_undo = _btn("", "undo", tip="Geri al  (Ctrl+Z)")
@@ -52,11 +58,13 @@ class ProgramPage(Page):
         self.b_redo.clicked.connect(self.redo)
         for b in (self.b_undo, self.b_redo):
             h.addWidget(b)
-        for text, ic, fn in (("Yeni", "file", self.new), ("Aç…", "folder", self.open),
-                             ("Kaydet", "save", self.save), ("Farklı kaydet…", None, self.save_as)):
-            b = _btn(text, ic)
+        for text, ic, fn, sc in (("Yeni", "file", self.new, "Ctrl+N"), ("Aç…", "folder", self.open, "Ctrl+O"),
+                                 ("Kaydet", "save", self.save, "Ctrl+S"),
+                                 ("Farklı kaydet…", "copy", self.save_as, "Ctrl+Shift+S")):
+            b = _btn(text, ic, tip=f"{text}  ({sc})")
             b.clicked.connect(fn)
             h.addWidget(b)
+            QShortcut(QKeySequence(sc), self, activated=fn)
 
         split = QSplitter(Qt.Horizontal)
         split.setHandleWidth(14)
@@ -83,7 +91,11 @@ class ProgramPage(Page):
         hh.setSectionResizeMode(2, QHeaderView.Interactive)
         hh.setSectionResizeMode(3, QHeaderView.Stretch)
         self.table.setColumnWidth(2, 130)
+        self.table.verticalHeader().setDefaultSectionSize(28)
         self.table.itemSelectionChanged.connect(self._on_select)
+        self.empty = empty_state("Program boş.\nKolu istediğiniz poza getirip \"Mevcut pozu ekle\" ile "
+                                 "ilk noktayı öğretin.")
+        left.body.addWidget(self.empty)
         left.body.addWidget(self.table, 1)
         tb = QHBoxLayout()
         self.b_teach = _btn("Mevcut pozu ekle", "teach", "primary", "Kolun şu anki eklem açılarını MOVE_J olarak ekler")
@@ -122,17 +134,24 @@ class ProgramPage(Page):
         self.b_run.clicked.connect(self._run)
         self.b_pause = _btn("Duraklat", "pause")
         self.b_pause.clicked.connect(self._pause_resume)
-        self.b_abort = _btn("Durdur", "stop")
+        self.b_abort = _btn("Programı durdur", "stop", tip="Programı durdurur ve kolu kontrollü durdurur")
         self.b_abort.clicked.connect(lambda: self.ctx.ctl.stop())
         self.b_check = _btn("Denetle", "target", tip="Programı kuru kuruya planla: erişim, limit, "
                                                      "tekillik, zemin ve köşe geçişleri")
         self.b_check.clicked.connect(self._check)
-        self.b_preview = _btn("Önizle", "play", tip="Kuru koşu: planlanan yolu 3B ikizde oynat, "
+        self.b_preview = _btn("Önizle", "preview", tip="Kuru koşu: planlanan yolu 3B ikizde oynat, "
                                                    "çarpışmaları işaretle. Hiçbir komut gönderilmez.")
         self.b_preview.clicked.connect(self._preview)
-        for b in (self.b_check, self.b_preview, self.b_run, self.b_pause, self.b_abort):
+        for b in (self.b_run, self.b_pause, self.b_abort):
             r1.addWidget(b)
         run.body.addLayout(r1)
+        run.body.addWidget(hsep())
+        r2 = QHBoxLayout()
+        r2.addWidget(label("Kuru koşu", "dim"))
+        r2.addStretch(1)
+        for b in (self.b_check, self.b_preview):
+            r2.addWidget(b)
+        run.body.addLayout(r2)
         self.run_status = label("Hazır değil", "dim", wrap=True)
         run.body.addWidget(self.run_status)
         rl.addWidget(run)
@@ -157,11 +176,12 @@ class ProgramPage(Page):
             g.addWidget(label(f"{j.key} {j.name}", "dim"), i + 1, 0)
             g.addWidget(sp, i + 1, 1, 1, 2)
             self.e_ang.append(sp)
-        b_apply = _btn("Uygula", None, "primary")
-        b_apply.clicked.connect(self._apply_edit)
+        self.b_apply = _btn("Uygula", "check", tip="Alanlardaki değerleri seçili adıma yazar")
+        self.b_apply.clicked.connect(self._apply_edit)
         self.b_retouch = _btn("Mevcut pozla güncelle", "teach")
         self.b_retouch.clicked.connect(self._retouch)
-        self.b_goto = _btn("Bu noktaya git", "target")
+        self.b_goto = _btn("Bu noktaya git", "target", "primary",
+                           tip="Kolu gerçekten bu noktaya götürür (MoveJ)")
         self.b_goto.clicked.connect(self._goto_sel)
         self.e_type = QComboBox()
         self.e_type.addItems(["MoveJ · hızlı, yay çizer", "MoveL · uç düz çizgide"])
@@ -172,10 +192,11 @@ class ProgramPage(Page):
         self.e_blend.setDecimals(1)
         self.e_blend.setToolTip("0: bu noktada tam dur. Büyükse köşe yuvarlatılır ve sonraki aynı tipteki "
                                 f"adıma durmadan geçilir (en çok komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i).")
+        self.e_type.currentIndexChanged.connect(self._type_changed)
         g.addWidget(label("Köşe geçişi (blend)", "dim"), 5, 0)
         g.addWidget(self.e_blend, 5, 1, 1, 2)
         g.addWidget(self.b_retouch, 6, 0, 1, 2)
-        g.addWidget(b_apply, 6, 2)
+        g.addWidget(self.b_apply, 6, 2)
         g.addWidget(self.b_goto, 7, 0, 1, 3)
         for row in range(8):
             g.setRowMinimumHeight(row, 34)
@@ -190,7 +211,7 @@ class ProgramPage(Page):
         self.w_sec.setRange(0, 3600)
         self.w_sec.setDecimals(1)
         self.w_sec.setSuffix(" sn")
-        b_apply2 = _btn("Uygula", None, "primary")
+        b_apply2 = _btn("Uygula", "check")
         b_apply2.clicked.connect(self._apply_edit)
         g2.addWidget(label("Ad", "dim"), 0, 0)
         g2.addWidget(self.w_name, 0, 1)
@@ -199,6 +220,10 @@ class ProgramPage(Page):
         g2.addWidget(b_apply2, 2, 1)
         self.editor.addWidget(wt)
         ed.body.addWidget(self.editor)
+        self.ed_card = ed
+        for wdg in [self.e_name, self.e_blend, self.w_name, self.w_sec] + self.e_ang:
+            sig = getattr(wdg, "textEdited", None) or wdg.valueChanged
+            sig.connect(self._mark_editor_dirty)
         rl.addWidget(ed)
 
         pv = Card("Önizleme")
@@ -368,6 +393,8 @@ class ProgramPage(Page):
         self._edit(f"{name} silindi", do)
 
     def _apply_edit(self):
+        self._clear_editor_dirty()
+
         def do():
             i = self._sel()
             if i < 0:
@@ -395,8 +422,12 @@ class ProgramPage(Page):
         if not (s.connected and s.homed):
             self.ctx.notify("warn", "Bağlı ve referanslı olmalı")
             return
-        for sp, a in zip(self.e_ang, s.angles):
-            sp.setValue(a)
+        self._loading = True
+        try:
+            for sp, a in zip(self.e_ang, s.angles):
+                sp.setValue(a)
+        finally:
+            self._loading = False
         self._apply_edit()
 
     def _goto_sel(self):
@@ -409,21 +440,50 @@ class ProgramPage(Page):
         self.table.blockSignals(True)
         self.table.setRowCount(len(st))
         for r, s in enumerate(st):
-            vals = (str(r + 1), s.type, s.name, s.describe())
+            vals = (str(r + 1), TYPE_TEXT.get(s.type, s.type), s.name, s.describe())
             for c, v in enumerate(vals):
                 it = QTableWidgetItem(v)
-                if c == 3:
-                    it.setForeground(Qt.gray)
+                if c == 0:
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    it.setForeground(QColor(theme.TEXT_FAINT))
+                elif c == 3:
+                    it.setForeground(QColor(theme.TEXT_DIM))
                 self.table.setItem(r, c, it)
         self.table.blockSignals(False)
+        self.empty.setVisible(not st)
+        self.table.setVisible(bool(st))
         if 0 <= select < len(st):
             self.table.selectRow(select)
         self._on_select()
         self._last_run_key = None
 
+    def _type_changed(self, idx: int):
+        self.e_blend.setSuffix(" mm" if MOVE_TYPES[idx] == "MOVE_L" else " °")
+        self._mark_editor_dirty()
+
+    def _mark_editor_dirty(self, *_):
+        if self._loading or self._ed_dirty:
+            return
+        self._ed_dirty = True
+        self.ed_card.set_title_suffix("· uygulanmadı")
+
+    def _clear_editor_dirty(self):
+        self._ed_dirty = False
+        self.ed_card.set_title_suffix("")
+
     def _on_select(self):
         if self.viewer.preview_active:
             return
+        if self._ed_dirty:
+            self.ctx.notify("warn", "Seçili adımdaki düzenleme uygulanmadı, atıldı (Uygula ile kaydedin)")
+        self._clear_editor_dirty()
+        self._loading = True
+        try:
+            self._load_selection()
+        finally:
+            self._loading = False
+
+    def _load_selection(self):
         i = self._sel()
         if i < 0:
             self.editor.setCurrentIndex(0)
@@ -561,6 +621,8 @@ class ProgramPage(Page):
                                    if self.history.can_redo else "Yinelenecek bir şey yok  (Ctrl+Y)")
         self.b_teach.setEnabled(not active and s.connected and s.homed and not s.tlm_stale)
         self.b_retouch.setEnabled(not active and s.connected and s.homed)
+        self.b_apply.setEnabled(not active and self._sel() >= 0)
+        set_role(self.b_apply, "primary" if self._ed_dirty else "")
         self.b_goto.setEnabled(not active and can_move)
         self.mode.setEnabled(not active)
 
@@ -569,7 +631,7 @@ class ProgramPage(Page):
             self._last_run_key = key
             n = len(self.program.steps)
             if state == "IDLE":
-                txt = f"{n} adım · {self._title()}" + (" · kaydedilmedi*" if self.dirty and self.path else "")
+                txt = f"{n} adım · {self._title()}" + (" · kaydedilmemiş değişiklik" if self.dirty else "")
             else:
                 st = self.program.steps[idx] if idx < n else None
                 lbl = {"RUNNING": "Çalışıyor", "PAUSED": "Duraklatıldı"}[state]
@@ -577,11 +639,17 @@ class ProgramPage(Page):
                        f"adım {idx + 1}/{n}" + (f" · {st.name}" if st else "") +
                        (f" · tur {cycles + 1}" if mode == "loop" else ""))
             self.run_status.setText(txt)
+            bg = QColor(theme.ACCENT_DK)
             for row in range(self.table.rowCount()):
+                here = active and row == idx
                 for c in range(4):
                     it = self.table.item(row, c)
-                    if it:
-                        f = it.font()
-                        f.setBold(active and row == idx)
-                        it.setFont(f)
+                    if not it:
+                        continue
+                    f = it.font()
+                    f.setBold(here)
+                    it.setFont(f)
+                    it.setBackground(bg if here else QColor(0, 0, 0, 0))
+                    if c == 0:
+                        it.setText(("▶ " if here else "") + str(row + 1))
         self.viewer.set_angles(s.angles, s.connected, s.homed)
