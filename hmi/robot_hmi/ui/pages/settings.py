@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
                        JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
-from ...updater import CHANNELS, RELEASES_PAGE
+from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
 from .. import icons, theme
 from ..firmware_card import FirmwareCard
@@ -161,7 +161,7 @@ class SettingsPage(Page):
         gu.addWidget(label("Kanal", "dim"), 1, 0)
         self.cb_channel = QComboBox()
         self.cb_channel.addItem("Kararlı (etiketli sürüm)", CHANNELS[0])
-        self.cb_channel.addItem("Geliştirme (main'deki son değişiklik)", CHANNELS[1])
+        self.cb_channel.addItem("Geliştirme (main'deki son değişiklik, varsayılan)", CHANNELS[1])
         self.cb_channel.setToolTip("Geliştirme kanalı, depoya her değişiklik girdiğinde tazelenen "
                                    "'dev' yayınını kullanır: değişiklikler anında gelir, test edilmemiş olabilir.")
         self.cb_channel.currentIndexChanged.connect(self._channel_changed)
@@ -206,9 +206,14 @@ class SettingsPage(Page):
         prefs = getattr(ctx.window, "prefs", None)
         if prefs is not None:
             self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
-            ch = str(prefs.value("update/channel", "stable"))
+            # Sinyaller kapalı yüklenir: pencere henüz güncelleme servisini kurmadı
+            ch = str(prefs.value("update/channel", DEFAULT_CHANNEL))
+            self.cb_channel.blockSignals(True)
             self.cb_channel.setCurrentIndex(1 if ch == "dev" else 0)
+            self.cb_channel.blockSignals(False)
+            self.chk_auto.blockSignals(True)
             self.chk_auto.setChecked(str(prefs.value("update/auto", "true")).lower() == "true")
+            self.chk_auto.blockSignals(False)
 
     # ---------------------------------------------------------- güncellemeler
     def update_status(self, text: str):

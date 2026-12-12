@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
 from .. import faults
 from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
-from ..updater import CHECK_PERIOD_S, UpdateService, install_mode, install_portable, install_setup
+from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import icons, theme
@@ -144,7 +144,7 @@ class MainWindow(QMainWindow):
         """Otomatik güncelleme: açılışta ve belirli aralıkla kontrol; kurulum robot boştayken."""
         self.update_ready_path = ""
         self.updates = UpdateService(
-            channel=str(self.prefs.value("update/channel", "stable")),
+            channel=str(self.prefs.value("update/channel", DEFAULT_CHANNEL)),
             dest_dir=os.path.join(data_dir(), "updates"), parent=self)
         self.updates.found.connect(self._update_found)
         self.updates.ready.connect(self._update_downloaded)
@@ -166,6 +166,8 @@ class MainWindow(QMainWindow):
 
     def set_auto_update(self, on: bool):
         self.prefs.setValue("update/auto", bool(on))
+        if not hasattr(self, "_update_timer"):            # servis henüz kurulmadı
+            return
         if on:
             self._update_timer.start()
         else:

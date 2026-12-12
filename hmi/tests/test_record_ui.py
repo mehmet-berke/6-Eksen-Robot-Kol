@@ -191,9 +191,13 @@ def test_live_telemetry_does_not_drive_twin_during_preview(app, win):
     w.program._refresh_table()
     w._goto(1)
     QTest.mouseClick(w.program.b_preview, Qt.LeftButton)
+    for _ in range(40):                                    # yavaş makinede önizleme geç başlar
+        pump(app, 0.1)
+        if v.preview_progress() > 0.05:
+            break
     v.set_angles([0, 0, 0], True, True)
     pump(app, 0.3)
-    assert not np.allclose(v._disp, [0, 0, 0], atol=0.01) or v.preview_progress() == 0.0
+    assert not np.allclose(v._disp, [0, 0, 0], atol=0.01)
     QTest.mouseClick(w.program.b_preview, Qt.LeftButton)
 
 

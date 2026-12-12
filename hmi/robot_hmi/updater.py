@@ -25,6 +25,9 @@ API_BASE = f"https://api.github.com/repos/{GITHUB_REPO}"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases"
 DEV_TAG = "dev"                       # geliştirme kanalı: main'e her itmede bu yayın tazelenir
 CHANNELS = ("stable", "dev")
+# Varsayılan kanal "dev": Berke main'e giren her değişikliğin anında gelmesini istiyor.
+# Kararlı kanal yalnızca etiketli yayınları görür ve henüz etiket atılmadı.
+DEFAULT_CHANNEL = "dev"
 MANIFEST_NAME = "latest.json"
 SETUP_RE = re.compile(r"^RobotHMI-Setup-.*\.exe$", re.I)
 EXE_NAME = "RobotHMI.exe"
@@ -102,7 +105,7 @@ def parse_release(rel: dict, channel: str, manifest: dict | None = None) -> Upda
                       notes=str(rel.get("body") or ""), published=str(rel.get("published_at") or ""))
 
 
-def check(channel: str = "stable", current: str = APP_VERSION, fetch=http_get) -> UpdateInfo | None:
+def check(channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http_get) -> UpdateInfo | None:
     """Yeni sürüm varsa bilgisini döndürür, yoksa None. Ağ/biçim hatasında UpdateError."""
     if channel not in CHANNELS:
         raise UpdateError(f"bilinmeyen kanal: {channel}")
@@ -242,10 +245,10 @@ class UpdateService(QObject):
     ready = Signal(str)               # indirilen dosyanın yolu
     failed = Signal(str)
 
-    def __init__(self, channel: str = "stable", current: str = APP_VERSION, fetch=http_get,
+    def __init__(self, channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http_get,
                  dest_dir: str = "", parent=None):
         super().__init__(parent)
-        self.channel = channel if channel in CHANNELS else "stable"
+        self.channel = channel if channel in CHANNELS else DEFAULT_CHANNEL
         self.current = current
         self._fetch = fetch
         self.dest_dir = dest_dir

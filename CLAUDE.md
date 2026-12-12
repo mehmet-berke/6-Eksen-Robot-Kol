@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 351 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 353 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -657,8 +657,9 @@ Kurallar:
 - **Kurulum robot boştayken yapılır:** bağlantı varken, program çalışırken veya kaydedilmemiş program
   varken düğme uyarı verir, hiçbir şey kurulmaz. İndirme güvenlidir, her zaman arka planda sürer.
 - **Özeti olmayan dosya kurulmaz:** `latest.json` yoksa veya SHA256 uyuşmazsa indirilen dosya silinir.
-- **Kanal seçimi** (Ayarlar > Güncellemeler): *Kararlı* yalnızca etiketli sürümleri, *Geliştirme* main'deki
-  son değişikliği alır (sürüm numarası `1.7.0.<derleme>` biçiminde, bu yüzden kararlıdan yeni sayılır).
+- **Kanal seçimi** (Ayarlar > Güncellemeler): **varsayılan Geliştirme**, yani main'deki son değişiklik
+  (sürüm numarası `1.7.0.<derleme>` biçiminde, bu yüzden kararlıdan yeni sayılır). *Kararlı* yalnızca
+  etiketli (`v*`) yayınları görür; henüz etiket atılmadığı için o kanalda güncelleme çıkmaz.
   Otomatik kontrol buradan kapatılabilir; "Şimdi kontrol et" elle bakar.
 - **Kurulum paketiyle kurulmuş sürüm** kendini yükseltir. Tek dosya (portable) exe çalıştırılıyorsa yeni
   exe indirilir ve uygulama kapanınca küçük bir `.cmd` dosyayı değiştirip uygulamayı yeniden başlatır.
@@ -814,7 +815,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 **HMI v1.7.0 — 12 Aralık 2026**
 - Bütün açık dallar tek dalda birleştirildi (yörünge/kinematik, güvenlik, kayıt-analiz, kalibrasyon,
-  firmware düzeltmeleri, arayüzden firmware yükleme); 351 test geçiyor.
+  firmware düzeltmeleri, arayüzden firmware yükleme); 353 test geçiyor.
 - **Otomatik güncelleme:** uygulama GitHub yayınlarını kontrol eder, paketi indirir, SHA256 doğrular
   ve onayla sessizce kurup kendini yeniden başlatır.
 - Arayüz yedi sayfa oldu (Kayıt ve Kalibrasyon birlikte): `Ctrl+1..7`, Kalibrasyon `Ctrl+6`.
@@ -841,13 +842,16 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 351 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 353 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
 | `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
 
-Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.5.0 && git push --tags`.
-Windows paketi adımı GitHub'ın hazır Inno Setup kurulumuna dayanır ve **henüz bir kez çalıştırılmadı**;
-ilk etiketlemede çıktıyı kontrol etmek gerekir.
+Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.7.1 && git push --tags`.
+
+**İlk yayın 12 Aralık 2026'da main'de çalıştı ve doğrulandı:** `dev` ön-sürümü `RobotHMI.exe`,
+`RobotHMI-Setup-1.7.0.exe` (66.9 MB) ve `latest.json` ile oluştu; manifestteki sürüm `1.7.0.1`
+(yüklü 1.7.0'dan yeni sayılır) ve indirilen paketin SHA256'sı manifestle birebir aynı çıktı.
+Kurulumun kendisi yalnızca Windows'ta denenebilir.
 
 ## Açık konular
 
