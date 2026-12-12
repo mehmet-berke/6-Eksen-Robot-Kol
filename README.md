@@ -6,8 +6,8 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 | Bölüm | Sürüm / durum |
 |---|---|
-| Windows HMI | v1.6.0: jog, MoveJ, MoveL (S-curve), blendli program, çalışma hacmi, kayıt oynatma ve analiz, çarpışma önizlemesi, 3B görünüm |
-| Firmware (ESP32) | fw0.6: 3 step eksen, yörünge yürütme, E-STOP; arayüzle uçtan uca test edildi |
+| Windows HMI | v1.7.0: jog, MoveJ, MoveL (S-curve), blendli program, çalışma hacmi, kayıt oynatma ve analiz, çarpışma önizlemesi, 3B görünüm, numaralı hata kodları, otomatik güncelleme |
+| Firmware (ESP32) | fw0.7: 3 step eksen, yörünge yürütme, E-STOP, limit ve sürücü hata izleme, güç kesintisi sonrası son poz; arayüzle uçtan uca test edildi |
 | Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır |
 | Mekanik | J1–J3 tasarımı son onay bekliyor; 38.4:1 redüktör |
 

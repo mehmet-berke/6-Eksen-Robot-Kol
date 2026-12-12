@@ -44,7 +44,7 @@ class FastAccelStepper {
     return ok;
   }
   void forceStopAndNewPosition(int32_t p) { q_.clear(); qrun_ = false; mode_ = IDLE; vel_ = 0; pos_ = p; ignore_ = true; }
-  int8_t moveTo(int32_t p, bool = false) { apply(); mode_ = TARGET; target_ = p; return 0; }
+  int8_t moveTo(int32_t p, bool = false) { if (drop_) return 0; apply(); mode_ = TARGET; target_ = p; return 0; }
   int8_t runForward() { apply(); mode_ = RUN; dir_ = 1; return 0; }
   int8_t runBackward() { apply(); mode_ = RUN; dir_ = -1; return 0; }
   void stopMove() { if (mode_ != IDLE) mode_ = STOPPING; }
@@ -52,8 +52,14 @@ class FastAccelStepper {
   bool isRunning() { return mode_ != IDLE || !q_.empty(); }
   double velocity() const { return vel_; }
 
+  // Yalnızca test düzeneği: motor sıkıştı / adım kayboldu (firmware bunu bilmez).
+  void freeze(bool on) { frozen_ = on; }
+  void dropCommands(bool on) { drop_ = on; }   // moveTo sessizce yok sayılır (kütüphane tuzağı)
+  void losePosition(double steps) { pos_ += steps; }
+
   void step(double dt) {
     if (mode_ != IDLE) ignore_ = false;
+    if (frozen_) return;
     if (qrun_) {
       double left = dt;
       while (left > 1e-12 && !q_.empty()) {
@@ -83,7 +89,7 @@ class FastAccelStepper {
  private:
   struct Seg { double steps, left, total; int cost; };
   std::deque<Seg> q_;
-  bool qrun_ = false, ignore_ = false;
+  bool qrun_ = false, ignore_ = false, frozen_ = false, drop_ = false;
   void apply() { v_ = pendV_; a_ = pendA_; }
   Mode mode_ = IDLE;
   double pos_ = 0, vel_ = 0, v_ = 1, a_ = 1;

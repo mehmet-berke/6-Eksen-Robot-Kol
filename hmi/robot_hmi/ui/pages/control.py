@@ -181,10 +181,16 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.btn_teach.setIcon(icons.icon("teach", theme.TEXT_DIM))
         self.btn_teach.setToolTip("Mevcut pozu Program sayfasındaki listeye MOVE_J adımı olarak ekler")
         self.btn_teach.clicked.connect(self.teach_requested)
-        for b in (self.btn_enable, self.btn_zero, self.btn_home, self.btn_teach):
+        # Güç kesintisi sonrası: cihazın NVS'te sakladığı poz (fw0.7). Kol kaymadıysa tek tıkla referans.
+        self.btn_last = QPushButton("Son poza referans al")
+        self.btn_last.setIcon(icons.icon("home", theme.TEXT_DIM))
+        self.btn_last.clicked.connect(self._zero_last)
+        self.btn_last.hide()
+        for b in (self.btn_enable, self.btn_zero, self.btn_home, self.btn_teach, self.btn_last):
             b.setFocusPolicy(Qt.NoFocus)
         ag.addWidget(self.btn_enable, 0, 0)
         ag.addWidget(self.btn_zero, 0, 1)
+        ag.addWidget(self.btn_last, 2, 0, 1, 2)
         ag.addWidget(self.btn_home, 1, 0)
         ag.addWidget(self.btn_teach, 1, 1)
         act.body.addLayout(ag)
@@ -473,6 +479,14 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
             self.ctx.notify("error", f"Home dosyaya kaydedilemedi, yalnızca bu oturumda geçerli: {e}")
         self.model_changed.emit(model)
 
+    def _zero_last(self):
+        """Cihazda saklı son poza referans al: kol enerji kesilirken neredeyse oradaydı."""
+        pose = self.ctx.store.snapshot().last_pose
+        if pose is None:
+            return
+        if self.ctx.report(self.ctx.ctl.zero_last(), f"Referans alındı: {self._pose_text(pose)}"):
+            self._set_targets(pose)
+
     def _set_targets(self, pose):
         for sp, a in zip(self.spins, pose):                 # hedef gölgesi eski pozda kalmasın
             sp.setValue(a)
@@ -558,6 +572,13 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.btn_home.setText("Home'da" if at_home else "Home'a git")
         self.btn_home.setToolTip(f"Kayıtlı home: {self._pose_text(home)}")
         self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale)
+        show_last = bool(s.last_pose) and not s.homed and s.connected
+        self.btn_last.setVisible(show_last)
+        if show_last:
+            self.btn_last.setEnabled(zero_ok and not busy)
+            warn = "" if s.last_clean else "  (enerji hareket sırasında kesilmiş: kol kaymış olabilir)"
+            self.btn_last.setToolTip(f"Cihazdaki son poz: {self._pose_text(s.last_pose)}{warn}")
+            self.btn_last.setText(f"Son poza referans al:  {self._pose_text(s.last_pose)}")
 
         # hedef
         chk = v.check_move(s, [sp.value() for sp in self.spins])

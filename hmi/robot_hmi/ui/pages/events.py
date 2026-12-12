@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
+from ... import faults
 from .. import theme
 from ..widgets import Card, label
 from .base import Ctx, Page
@@ -37,7 +38,8 @@ class EventsPage(Page):
         self.b_clear.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.clear_fault()))
         a.add_header_widget(self.b_clear)
         self.alarms = QListWidget()
-        self.alarms.setMaximumHeight(160)
+        self.alarms.setWordWrap(True)
+        self.alarms.setMaximumHeight(200)
         a.body.addWidget(self.alarms)
         ll.addWidget(a)
         e = Card("Olay geçmişi")
@@ -108,7 +110,9 @@ class EventsPage(Page):
             self.alarms.clear()
             if s.alarms:
                 for a in s.alarms:
-                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}")
+                    rem = faults.remedy(a.code)
+                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}"
+                                         + (f"\n     Ne yapmalı: {rem}" if rem else ""))
                     it.setForeground(QColor(theme.ALARM_HI))
                     self.alarms.addItem(it)
             else:

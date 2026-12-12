@@ -31,6 +31,13 @@ def fw_exe_hw(tmp_path_factory):
     return build(tmp_path_factory.mktemp("fw_e2e_hw"), "-DHW_ESTOP_ENABLED=true")
 
 
+@pytest.fixture(scope="module")
+def fw_exe_diag(tmp_path_factory):
+    """TMC2209 DIAG pinleri bağlı derleme (pinler yalnızca test içindir)."""
+    return build(tmp_path_factory.mktemp("fw_e2e_diag"), "-DDRIVER_DIAG_ENABLED=true",
+                 "-DDIAG_PINS={16,17,18}")
+
+
 @pytest.fixture
 def rig(waiter):
     st, ev, log = RobotStateStore(), EventBuffer(), LogBuffer()
@@ -336,6 +343,8 @@ def test_estop_during_program_stops_everything(rig, fw_exe):
     ("-DHW_ESTOP_ENABLED=true",),                              # env:esp32dev-estop
     ("-DJOYSTICK_ENABLED=true",),                              # env:esp32dev-joystick
     ("-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),    # env:esp32dev-estop-joystick
+    # env:esp32dev-diag — pinler config.h'de yazılır; buradaki değerler yalnızca derleme testi için
+    ("-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,18}"),
 ])
 def test_every_build_profile_compiles(tmp_path, flags):
     """platformio.ini profillerinin hepsi uyarısız derlenmeli (kaynakta değer değiştirmeye gerek yok)."""
@@ -347,9 +356,33 @@ def test_platformio_profiles_match_build_flags():
     ini = open(os.path.join(FW, "platformio.ini"), encoding="utf-8").read()
     assert re.search(r"^\[env:esp32dev\]", ini, re.M)
     for env, flag in (("esp32dev-estop", "HW_ESTOP_ENABLED=true"),
-                      ("esp32dev-joystick", "JOYSTICK_ENABLED=true")):
+                      ("esp32dev-joystick", "JOYSTICK_ENABLED=true"),
+                      ("esp32dev-diag", "DRIVER_DIAG_ENABLED=true")):
         m = re.search(r"^\[env:" + env + r"\]\s*\nbuild_flags = (.+)$", ini, re.M)
         assert m and flag in m.group(1), env
     h = open(os.path.join(FW, "src", "config.h"), encoding="utf-8").read()
-    for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED"):      # -D ile ezilebilir olmalı
+    for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED", "DRIVER_DIAG_ENABLED", "DIAG_PINS"):  # -D ile ezilebilir
         assert f"#ifndef {name}" in h, name
+
+
+# ---------------------------------------------------------------- sürücü arızası (fw0.7 <-> v1.4)
+def test_driver_diag_fault_reaches_hmi_with_code(rig, fw_exe_diag):
+    """Gerçek firmware DIAG pinini okur, gerçek arayüz kodu kataloğuyla açıklar ve hareketi kilitler."""
+    c, st, ev, log, w = rig
+    t = FirmwareSimTransport(fw_exe_diag, init_lines=("!PIN 16 0", "!PIN 17 0", "!PIN 18 0"))
+    assert c.connect(t).ok
+    assert w(lambda: st.snapshot().has_tlm and not st.snapshot().tlm_stale), "telemetri gelmedi"
+    assert c.set_enable(True).ok
+    assert w(lambda: st.snapshot().enabled)
+    assert c.zero(HOME).ok
+    assert w(lambda: st.snapshot().homed)
+    t.set_pin(16, 1)                                     # J1 sürücüsü arıza bildirdi
+    assert w(lambda: st.snapshot().fsm == "FAULT_DRV", timeout=4), texts(ev)
+    a = st.snapshot().alarms
+    assert any(x.code == "DRIVER_FAULT" and x.text.startswith("E402") for x in a), a
+    s = st.snapshot()
+    assert not s.enabled and not s.homed and s.latched          # sürücüler kapatıldı
+    assert not c.move_j([5, 20, 60]).ok
+    t.set_pin(16, 0)
+    c.clear_fault()
+    assert w(lambda: not st.snapshot().latched and st.snapshot().fsm == "NEEDS_HOME")

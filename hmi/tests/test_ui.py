@@ -427,3 +427,49 @@ def test_program_edits_blocked_while_running(app, win):
     w.ctl.stop()
     assert pump(app, 2, lambda: not w.ctl.runner.active)
     p.new()
+
+
+def test_power_cut_offers_last_pose_button(app, win):
+    """Güç kesintisinden sonra Kontrol sayfasında tek tık: cihazdaki son poza referans."""
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    assert not w.control.btn_last.isVisible()                          # referans varken gizli
+    w.control.rows[0].plus.click()                                     # 0.1° adım jog
+    pump(app, 0.5)
+    pose = s().angles
+    w.ctl.transport.reboot()                                           # ESP32 enerjisi kesildi
+    assert pump(app, 3, lambda: s().last_pose is not None), "LAST satırı işlenmedi"
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)                       # DEVICE_RESET alarmı
+    assert pump(app, 2, lambda: not s().latched)
+    click_until(app, w.control.steps[1].btn, lambda: s().enabled, msg="Motorları aç")
+    pump(app, 0.2)
+    assert w.control.btn_last.isVisible() and "°" in w.control.btn_last.text()
+    click_until(app, w.control.btn_last, lambda: s().homed, msg="Son poza referans al")
+    assert max(abs(a - b) for a, b in zip(s().angles, pose)) < 0.3
+    pump(app, 0.2)
+    assert not w.control.btn_last.isVisible()
+
+
+def test_driver_fault_shows_code_and_remedy(app, win):
+    """Sürücü/motor hatası: alarm bandında kod + ne yapmalı, Olaylar sayfasında çözüm satırı."""
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.ctl.set_speed(100)
+    assert pump(app, 2, lambda: s().device_speed == 100)
+    w.ctl.transport.freeze(0)                                          # J1 motoru sıkıştı
+    w.control.spins[0].setValue(30.0)
+    pump(app, 0.2)
+    click_until(app, w.control.btn_go, lambda: s().fsm == "MOVING", msg="MoveJ")
+    assert pump(app, 8, lambda: s().fsm == "FAULT_DRV"), s().fsm
+    pump(app, 0.2)
+    assert w.alarmbar.isVisible() and "E403" in w.alarm_text.text()
+    assert "24 V" in w.alarm_text.text()                               # çözüm metni bandın içinde
+    w._goto(3)
+    pump(app, 0.3)
+    assert "Ne yapmalı" in w.events_page.alarms.item(0).text()
+    assert not w.control.rows[0].plus.isEnabled()                      # hareket kilitli
+    w.ctl.transport.freeze(0, False)
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)
+    assert pump(app, 2, lambda: not s().alarms and s().fsm == "NEEDS_HOME")

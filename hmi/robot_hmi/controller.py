@@ -12,7 +12,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from . import protocol as pr
+from . import faults, protocol as pr
 from .config import (N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import KinematicModel
@@ -75,14 +75,9 @@ class TxQueue:
 
 OLD_FW = "Cihaz yazılımı MoveL / XYZ jog desteklemiyor: fw0.6 yükleyin"
 
-ALARM_TEXT = {
-    "ESTOP": "ACİL DURUM (E-STOP) aktif",
-    "FAULT_COMM_TIMEOUT": "Haberleşme zaman aşımı (heartbeat): kontrollü duruş yapıldı",
-    "LINK_LOST": "Bağlantı koptu (kablo/port)",
-    "DEVICE_RESET": "Cihaz yeniden başladı: referans kayboldu, homing gerekli",
-    "HMI_FAULT": "Arayüz iç hatası: güvenlik için acil duruş gönderildi",
-    "STEPPER_INIT": "Step sürücü başlatılamadı (firmware)",
-}
+def alarm_text(code: str, detail: str = "") -> str:
+    """Kullanıcıya gösterilen alarm metni: kod kataloğundan (faults.py)."""
+    return faults.describe(code, detail)
 
 
 class RobotController:
@@ -159,7 +154,8 @@ class RobotController:
         self.ring.clear()
         # Kilitli alarmlar bağlantı yenilense de durur (spesifikasyon): CLEAR FAULT ile temizlenir.
         self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
-                          tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False)
+                          tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
+                          last_pose=None, last_clean=True)
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -215,7 +211,7 @@ class RobotController:
             return
         for _ in range(3):
             self._tx.put(pr.P0, pr.estop())
-        self.store.add_alarm("ESTOP", ALARM_TEXT["ESTOP"])
+        self.store.add_alarm("ESTOP", alarm_text("ESTOP"))
         self.log.add("→ ESTOP ×3 (kuyruk temizlendi)")
 
     def _cancel_traj(self):
@@ -419,7 +415,7 @@ class RobotController:
                 if now - self._fault_t > 1.0:
                     self._fault_t = now
                     self.events.add("error", f"İç hata: {e!r}")
-                    self.store.add_alarm("HMI_FAULT", ALARM_TEXT["HMI_FAULT"])
+                    self.store.add_alarm("HMI_FAULT", alarm_text("HMI_FAULT"))
                     self.runner.abort("iç hata")
                     self._tx.flush()
                     for _ in range(3):
@@ -463,7 +459,7 @@ class RobotController:
         self._tx.flush()
         self._cancel_traj()
         self.runner.abort("bağlantı koptu")
-        self.store.add_alarm("LINK_LOST", ALARM_TEXT["LINK_LOST"])
+        self.store.add_alarm("LINK_LOST", alarm_text("LINK_LOST", why))
         self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False, tlm_stale=True)
         self.events.add("error", f"Bağlantı koptu: {why}")
 
@@ -476,14 +472,15 @@ class RobotController:
             return
         self.log.add(f"← {line.strip()}")
         if msg.kind == "ALARM":
-            code = msg.text.split(" ", 1)[0]
-            if self.store.add_alarm(code, ALARM_TEXT.get(code, msg.text)):
-                self.events.add("error", ALARM_TEXT.get(code, msg.text))
+            code, _, detail = msg.text.partition(" ")
+            text = alarm_text(code, detail)
+            if self.store.add_alarm(code, text):
+                self.events.add("error", f"{text}. {faults.remedy(code)}".strip())
             self.runner.abort("alarm")
         elif msg.kind == "WARN":
             code, _, why = msg.text.partition(" ")
-            if code == "HOME_LOST":
-                self.events.add("warn", f"Referans kayboldu ({why or '?'}): yeniden homing (ZERO) gerekli")
+            if faults.lookup(code):
+                self.events.add("warn", f"{alarm_text(code, why)}. {faults.remedy(code)}".strip())
             else:
                 self.events.add("warn", f"Cihaz uyarısı: {msg.text}")
         elif msg.kind == "ERR" and msg.text.startswith("UNKNOWN") and (
@@ -502,12 +499,14 @@ class RobotController:
         elif msg.kind == "BOOT":
             self.store.update(enabled=False, homed=False)      # cihaz yeni açıldı: sürücüler kapalı, referans yok
             if self.store.snapshot().has_tlm:
-                self.store.add_alarm("DEVICE_RESET", ALARM_TEXT["DEVICE_RESET"])
-                self.events.add("error", ALARM_TEXT["DEVICE_RESET"])
+                self.store.add_alarm("DEVICE_RESET", alarm_text("DEVICE_RESET"))
+                self.events.add("error", f'{alarm_text("DEVICE_RESET")}. {faults.remedy("DEVICE_RESET")}')
                 self.runner.abort("cihaz yeniden başladı")
             if time.monotonic() - self._connect_t > 1.0:      # bağlanırken zaten gönderildi
                 self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
                 self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
+        elif msg.kind == "LAST":
+            self._on_last(msg.text)
         elif msg.kind == "OK" and msg.text.startswith("TRAJ"):
             if self._traj and self._traj["state"] == "begin":
                 self._traj.update(state="send", t=0.0)
@@ -518,6 +517,37 @@ class RobotController:
             self._zero_verify = True
         elif msg.kind == "OK" and msg.text.startswith("CLEAR"):
             self._clear_pending = True       # alarmlar, sonraki telemetri kilitsiz olunca silinir
+
+    def _on_last(self, text: str):
+        """fw0.7 açılış satırı: cihazın NVS'te sakladığı son poz ve düzgün kapanıp kapanmadığı.
+
+        Referans kendiliğinden geri gelmez (enkoder yok): kullanıcı kolun kaymadığını görürse
+        'Güç kesintisi öncesi poza referans al' ile tek tıkla alır.
+        """
+        p = text.split()
+        try:
+            clean = p[0] == "1"
+            pose = (float(p[1]), float(p[2]), float(p[3]))
+            homed = p[4].endswith("1") if len(p) > 4 else False
+        except (IndexError, ValueError):
+            return
+        if not homed:
+            self.store.update(last_pose=None, last_clean=True)
+            return
+        self.store.update(last_pose=pose, last_clean=clean)
+        poz = ", ".join(f"{a:+.1f}°" for a in pose)
+        if clean:
+            self.events.add("info", f"Cihazdaki son poz: {poz}. Kol hareket etmediyse bu pozu referans alabilirsiniz.")
+        else:
+            # Kilitli alarm değil: cihaz arızalı değil, yalnızca saklı poz güvenilmez (home gerekir).
+            self.events.add("warn", f'{alarm_text("POWER_LOSS")} (son poz {poz}). {faults.remedy("POWER_LOSS")}')
+
+    def zero_last(self) -> Result:
+        """Cihazın sakladığı son poza referans al (güç kesintisi sonrası)."""
+        pose = self.store.snapshot().last_pose
+        if pose is None:
+            return Result(False, "Cihazda saklı poz yok")
+        return self.zero(pose)
 
     def _verify_zero(self, t: pr.Telemetry):
         self._zero_verify = False

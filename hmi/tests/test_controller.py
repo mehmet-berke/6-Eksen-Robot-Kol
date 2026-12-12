@@ -157,3 +157,86 @@ def test_old_firmware_ignoring_home_pose_is_reported(rig):
     assert c.zero((0, 30, 0)).ok
     assert w(lambda: "eski firmware" in texts(ev))
     assert not c.zero((0, 95, 0)).ok
+
+
+# ---------------------------------------------------------------- hata kodları ve sürücü arızası (v1.4)
+def test_fault_catalog_covers_device_codes():
+    """Cihazın ve arayüzün ürettiği her kodun numarası, sebebi ve çözümü olmalı."""
+    from robot_hmi import faults
+
+    device = ("ESTOP", "FAULT_COMM_TIMEOUT", "STEPPER_INIT", "SOFT_LIMIT_TRIP", "MOTION_TIMEOUT",
+              "STEP_MISMATCH", "DRIVER_FAULT", "HOME_LOST", "LIMIT_NEAR")
+    hmi = ("LINK_LOST", "DEVICE_RESET", "HMI_FAULT", "POWER_LOSS")
+    for key in device + hmi:
+        f = faults.lookup(key)
+        assert f and f.code and f.title and f.cause and f.remedy, key
+        assert f.level in ("error", "warn")
+    codes = [f.code for f in faults.BY_KEY.values()]
+    assert len(set(codes)) == len(codes)                         # kod tekrarı yok
+    assert faults.describe("SOFT_LIMIT_TRIP", "J2").startswith("E201 · ")
+
+
+def test_driver_fault_latches_and_explains(rig):
+    """MOTION_TIMEOUT: kilitli alarm, kod + çözüm metni, hareket bloklu, CLEAR ile çıkış."""
+    c, st, ev, log, w = rig
+    m = ready(c, st, w)
+    m.freeze(0)                                        # J1 motoru sıkıştı
+    assert c.move_j([30, 0, 0]).ok
+    assert w(lambda: st.snapshot().fsm == "FAULT_DRV", timeout=8), texts(ev)
+    a = st.snapshot().alarms
+    assert any(x.code == "MOTION_TIMEOUT" and x.text.startswith("E403") for x in a), a
+    assert "Ne yapmalı" not in texts(ev) and "24 V" in texts(ev)  # çözüm metni olay geçmişinde
+    assert st.snapshot().latched and not st.snapshot().homed and not c.jog(1, 1).ok
+    m.freeze(0, False)
+    c.clear_fault()
+    assert w(lambda: not st.snapshot().latched and st.snapshot().fsm == "NEEDS_HOME")
+
+
+def test_soft_limit_trip_reported(rig):
+    c, st, ev, log, w = rig
+    m = ready(c, st, w)
+    m.lose_steps(0, 175.0)                             # adım kaybı / elle zorlama
+    assert w(lambda: any(x.code == "SOFT_LIMIT_TRIP" for x in st.snapshot().alarms)), texts(ev)
+    assert w(lambda: st.snapshot().fsm == "FAULT_DRV") and "E201" in texts(ev)
+
+
+def test_limit_near_warning_is_not_latched(rig):
+    c, st, ev, log, w = rig
+    m = ready(c, st, w, speed=100)
+    c.zero([168.0, 0.0, 0.0])
+    assert w(lambda: abs(st.snapshot().angles[0] - 168.0) < 0.1)
+    for _ in range(12):
+        c.jog(0, 1)
+        time.sleep(0.075)
+    assert w(lambda: "W202" in texts(ev)), texts(ev)
+    assert not st.snapshot().alarms and not st.snapshot().latched
+
+
+def test_power_cut_offers_last_pose(rig):
+    """fw0.7 LAST satırı: güç kesintisinden sonra son poz bildirilir, tek komutla referans alınır."""
+    c, st, ev, log, w = rig
+    m = ready(c, st, w)
+    assert c.move_j([12, 10, 20]).ok
+    assert w(lambda: st.snapshot().fsm == "READY" and abs(st.snapshot().angles[0] - 12) < 0.2, timeout=10)
+    m.reboot()                                          # düzgün duruşta enerji kesildi
+    assert w(lambda: st.snapshot().last_pose is not None), texts(ev)
+    s = st.snapshot()
+    assert s.last_clean and not s.homed and abs(s.last_pose[0] - 12) < 0.3
+    assert "son poz" in texts(ev).lower()
+    c.clear_fault()                                     # reset alarmı temizlenmeden motor açılmaz
+    assert w(lambda: not st.snapshot().latched)
+    c.set_enable(True)
+    assert w(lambda: st.snapshot().enabled)
+    assert c.zero_last().ok
+    assert w(lambda: st.snapshot().homed and abs(st.snapshot().angles[0] - 12) < 0.3)
+
+
+def test_power_cut_during_motion_is_flagged(rig):
+    c, st, ev, log, w = rig
+    m = ready(c, st, w)
+    assert c.move_j([60, 0, 0]).ok
+    assert w(lambda: st.snapshot().fsm == "MOVING")
+    m.reboot(power_loss=True)
+    assert w(lambda: st.snapshot().last_pose is not None), texts(ev)
+    assert not st.snapshot().last_clean and "W101" in texts(ev)
+    assert not st.snapshot().alarms or all(a.code != "POWER_LOSS" for a in st.snapshot().alarms)
