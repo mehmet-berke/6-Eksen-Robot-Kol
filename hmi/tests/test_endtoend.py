@@ -329,6 +329,20 @@ def test_platformio_profiles_match_build_flags():
         assert f"#ifndef {name}" in h, name
 
 
+def test_fastaccelstepper_version_has_movetimed():
+    """Yörünge yürütmesi `moveTimed()` kullanıyor; bu API kütüphaneye 0.32.0'da geldi.
+
+    Masaüstü düzeneği kütüphaneyi taklit ettiği için eski sürüm burada görünmez: ESP32'de
+    derleme hatası olur. Bu yüzden sürüm kısıtı testle sabitlenir.
+    """
+    import re
+    ini = open(os.path.join(FW, "platformio.ini"), encoding="utf-8").read()
+    m = re.search(r"gin66/FastAccelStepper@\^?(\d+)\.(\d+)\.(\d+)", ini)
+    assert m, "lib_deps icinde FastAccelStepper surumu yok"
+    assert tuple(int(x) for x in m.groups()) >= (0, 32, 0), m.group(0)
+    assert "moveTimed" in open(os.path.join(FW, "src", "main.cpp"), encoding="utf-8").read()
+
+
 # ---------------------------------------------------------------- sürücü arızası (fw0.7 <-> v1.4)
 def test_driver_diag_fault_reaches_hmi_with_code(rig, fw_exe_diag):
     """Gerçek firmware DIAG pinini okur, gerçek arayüz kodu kataloğuyla açıklar ve hareketi kilitler."""

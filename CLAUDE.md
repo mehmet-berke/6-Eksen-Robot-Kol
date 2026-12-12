@@ -392,7 +392,9 @@ Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick 
 
 ## Firmware (ESP32)
 
-PlatformIO, Arduino framework, FastAccelStepper. **Durum: derleniyor (RAM %13, Flash %23), masaüstü simülasyon ve uçtan uca testler geçiyor, donanımda test edilmedi.** Pinler ve limitler öneri.
+PlatformIO, Arduino framework, FastAccelStepper **0.33.5 veya üstü** (yörünge yürütmesi `moveTimed()` kullanır; bu API 0.32.0'da geldi, daha eski sürümle ESP32'de derlenmez). **Durum: masaüstü simülasyon ve uçtan uca testler geçiyor; ESP32 derlemesi (`pio run`) ve donanım hiç denenmedi — ilk `pio run` kütüphaneyi ağdan indirir.** Pinler ve limitler öneri.
+
+RAM/Flash kullanımı için eski not (%13 / %23) fw0.4 dönemine aittir; fw0.7 ile yeniden ölçülmedi.
 
 ### Derleme profilleri (`platformio.ini`)
 

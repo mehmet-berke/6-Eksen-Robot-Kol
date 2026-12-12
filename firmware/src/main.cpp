@@ -33,6 +33,7 @@ static bool moveWatch = false;             // MOVEJ hedefleri izleniyor
 static int32_t moveTarget[3] = {0};
 static uint32_t moveDeadlineMs = 0;
 static uint32_t diagSince[3] = {0};
+static bool diagSeen[3] = {false};
 
 // ---------------- Güç kesintisi sonrası (NVS) ----------------
 static Preferences nvs;
@@ -271,10 +272,10 @@ static void moveService(uint32_t now) {
 static void diagService(uint32_t now) {
   if (!DRIVER_DIAG_ENABLED || latched()) return;
   for (int i = 0; i < 3; i++) {
-    if (digitalRead(DIAG_PIN[i]) != HIGH) { diagSince[i] = 0; continue; }
-    if (!diagSince[i]) { diagSince[i] = now | 1; continue; }
-    if (now - diagSince[i] < DIAG_DEBOUNCE_MS) continue;
-    diagSince[i] = 0;
+    if (digitalRead(DIAG_PIN[i]) != HIGH) { diagSeen[i] = false; continue; }
+    if (!diagSeen[i]) { diagSeen[i] = true; diagSince[i] = now; continue; }
+    if ((int32_t)(now - diagSince[i]) < (int32_t)DIAG_DEBOUNCE_MS) continue;   // loop 1 ms'den sık koşar: işaretsiz fark taşmasın
+    diagSeen[i] = false;
     setEnable(false);                                 // sürücü arızası: enerjiyi kes
     state = ST_FAULT_DRV;
     Serial.printf("ALARM DRIVER_FAULT J%d\n", i + 1);
@@ -404,9 +405,10 @@ static void trajService() {
       int32_t steps = sliceTarget[i] - st[i]->getPositionAfterCommandsCompleted();
       uint32_t actual = 0;
       uint32_t dur = tick + sliceDebt[i];                 // tamsayı yuvarlama farkı sonraki dilime eklenir
-      int8_t r = st[i]->moveTimed((int16_t)steps, dur, &actual, trajKicked);
+      // Dönüş tipi kütüphanede `enum class MoveTimedResultCode : int8_t`: int8_t'ye kendiliğinden çevrilmez.
+      auto r = st[i]->moveTimed((int16_t)steps, dur, &actual, trajKicked);
       if (r == MOVE_TIMED_OK || r == MOVE_TIMED_EMPTY) { slicePending[i] = false; sliceDebt[i] = (int32_t)(dur - actual); }
-      else if (r < 0) { triggerEstop("TRAJ"); return; }
+      else if ((int8_t)r < 0) { triggerEstop("TRAJ"); return; }
       else pending = true;                                // kuyruk dolu: sonraki turda
     }
     if (pending) return;
@@ -545,7 +547,8 @@ static void telemetry(uint32_t now) {
 void setup() {
   Serial.setRxBufferSize(2048);                                          // TP satırları peş peşe gelir
   Serial.begin(115200);
-  pinMode(EN_PIN, OUTPUT); digitalWrite(EN_PIN, HIGH);                   // sürücüler kapalı başlar
+  digitalWrite(EN_PIN, HIGH); pinMode(EN_PIN, OUTPUT);                   // sürücüler kapalı başlar
+  digitalWrite(EN_PIN, HIGH);        // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücüler anlık açılır)
   pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
