@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.3.0, firmware fw0.6, 156 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.4.0, firmware fw0.6, 211 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -16,7 +16,8 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
-- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Beklerken Aşama 8'den ilk madde (uzun süreli MOCK testi) yapılabilir.
+- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik.
+- **Ölçümler için hazır araç:** arayüzdeki **Kalibrasyon** sayfası (Ctrl+6) redüktör oranını, eklem limitlerini, `l3` ve yanal ofseti adım adım ölçtürür; `l3` ve ofseti doğrudan ayar dosyasına yazar, diğerlerini rapora. Pin kılavuzu ve ilk enerji sırası uygulama içinde **F1** ile açılır.
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
@@ -59,6 +60,15 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Derleme profilleri: fiziksel E-STOP ve joystick artık kaynak dosya düzenlemeden, profil seçerek açılıyor.
 - [x] Yük altında kararsız olan arayüz testi düzeltildi (buton etkinleşene dek basılır).
 
+**12 Aralık 2026: Kalibrasyon sihirbazı, yardım ve otomatik derleme (HMI v1.4.0)**
+- [x] Yeni **Kalibrasyon** sayfası (Ctrl+6, altı adım): redüktör oranı, eklem limitleri, `l3` ve yanal ofset, çok noktalı uyum, özet.
+- [x] Ölçülen `l3` ve yanal ofset `robot_config.json`'a yazılır; redüktör oranı ve eklem limitleri kodda sabit olduğu için `calibration.json` ve Markdown rapora yazılır.
+- [x] Çok noktalı uyum: 6–10 ölçülen uç noktasına `h1`, `l2`, `l3` ve yanal ofseti Gauss-Newton ile oturtur (saf numpy, `calibration.py`).
+- [x] Uygulama içi yardım (**F1**): başlarken, güvenlik, pin kılavuzu ve ilk enerji sırası, kalibrasyon, komutlar, kısayollar, sorun giderme tablosu.
+- [x] Olaylar sayfasından tek tıkla **Markdown rapor**: sürüm, durum, kinematik model, kalibrasyon ve olay geçmişi tek dosyada (`reports\` klasörü).
+- [x] GitHub Actions: her itmede testler (Linux + Windows) ve dört firmware profilinin derlenmesi; etiketle Windows exe ve kurulum paketi.
+- [x] 55 yeni test (toplam 211): kalibrasyon matematiği, rapor, yardım metninin firmware pin haritasıyla tutarlılığı, sihirbazın arayüz akışı.
+
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
 
@@ -85,6 +95,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `README.md` | GitHub ana sayfası: kısa tanıtım ve bağlantılar |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
+| `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi) |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
@@ -107,7 +118,7 @@ flowchart LR
 - [ ] (K) HMI'ı **MOCK** ile dene: home, eklem jog, XYZ jog, MoveL, program kaydet/oynat, E-STOP ve CLEAR FAULT.
 - [ ] (K) J3 ekseninden uca (TCP) mesafeyi ölç (`l3`, şu an tahmini 190 mm).
 - [ ] (K) Yanal ofseti ölç (`lateral`, şu an 0): kol dikken ucun taban ekseninden yana kaçıklığı, kol ileri bakarken sol +.
-- [ ] (K) İki değeri Ayarlar'a gir ve bildir. (C) Paketle gelen `robot_config.json` değerlerini güncelle.
+- [ ] (K) İki değeri Ayarlar'a gir ve bildir (ya da Kalibrasyon sayfasının 4. adımını kullan: dik duruşta uç yüksekliğini ve yana kaçıklığı girince ikisini kendisi yazar). (C) Paketle gelen `robot_config.json` değerlerini güncelle.
 - **Bitti ölçütü:** MOCK'ta bir program baştan sona çalışıyor, iki ölçü girilmiş.
 
 **Aşama 1: Mekanik kararlar ve baskı**
@@ -143,7 +154,7 @@ flowchart LR
 
 - [ ] (K) Enerjisizken bobin çiftlerini ölçüp motoru tak.
 - [ ] (K) Hız %10, eklem jog 1°: yönü kontrol et. Ters ise (C) `DIR_INVERT`.
-- [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım).
+- [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım). Kalibrasyon sayfası 2. adımı bunu yapar ve gerçek redüktör oranını hesaplar.
 - [ ] (K) Hızı %10 → %25 → %50 → %100 artır, her kademede 10 kez git-gel yap; adım kaçırma ve ses kontrolü.
 - [ ] (K) 15 dakika tutma testi: motor ve sürücü sıcaklığını not et. Motor 80 °C'yi veya baskı parçanın yumuşama sınırını (PLA ~55 °C) aşmamalı; aşarsa Vref düşür veya soğut.
 - [ ] (K) Dead-man: jog basılıyken USB'yi çek, motor durmalı.
@@ -153,7 +164,7 @@ flowchart LR
 
 - [ ] (K) Kolu topla, tabanı masaya sabitle, kabloları tam dönüş aralığında gerilmeyecek şekilde bağla.
 - [ ] (K) Kolu dik duruşa getir, home al. Ekrandaki poz gerçek kolla aynı olmalı.
-- [ ] (K) Her eklemin gerçek sınırını düşük hızda bul. (C) Limitleri firmware ve HMI'da güncelle (mekanik sınırdan 5° içeride).
+- [ ] (K) Her eklemin gerçek sınırını düşük hızda bul; Kalibrasyon sayfası 3. adımında "Buradayı kaydet" ile işaretle (5° pay otomatik düşülür). (C) Limitleri firmware ve HMI'da güncelle.
 - [ ] (K) E-STOP'ta kolun kayıp kaymadığına bak (24 V kesilince tork yok). Kayıyorsa destek veya fren gerekir.
 - [ ] (K) Sırayla dene: eklem jog → MoveJ → XYZ jog → MoveL. Önce %10, sonra %25.
 - [ ] (K) Yük testi: boş → 100 g → 200 g, kol yatay. J2 adım kaçırırsa Vref artır (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşür.
@@ -165,7 +176,7 @@ flowchart LR
 - [ ] (K) Tekrarlanabilirlik: aynı noktaya 10 kez git, sapmayı ölç.
 - [ ] (K) Dişli boşluğu: aynı noktaya iki yönden yaklaş, farkı ölç (her eklem için).
 - [ ] (C) Firmware'e dişli boşluğu telafisi.
-- [ ] (K) Bilinen 8–10 noktaya götürüp gerçek XYZ'yi ölç. (C) Link boyları, yanal ofset ve eklem sıfırlarını bu noktalara uydur.
+- [ ] (K) Bilinen 8–10 noktaya götürüp gerçek XYZ'yi ölç ve Kalibrasyon sayfası 5. adımına gir; sihirbaz `h1`, `l2`, `l3` ve yanal ofseti bu noktalara oturtup ayara yazar. (C) Eklem sıfırlarını da gerekiyorsa uydur.
 - [ ] (K) MoveL ile 100 mm çizgi çizdir, sapmayı cetvelle ölç.
 - [ ] (C) Gerçek parçaları (STL) 3B görünüme giydir; parçaları (K) ZERO pozunda dışa aktarır.
 - **Bitti ölçütü:** mutlak hata 5 mm, tekrarlanabilirlik 1 mm altında.
@@ -187,6 +198,9 @@ flowchart LR
 - [x] (C) Windows kurulum paketi (Inno Setup; derlemesi Windows'ta yapılır).
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
+- [x] (C) Pin kılavuzu, ilk enerji sırası ve sorun giderme: uygulama içi yardım (F1).
+- [x] (C) Kalibrasyon sihirbazı (Kalibrasyon sayfası).
+- [x] (C) Sürüm notları ve otomatik derleme (GitHub Actions).
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
 - [ ] (K) Lisans seç.
 
@@ -370,6 +384,31 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 
 Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick X = 34.
 
+Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
+durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
+böylece iki yer birbirinden kaymaz.
+
+### Değişmez kablolama kuralları
+
+- TMC2209 `VIO`, `MS1`, `MS2`, `PDN` → **3.3 V**. 5 V sürücüyü bozar.
+- Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez.
+- USB takılıyken LM2596 çıkışı ESP32'ye bağlı olmasın: **JP1 sökülü**.
+- Her sürücünün VM–GND arasına 2–3 cm mesafede 100 µF (35 V+) kapasitör.
+- Tüm GND'ler tek yıldız noktasında (X3) birleşir; ESP32 GND her zaman takılı.
+
+### İlk enerji verme sırası (adım adım)
+
+1. Motor fişleri **takılı değil**, JP1 **sökülü**, E-STOP butonu **basılı**.
+2. Enerjisiz multimetre kontrolü: 24 V–GND, 5 V–GND, 3.3 V–GND arasında kısa devre yok; tüm GND'ler
+   birbirine bağlı (≈0 Ω).
+3. 24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.
+4. LM2596'yı yüksüz **5.00 V**'a ayarla (ESP32'ye bağlı değilken).
+5. E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli. (Aşama 2 bitti ölçütü.)
+6. 24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.6` görünmeli.
+7. EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.
+8. Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).
+9. Enerjiyi kes, bobin çiftlerini ölç (çift arası ~1.5 Ω) ve motorları tak → Aşama 4.
+
 ### Adım hesabı (200 adım/tur, 38.4:1)
 
 | Mikroadım | MS1 / MS2 | Adım/derece |
@@ -509,11 +548,11 @@ Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip dene
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.3)
+### Arayüz (v1.4)
 
-Sol gezinme çubuğu ile beş sayfa (`Ctrl+1..5`). Üst bar ve alarm bandı her sayfada görünür.
+Sol gezinme çubuğu ile altı sayfa (`Ctrl+1..6`). Üst bar ve alarm bandı her sayfada görünür.
 
-Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..5` sayfa, `Ctrl+Z` / `Ctrl+Y` program düzenlemesini geri al / yinele.
+Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..6` sayfa, `Ctrl+Z` / `Ctrl+Y` program düzenlemesini geri al / yinele, **`F1` yardım**.
 
 | Bölüm | İşlev |
 |---|---|
@@ -522,10 +561,19 @@ Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..5` sayfa, `Ctrl+Z` / `
 | Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
 | Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
-| Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer) |
+| Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer), **Markdown rapor** |
+| Kalibrasyon | Altı adımlı sihirbaz: redüktör oranı, eklem limitleri, `l3` ve yanal ofset, çok noktalı uyum, özet ve kayıt |
 | Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), tahrik bilgisi, dosya konumları |
 
-Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `recordings\`, `logs\hmi.log`, `hmi.ini`).
+Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `calibration.json`, `programs\`,
+`recordings\`, `reports\`, `logs\hmi.log`, `hmi.ini`).
+
+**Yardım (F1):** yedi konu — başlarken, güvenlik, pin ve kablolama, kalibrasyon, tahrik ve komutlar,
+kısayollar, sorun giderme. Pencere modal değil: yardım açıkken robot sürülebilir ve `Esc` yine E-STOP'tur.
+
+**Markdown rapor:** Olaylar sayfasındaki buton (ve Kalibrasyon sayfasının özeti) sürümü, bağlantı durumunu,
+kinematik modeli, kalibrasyon ölçümlerini ve olay geçmişini tek dosyaya yazar:
+`%APPDATA%\RobotHMI\reports\rapor_<tarih>.md`. Bir sorunu bildirirken bu dosya gönderilir.
 
 ### Güvenlik davranışları (uygulanan)
 
@@ -538,6 +586,30 @@ Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `re
 - **Hız:** bağlanınca, cihaz yeniden başlayınca ve telemetrideki hız farklıysa istenen hız yeniden gönderilir.
 - **Referans:** `WARN HOME_LOST` ve `BOOT` referansı siler; arayüz yeniden homing ister.
 - Yakalanmayan hatalar (UI ve thread'ler) `logs\hmi.log`'a yazılır ve acil duruş gönderilir.
+
+### Kalibrasyon sihirbazı (Kalibrasyon sayfası, Ctrl+6)
+
+Arayüzdeki doğrulanmamış değerleri ölçmek için altı adım. Adımlar bağımsızdır; yalnızca ölçülebilen
+adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve alınmış referans gerekir
+(MOCK ile akış denenebilir, ama ölçü gerçek robottan gelmelidir).
+
+| Adım | Ne ölçülür | Nasıl | Sonuç nereye yazılır |
+|---|---|---|---|
+| 1 Hazırlık | — | gereken araçlar ve güvenlik notları | — |
+| 2 Redüktör oranı | gerçek oran | eksene 90° ver, çıkışı açıölçerle ölç | rapor (kodda sabit) |
+| 3 Eklem limitleri | mekanik sınır | sınıra yaklaş, "Buradayı kaydet"; 5° pay düşülür | rapor (kodda sabit) |
+| 4 `l3` ve yanal ofset | ön kol boyu, yanal kaçıklık | dik duruşta uç yüksekliği ve yana kaçıklık | **`robot_config.json`** |
+| 5 Çok noktalı uyum | `h1`, `l2`, `l3`, `lateral` | 6–10 pozda gerçek XYZ; Gauss-Newton | **`robot_config.json`** |
+| 6 Özet | — | `calibration.json` + Markdown rapor | veri klasörü |
+
+- **Hesap:** `hmi/robot_hmi/calibration.py`, saf numpy. Oran = varsayılan × komut ÷ ölçülen; limit =
+  ölçülen sınır ∓ 5°; `l3` = uç yüksekliği − `h1` − `l2`; uyum = sayısal Jacobian'lı sönümlü
+  Gauss-Newton (fiziksel sınırların dışına çıkmaz, iyileşme yoksa ilerlemez).
+- **Neden hepsi ayar dosyasına yazılmıyor:** redüktör oranı (`GEAR_RATIO`) ve eklem limitleri
+  (`MIN_DEG` / `MAX_DEG`, `JOINTS`) firmware ve HMI'da **koda gömülüdür** ve ikisinin aynı olması
+  test ile denetlenir. Sihirbaz bunları ölçer ve rapora yazar; kaynağa işlemek ayrı bir adımdır.
+- Ölçüm sırasında hız çarpanını %10–%25'te tutun; sihirbazın alt satırı neyin eksik olduğunu söyler
+  (bağlantı, motor, referans, alarm).
 
 ### Kinematik ve 3B ikiz
 
@@ -568,21 +640,56 @@ hmi/robot_hmi/
   transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.5 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner, EditHistory (geri al/yinele)
+  calibration.py  Kalibrasyon matematiği: oran, limit, l3/ofset, Gauss-Newton uyumu (saf numpy)
+  report.py       Markdown rapor: durum, model, kalibrasyon, olay geçmişi
   recorder.py     Asenkron CSV kaydı
-  ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (156): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
-                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği
+  ui/             main_window, help (F1), pages/ (control, program, monitor, events, calibration,
+                  settings), widgets, icons, viewer3d
+hmi/tests/        pytest (211): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
+                  kalibrasyon, rapor, yardım metni, GitHub Actions betikleri
 hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
 
 Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (geliştirme bağımlılıkları: `requirements-dev.txt`).
 
+## Sürüm notları
+
+Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
+exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.4.0 — 12 Aralık 2026**
+- Kalibrasyon sayfası: redüktör oranı, eklem limitleri, `l3` / yanal ofset, çok noktalı uyum.
+- Uygulama içi yardım (F1) ve Olaylar sayfasından Markdown rapor.
+- GitHub Actions: her itmede testler ve firmware derlemesi; etiketle Windows paketi.
+- 211 test (önceki sürümde 156).
+
+**HMI v1.3.0 — 12 Aralık 2026**
+- Windows kurulum paketi (Inno Setup), program editöründe geri al/yinele, uçtan uca firmware testleri.
+
+**HMI v1.2.1 — 12 Aralık 2026**
+- Beş sayfalı arayüz, kalıcı home pozu, program kaydet/oynat, MoveL ve XYZ jog, zemin koruması.
+
+**Firmware fw0.6 — 12 Aralık 2026**
+- Fiziksel E-STOP (`esp32dev-estop` profili), yörünge yürütme (fw0.5), `ZERO j1 j2 j3` (fw0.4).
+
+### Otomatik derleme (GitHub Actions)
+
+| Betik | Ne zaman | Ne yapar |
+|---|---|---|
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 211 testi koşar; dört firmware profilini derler |
+| `.github/workflows/release.yml` | `v*` etiketi ya da elle çalıştırma | Testleri koşar, `RobotHMI.exe` ve kurulum paketini üretir; etiketle Releases'e yükler |
+
+Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.4.0 && git push --tags`.
+Windows paketi adımı GitHub'ın hazır Inno Setup kurulumuna dayanır ve **henüz bir kez çalıştırılmadı**;
+ilk etiketlemede çıktıyı kontrol etmek gerekir.
+
 ## Açık konular
 
 1. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
 2. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
-3. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
+3. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli. Ölçüm aracı hazır: Kalibrasyon sayfası 4. ve 5. adım.
 4. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
 5. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 6. **Donanım E-Stop:** varsayılan profilde kapalı; acil durdurma şu an USB + yazılıma bağlı. Buton bağlanınca `esp32dev-estop` profili yüklenir. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.

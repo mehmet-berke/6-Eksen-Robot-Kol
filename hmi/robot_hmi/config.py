@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 
 
 @dataclass(frozen=True)

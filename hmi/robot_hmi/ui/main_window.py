@@ -16,7 +16,9 @@ from ..controller import RobotController
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import icons, theme
+from .help import HelpDialog
 from .pages.base import Ctx
+from .pages.calibration import CalibrationPage
 from .pages.control import ControlPage
 from .pages.events import EventsPage
 from .pages.monitor import MonitorPage
@@ -50,7 +52,7 @@ class GlobalKeyFilter(QObject):
 
 class MainWindow(QMainWindow):
     PAGES = (("control", "Kontrol"), ("program", "Program"), ("monitor", "İzleme"),
-             ("events", "Olaylar"), ("settings", "Ayarlar"))
+             ("events", "Olaylar"), ("calib", "Kalibrasyon"), ("settings", "Ayarlar"))
 
     def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController,
                  events: EventBuffer | None = None):
@@ -83,8 +85,10 @@ class MainWindow(QMainWindow):
         self.program = ProgramPage(self.ctx)
         self.monitor = MonitorPage(self.ctx)
         self.events_page = EventsPage(self.ctx)
+        self.calib = CalibrationPage(self.ctx)
         self.settings = SettingsPage(self.ctx)
-        self.pages = [self.control, self.program, self.monitor, self.events_page, self.settings]
+        self.pages = [self.control, self.program, self.monitor, self.events_page, self.calib,
+                      self.settings]
         for p in self.pages:
             self.stack.addWidget(p)
         body.addWidget(self.stack, 1)
@@ -92,6 +96,7 @@ class MainWindow(QMainWindow):
         self.control.teach_requested.connect(self._teach)
         self.settings.model_changed.connect(self._apply_model)
         self.control.model_changed.connect(self._apply_model)
+        self.calib.model_changed.connect(self._apply_model)
         self._build_statusbar()
 
         self._key_filter = GlobalKeyFilter(self.do_estop)
@@ -100,6 +105,7 @@ class MainWindow(QMainWindow):
             lambda st: self.control.release_all() if st != Qt.ApplicationActive else None)
         for i in range(len(self.PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self._goto(i))
+        QShortcut(QKeySequence("F1"), self, activated=self.show_help)
         # Program düzenleme geri al / yinele: yalnızca Program sayfası açıkken iş yapar
         for seq, fn in (("Ctrl+Z", self.program.undo), ("Ctrl+Y", self.program.redo),
                         ("Ctrl+Shift+Z", self.program.redo)):
@@ -206,7 +212,29 @@ class MainWindow(QMainWindow):
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
+        self.btn_help = QToolButton()
+        self.btn_help.setObjectName("nav")
+        self.btn_help.setText("Yardım")
+        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.ACCENT_HI, size=20))
+        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.btn_help.setFixedSize(60, 52)
+        self.btn_help.setFocusPolicy(Qt.NoFocus)
+        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
+        self.btn_help.clicked.connect(lambda: self.show_help())
+        h.addWidget(self.btn_help)
         return bar
+
+    def show_help(self, topic: str = ""):
+        """Yardım penceresi (F1). Modal değil: açıkken robot sürülebilir, E-STOP çalışır."""
+        dlg = getattr(self, "_help", None)
+        if dlg is None:
+            dlg = self._help = HelpDialog(self, topic)
+        elif topic:
+            dlg.show_topic(topic)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
 
     def _build_alarmbar(self) -> QFrame:
         self.alarmbar = QFrame()
