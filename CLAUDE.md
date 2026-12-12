@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.3.0, firmware fw0.6, 147 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.3.0, firmware fw0.6, 156 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -38,6 +38,13 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] fw0.5: yörünge yürütme (`TRAJ/TP/TRUN`) ve üç eklemli jog (`JOGV`).
 - [x] fw0.6: fiziksel E-STOP basılınca sürücüler kapanır, referans silinir.
 - [x] Firmware'in masaüstü simülasyonu ve otomatik testleri.
+
+**12 Aralık 2026: Windows kurulum paketi (HMI v1.3.0)**
+- [x] Inno Setup betiği (`hmi/installer/RobotHMI.iss`) ve tek tıkla derleme (`hmi/build_installer.bat`).
+- [x] Kurulum yöneticilik sormaz, Başlat menüsüne normal ve **MOCK** kısayolu koyar, Program Ekle/Kaldır'da görünür.
+- [x] Kaldırma, kaydedilmiş programları ve ölçülmüş ayarları varsayılan olarak **silmez**; sorar.
+- [x] Betiğin repoyla kayması 9 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi).
+- Not: paket **derlenip denenmedi**; Inno Setup yalnızca Windows'ta çalışır, derlemeyi Berke yapacak.
 
 **12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
 - [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.
@@ -79,7 +86,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
-| `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
+| `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
 ## Yol haritası
 
@@ -177,7 +184,7 @@ flowchart LR
 
 - [ ] (C) Uzun süreli kararlılık testi (8–12 saat MOCK).
 - [x] (C) Program editöründe geri al/yinele.
-- [ ] (C) Windows kurulum paketi.
+- [x] (C) Windows kurulum paketi (Inno Setup; derlemesi Windows'ta yapılır).
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
@@ -475,6 +482,24 @@ Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requiremen
 
 `hmi/build_exe.bat` çift tıkla. Sanal ortam, bağımlılıklar ve PyInstaller kurulur, **testler çalışır (geçmezse exe üretilmez)**, `dist\RobotHMI.exe` üretilir (birkaç dakika, ~64 MB, Python gerektirmez, simgeli ve sürüm bilgili). Exe yalnızca Windows'ta derlenir ve repoda tutulmaz.
 
+### Kurulum paketi (setup.exe)
+
+Başka bir bilgisayara kurmak ya da Başlat menüsünde görmek için:
+
+1. [Inno Setup 6](https://jrsoftware.org/isdl.php) kur (ücretsiz, bir kez).
+2. `hmi/build_installer.bat` çift tıkla. Testler koşar, exe derlenir, paket üretilir:
+   `hmi/installer/Output/RobotHMI-Setup-<sürüm>.exe`.
+
+Paketin davranışı (`hmi/installer/RobotHMI.iss`):
+
+- **Yöneticilik sormaz:** kullanıcı klasörüne kurar (`PrivilegesRequired=lowest`), UAC penceresi çıkmaz.
+- Başlat menüsüne iki kısayol: normal ve **MOCK** (`--mock`, robot gerekmez). Masaüstü kısayolu isteğe bağlı.
+- Program Ekle/Kaldır'da görünür; `AppId` sabit olduğu için yeni sürüm yan yana kurulmaz, üzerine yükseltir.
+- **Kaldırma kullanıcı verisini silmez:** `%APPDATA%\RobotHMI` (programlar, ölçülmüş kinematik ayarları, kayıtlar) için onay sorar, varsayılan cevap "Hayır".
+- Sürüm `robot_hmi/config.py` içindeki `APP_VERSION`'dan okunur; iki yerde elle güncellemek gerekmez.
+
+Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip denenmedi. `hmi/tests/test_installer.py` betiğin repoyla kaymasını denetler (sürüm, dosya yolları, `--mock` bayrağı, kullanıcı verisinin korunması), ama derlemenin ve kurulumun kendisini **ilk kez Windows'ta deneyeceksin**.
+
 ### Gerçek robota bağlanma
 
 1. ESP32'de `firmware/` (fw0.6) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
@@ -545,8 +570,9 @@ hmi/robot_hmi/
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner, EditHistory (geri al/yinele)
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (147): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
-                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py)
+hmi/tests/        pytest (156): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği
+hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
 

@@ -1,7 +1,10 @@
 @echo off
-REM RobotHMI.exe uretir. Bir kez calistir, cikti: dist\\RobotHMI.exe
+REM RobotHMI.exe uretir. Bir kez calistir, cikti: dist\RobotHMI.exe
+REM /quiet : sonunda beklemez ve klasoru acmaz (build_installer.bat boyle cagirir)
 setlocal
 cd /d "%~dp0"
+set "QUIET="
+if /i "%~1"=="/quiet" set "QUIET=1"
 if not exist requirements.txt (
     echo HATA: Bu dosya tek basina calistirilamaz. Tum repo klasoru gerekli.
     echo GitHub ^> Code ^> Download ZIP, zip i cikar, hmi klasorundeki bat dosyasini ORADAN calistir.
@@ -25,6 +28,8 @@ echo ====================================================
 echo  HAZIR:  %~dp0dist\RobotHMI.exe
 echo  Cift tiklayarak calistirabilirsin. Donanimsiz denemek icin
 echo  uygulamada port listesinden MOCK sec.
+echo  Kurulum paketi (setup.exe) icin: build_installer.bat
 echo ====================================================
+if defined QUIET exit /b 0
 start "" explorer "%~dp0dist"
 pause

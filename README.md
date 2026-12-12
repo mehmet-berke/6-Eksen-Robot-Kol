@@ -21,6 +21,8 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 **Tek dosya exe üret:** `hmi/build_exe.bat`
 
+**Kurulum paketi üret:** [Inno Setup 6](https://jrsoftware.org/isdl.php) kurup `hmi/build_installer.bat` çift tıkla. Çıktı: `hmi/installer/Output/RobotHMI-Setup-<sürüm>.exe` (yöneticilik sormaz, Başlat menüsüne normal ve MOCK kısayolu koyar).
+
 **Firmware yükle:** [PlatformIO](https://platformio.org/) ile
 
 ```bash

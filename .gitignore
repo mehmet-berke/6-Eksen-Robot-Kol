@@ -32,3 +32,4 @@ Thumbs.db
 .pytest_cache/
 hmi/build/
 hmi/dist/
+hmi/installer/Output/
