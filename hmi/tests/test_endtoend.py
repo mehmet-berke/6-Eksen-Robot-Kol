@@ -218,6 +218,42 @@ def test_xyz_jog_moves_tcp_along_axis(rig, fw_exe):
     assert "desteklemiyor" not in texts(ev), texts(ev)
 
 
+# ---------------------------------------------------------------- blendli zincir ve yumuşak MoveJ
+def test_blended_chain_runs_without_stopping_on_real_firmware(rig, fw_exe):
+    """Üç MOVE_L adımı tek yörünge olarak yüklenir; firmware köşelerde durmadan yürütür."""
+    from robot_hmi.program import Program, Step
+    c, st, ev, log, w = rig
+    connect(c, st, w, fw_exe)
+    c.set_speed(100)
+    assert w(lambda: st.snapshot().device_speed == 100)
+    q0 = st.snapshot().angles
+    pts = [[q0[0] + 4, q0[1] + 4, q0[2] - 3], [q0[0] + 8, q0[1] + 7, q0[2] - 6],
+           [q0[0] + 12, q0[1] + 4, q0[2] - 3]]
+    p = Program("blend", [Step("MOVE_L", "P1", pts[0], blend=8.0), Step("MOVE_L", "P2", pts[1], blend=8.0),
+                          Step("MOVE_L", "P3", pts[2])])
+    assert c.runner.start(p) is None
+    assert w(lambda: st.snapshot().fsm == "MOVING", timeout=8), texts(ev)
+    assert w(lambda: not c.runner.active, timeout=60), texts(ev)
+    assert c.runner.cycles == 1 and "başlatılamadı" not in texts(ev), texts(ev)
+    assert max(abs(a - b) for a, b in zip(st.snapshot().angles, pts[-1])) < 1.0
+    assert len([ln for ln in log.since(0)[1] if "Yörünge" in ln or "MoveL" in ln]) == 1
+
+
+def test_smooth_movej_is_executed_as_trajectory(rig, fw_exe):
+    c, st, ev, log, w = rig
+    connect(c, st, w, fw_exe)
+    c.set_speed(100)
+    assert w(lambda: st.snapshot().device_speed == 100)
+    c.smooth_movej = True
+    q0 = st.snapshot().angles
+    tgt = [q0[0] + 10, q0[1] + 6, q0[2] - 8]
+    assert c.move_j(tgt).ok
+    assert w(lambda: st.snapshot().loading, timeout=3), texts(ev)
+    assert w(lambda: st.snapshot().fsm == "READY" and not st.snapshot().loading, timeout=40), texts(ev)
+    assert max(abs(a - b) for a, b in zip(st.snapshot().angles, tgt)) < 1.0
+    assert "başlatılamadı" not in texts(ev), texts(ev)
+
+
 # ---------------------------------------------------------------- MOCK <-> firmware sözleşmesi
 SCRIPT = [
     "STAT", "EN 1", "ZERO 0 20 60", "STAT", "SPEED 40", "STAT",

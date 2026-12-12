@@ -291,19 +291,26 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         if self._ghost_goal is not None:
             return                                  # hareket sürüyor: hedef ghost'u korunur
         ghost = None
+        point = None
         if self.chk_ghost.isChecked():
             if self.tabs.currentIndex() == 0:
                 ghost = [sp.value() for sp in self.spins]
             elif self.motion.currentIndex() == 1:
                 p = self._plan_l()
                 ghost = list(p.points[-1]) if p.ok else None
+                point = ([sp.value() for sp in self.xyz], p.ok)
                 self.lbl_ik.setText(f"Düz çizgi: {p.length:.0f} mm, ~{p.duration:.1f} sn" if p.ok else
                                     f"<span style='color:{theme.WARN}'>⚠ {p.reason}</span>")
             else:
                 r = self._solve_ik()
                 ghost = r.solution
+                point = ([sp.value() for sp in self.xyz], r.solution is not None)
                 self.lbl_ik.setText(self._ik_text(r))
         self.viewer.set_ghost(ghost)
+        if point is None:
+            self.viewer.set_target_point(None)
+        else:
+            self.viewer.set_target_point(point[0], point[1])
 
     def _ik_text(self, r) -> str:
         if r.solution is None:

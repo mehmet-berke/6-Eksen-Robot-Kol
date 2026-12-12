@@ -1,16 +1,17 @@
-"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), sürücü bilgisi, dosya konumları."""
+"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi, dosya konumları."""
 from __future__ import annotations
 
 import os
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QPushButton, QScrollArea,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QPushButton,
+                               QScrollArea, QVBoxLayout, QWidget)
 
-from ...config import (APP_VERSION, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S, JOG_TTL_MS, JOINTS, STEPS_PER_DEG,
-                       TLM_PERIOD_MS, data_dir)
+from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
+                       JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
+from ...workspace import section as workspace_section
 from .. import icons, theme
 from ..widgets import Card, label
 from .base import Ctx, Page
@@ -123,6 +124,27 @@ class SettingsPage(Page):
         d.body.addLayout(gl)
         grid.addWidget(d, 0, 1)
 
+        # hareket / yörünge
+        mv = Card("Hareket ve yörünge")
+        self.chk_smooth = QCheckBox("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
+        self.chk_smooth.setToolTip("MoveJ'yi firmware'in yamuk rampası yerine jerk sınırlı yörünge olarak "
+                                   "planlar: daha az titreşim, biraz daha uzun süre.")
+        self.chk_smooth.toggled.connect(self._smooth_changed)
+        mv.body.addWidget(self.chk_smooth)
+        self.lbl_ws = label("", "mono", wrap=True)
+        gm = QGridLayout()
+        gm.setHorizontalSpacing(14)
+        rows = (("S-curve ivme yükselme süresi", f"{ACC_RISE_S * 1000:.0f} ms"),
+                ("MoveL uç hızı (%100)", f"{LINEAR_MAX_MM_S:g} mm/s"),
+                ("Köşe yuvarlatma (blend) üst sınırı", f"komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i"))
+        for r, (a, b) in enumerate(rows):
+            gm.addWidget(label(a, "dim"), r, 0)
+            gm.addWidget(label(b, "mono"), r, 1)
+        mv.body.addLayout(gm)
+        mv.body.addWidget(label("Erişilebilir çalışma hacmi", "cardtitle"))
+        mv.body.addWidget(self.lbl_ws)
+        grid.addWidget(mv, 1, 1)
+
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
                            ("Günlük (log)", os.path.join(data_dir(), "logs"))):
@@ -135,11 +157,20 @@ class SettingsPage(Page):
         b_open.setIcon(icons.icon("folder", theme.TEXT_DIM))
         b_open.clicked.connect(lambda: os.startfile(data_dir()) if hasattr(os, "startfile") else None)
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
-        grid.addWidget(p, 1, 1)
-        grid.setRowStretch(2, 1)
+        grid.addWidget(p, 2, 1)
+        grid.setRowStretch(3, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self._load(ctx.ctl.model)
+        prefs = getattr(ctx.window, "prefs", None)
+        if prefs is not None:
+            self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
+
+    def _smooth_changed(self, on: bool):
+        self.ctx.ctl.smooth_movej = bool(on)
+        prefs = getattr(self.ctx.window, "prefs", None)
+        if prefs is not None:
+            prefs.setValue("motion/smooth_movej", bool(on))
 
     def _load(self, m: KinematicModel):
         for key, sp in self.f.items():
@@ -147,6 +178,16 @@ class SettingsPage(Page):
         for cb, sp, jm in zip(self.sign, self.off, m.maps):
             cb.setCurrentIndex(0 if jm.sign > 0 else 1)
             sp.setValue(jm.offset_deg)
+        self._show_workspace(m)
+
+    def _show_workspace(self, m: KinematicModel):
+        sec = workspace_section(m)
+        inner, outer = abs(m.l2 - m.l3), m.l2 + m.l3
+        self.lbl_ws.setText(f"Omuzdan erişim {inner:.0f} … {outer:.0f} mm · taban dönüşü "
+                            f"{JOINTS[0].min_deg:+.0f} … {JOINTS[0].max_deg:+.0f}° · "
+                            f"kesit alanı {sec.area / 1e4:.0f} cm² · tekillikten uzak kesit "
+                            f"{sec.safe.sum() / max(1, sec.reach.sum()) * 100:.0f}% "
+                            f"(Kontrol sayfasında 3B 'Hacim' düğmesi)")
 
     def _reset_home(self):
         m = replace(self.ctx.ctl.model, home=(0.0, 0.0, 0.0))

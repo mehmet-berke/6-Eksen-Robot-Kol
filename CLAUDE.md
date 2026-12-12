@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.3.0, firmware fw0.6, 156 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.4.0, firmware fw0.6, 172 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -16,7 +16,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
-- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Beklerken Aşama 8'den ilk madde (uzun süreli MOCK testi) yapılabilir.
+- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Beklerken Aşama 8'den kalan maddeler (uzun süreli MOCK testi, binary protokol) yapılabilir.
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
@@ -58,6 +58,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] MOCK ile firmware sözleşme testi: aynı 22 komuta satır satır aynı yanıt (taklit kayarsa test kırılır).
 - [x] Derleme profilleri: fiziksel E-STOP ve joystick artık kaynak dosya düzenlemeden, profil seçerek açılıyor.
 - [x] Yük altında kararsız olan arayüz testi düzeltildi (buton etkinleşene dek basılır).
+
+**12 Aralık 2026: Yörünge ve kinematik derinleştirme (HMI v1.4.0)**
+- [x] **S-curve (jerk sınırlı) profil:** yol parametresi s(t) iki kez yumuşatılır, geometri birebir korunur, ivme sürekli olur. Jerk, yamuk profildeki sıçramanın yaklaşık üçte birinin altında (titreşim azalır).
+- [x] **Köşe geçişi (blend):** ardışık aynı tipteki program adımları tek yörünge olarak planlanır; köşe ikinci derece Bezier ile yuvarlatılır, kol durmaz. Adım başına `blend` (MOVE_L'de mm, MOVE_J'de derece), üst sınır komşu parçanın %45'i. Örnek: iki parçalı köşede süre %40 kısaldı, köşe hızı 6 → 32 mm/s.
+- [x] **Yumuşak MoveJ:** Ayarlar'dan açılınca MoveJ de firmware'in yamuk rampası yerine S-curve yörünge olarak gönderilir.
+- [x] **Erişim ve tekillik denetimi:** Program sayfasında **Denetle** düğmesi programı kuru kuruya planlar; erişim dışı nokta, limit, tekillik, zemin ve kötü blend adım adım bildirilir, tahmini süre verilir.
+- [x] **Çalışma hacmi:** `workspace.py` erişilebilir hacmin kol düzlemi kesitini hesaplar (ters kinematik + eklem limitleri + zemin payı; tekillik bölgesi ayrı işaretli). 3B ikizde **Hacim** düğmesiyle görünür, Kartezyen hedef erişilemiyorsa kırmızı çarpıyla gösterilir.
+- [x] Firmware'e dokunulmadı: `TRAJ/TP/TRUN` protokolü, soft limitler ve E-STOP aynı. 16 yeni test (S-curve jerk sınırı, blend geometrisi, hacim–IK tutarlılığı, MOCK ve gerçek firmware koduyla uçtan uca blendli program).
 
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
@@ -185,6 +193,7 @@ flowchart LR
 - [ ] (C) Uzun süreli kararlılık testi (8–12 saat MOCK).
 - [x] (C) Program editöründe geri al/yinele.
 - [x] (C) Windows kurulum paketi (Inno Setup; derlemesi Windows'ta yapılır).
+- [x] (C) Yörünge ve kinematik: S-curve profil, köşe geçişi (blend), erişim/tekillik denetimi, çalışma hacmi.
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
@@ -509,7 +518,7 @@ Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip dene
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.3)
+### Arayüz (v1.4)
 
 Sol gezinme çubuğu ile beş sayfa (`Ctrl+1..5`). Üst bar ve alarm bandı her sayfada görünür.
 
@@ -519,11 +528,11 @@ Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..5` sayfa, `Ctrl+Z` / `
 |---|---|
 | Üst bar | Port (açıklamalı) + Bağlan, FSM durum hapı, Motor/Referans/Telemetri LED'leri, hız çarpanı (açılışta **%25**, cihaz onayı gösterilir), **STOP**, **E-STOP** |
 | Alarm bandı | Kilitli alarm varken kırmızı şerit + **CLEAR FAULT** |
-| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
-| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
+| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm, **Hacim** = çalışma hacmi kesiti; erişilemeyen hedef kırmızı çarpı), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
+| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; adım başına **köşe geçişi (blend)**; **Denetle** (kuru planlama: erişim, limit, tekillik, zemin, süre); geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
 | Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer) |
-| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), tahrik bilgisi, dosya konumları |
+| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), tahrik bilgisi, dosya konumları |
 
 Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `recordings\`, `logs\hmi.log`, `hmi.ini`).
 
@@ -545,6 +554,10 @@ Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `re
 - **Yanal ofset** (`lateral`, mm, + = kol ileri bakarken sol): kol düzleminin taban ekseninden kaçıklığı; FK, IK ve Jacobian'da var. Varsayılan 0, **ölçülüp Ayarlar'a girilmeli** (STEP'te J2→J3 arasında ~50 mm görünüyor, net değeri ölçülmeli).
 - **Tekillik:** det J = -L2·L3·sin(q3)·r. |q3| < 5° (kol düz, dik duruş dahil) veya uç taban eksenine < 20 mm iken MoveL ve XYZ jog reddedilir; MoveJ ve eklem jog serbest.
 - **MoveL** (`trajectory.py`): mevcut dirsek duruşunu korur, 1 mm'de bir IK + limit + tekillik + zemin denetimi, eklem hız/ivmesine göre hız profili; uç hızı en fazla 100 mm/s (hız çarpanıyla ölçeklenir).
+- **S-curve profil:** yamuk hız profili bulunduktan sonra yol parametresi s(t) iki kez hareketli ortalamadan geçer (pencere `ACC_RISE_S` = 150 ms). Filtre s'ye uygulandığı için yol geometrisi değişmez, yalnız zamanlama yumuşar: ivme sürekli olur, jerk ≈ ivme / 150 ms ile sınırlanır. Süre bu yüzden ~0.3 sn uzar.
+- **Köşe geçişi (blend):** `plan_cartesian` / `plan_joint` birden çok hedefi tek yolda birleştirir; her ara noktada ikinci derece Bezier ile köşe yuvarlatılır (yarıçap `blend`, en çok komşu parçanın %45'i). Program adımındaki `blend` > 0 ise ardışık **aynı tipteki** adımlar tek `TRAJ` olarak yüklenir ve kol köşede durmaz. Uç, köşeden en çok blend yarıçapı kadar sapar.
+- **Yumuşak MoveJ:** Ayarlar'daki seçenek açıkken MoveJ, firmware rampası yerine eklem uzayında S-curve yörünge olarak gönderilir (`plan_joint`).
+- **Çalışma hacmi** (`workspace.py`): kol düzleminde (r, z) ızgarası; bir hücre, iki dirsek duruşundan biri eklem limitleri içinde kalıyor ve dirsek+uç zemin payının üstündeyse erişilebilir. Tekillikten uzak alt küme ayrı maskede (MoveL/XYZ jog yalnız orada serbest). Hesap ~7 ms, arayüzde model değişince yenilenir. `check_program` aynı planlayıcılarla programı kuru kuruya yürütür ve sorunlu adımı sebebiyle döner.
 - **XYZ jog:** Jacobian ile eklem hızları, çizgiden sapma geri beslemeli; en fazla 60 mm/s.
 - Dirsek "yukarı/aşağı" geometrik: dirsek omuz→TCP doğrusunun üstündeyse "yukarı". Seçilen duruş mümkün değilse sessizce diğerine geçmez, sebebini söyler.
 - Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 190 (**öneri**), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
@@ -561,17 +574,20 @@ Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `re
 hmi/robot_hmi/
   config.py       Domain: eklem limitleri, oran, zamanlamalar, veri klasörü
   kinematics.py   FK / analitik IK (3R), zemin kontrolü, şema doğrulamalı config, atomik kayıt
-  trajectory.py   MoveL planlayıcı, XYZ jog hızları (saf numpy)
+  trajectory.py   Yörünge planlayıcı: MoveL, blendli zincir, eklem uzayı, S-curve profil, XYZ jog hızları
+  workspace.py    Erişilebilir çalışma hacmi kesiti, erişim/tekillik denetimi, program kuru planlaması
   protocol.py     ASCII protokol + hata açıklamaları (ileride binary ICD + CRC16)
   safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.5 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
-  program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner, EditHistory (geri al/yinele)
+  program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
+                  EditHistory (geri al/yinele)
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (156): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
-                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği
+hmi/tests/        pytest (172): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
+                  yörünge/çalışma hacmi (test_workspace.py)
 hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
@@ -673,7 +689,7 @@ Yüksek hızlı (50–100 Hz) telemetri ve deterministik komut akışı için bi
   * IK çözücü: Analitik (mümkünse) veya **Damped Least Squares (DLS)**; `q_init` her zaman mevcut eklem açılarıdır.
   * `MoveL` için LERP + SLERP örneklemesi, her ara noktada IK residual (< 0.5 mm) ve Jacobian tekillik/hız sıçraması kontrolü.
 * **Görev Dosyaları & Persistence:**
-  * Versiyonlu JSON şeması (`schema_version`, `steps`: `MOVE_J`, `MOVE_L`, `GRIPPER`, `WAIT`).
+  * Versiyonlu JSON şeması (`schema_version`, `steps`: `MOVE_J`, `MOVE_L`, `GRIPPER`, `WAIT`). Prototip 1: `schema_version` 2, adımlarda isteğe bağlı `blend`; sürüm 1 dosyaları da açılır (blend = 0).
   * Dosya kayıtları **Atomic File Save** (`.tmp` -> `fsync` -> `replace`) ile yapılır.
   * Telemetri `.csv`/`.jsonl` kayıtları ayrı bounded queue üzerinden asenkron diske yazılır.
 
