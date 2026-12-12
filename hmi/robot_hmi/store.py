@@ -37,6 +37,7 @@ class RobotSnapshot:
     tlm_stale: bool = True                      # telemetri yok/eski: durum bilinmiyor
     loading: bool = False                       # MoveL noktaları cihaza yükleniyor
     has_tlm: bool = False                       # bu bağlantıda en az bir telemetri alındı
+    fw: str = ""                                # cihazın BOOT satırı: "robot-kol fw0.6"
 
     @property
     def latched(self) -> bool:

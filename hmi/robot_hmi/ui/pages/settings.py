@@ -1,4 +1,5 @@
-"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi, dosya konumları."""
+"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi,
+firmware yükleme, dosya konumları."""
 from __future__ import annotations
 
 import os
@@ -13,6 +14,7 @@ from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_P
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...workspace import section as workspace_section
 from .. import icons, theme
+from ..firmware_card import FirmwareCard
 from ..widgets import Card, label
 from .base import Ctx, Page
 
@@ -145,6 +147,10 @@ class SettingsPage(Page):
         mv.body.addWidget(self.lbl_ws)
         grid.addWidget(mv, 1, 1)
 
+        # firmware yükleme (esptool; ayrıntı robot_hmi/flasher.py)
+        self.fw_card = FirmwareCard(ctx)
+        grid.addWidget(self.fw_card, 2, 0)
+
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
                            ("Günlük (log)", os.path.join(data_dir(), "logs"))):
@@ -165,6 +171,9 @@ class SettingsPage(Page):
         prefs = getattr(ctx.window, "prefs", None)
         if prefs is not None:
             self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
+
+    def refresh(self, s):
+        self.fw_card.refresh(s)
 
     def _smooth_changed(self, on: bool):
         self.ctx.ctl.smooth_movej = bool(on)

@@ -159,7 +159,7 @@ class RobotController:
         self.ring.clear()
         # Kilitli alarmlar bağlantı yenilense de durur (spesifikasyon): CLEAR FAULT ile temizlenir.
         self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
-                          tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False)
+                          tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False, fw="")
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -500,7 +500,7 @@ class RobotController:
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
         elif msg.kind == "BOOT":
-            self.store.update(enabled=False, homed=False)      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+            self.store.update(enabled=False, homed=False, fw=msg.text.strip())      # cihaz yeni açıldı: sürücüler kapalı, referans yok
             if self.store.snapshot().has_tlm:
                 self.store.add_alarm("DEVICE_RESET", ALARM_TEXT["DEVICE_RESET"])
                 self.events.add("error", ALARM_TEXT["DEVICE_RESET"])

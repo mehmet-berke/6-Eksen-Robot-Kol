@@ -1,0 +1,54 @@
+# Dört derleme profilini derler ve arayüzün "Firmware yükleme" kartının yazabileceği
+# birleşik .bin dosyalarını üretir. Elle ("Run workflow"), firmware değişince ve v* etiketiyle çalışır.
+name: Firmware .bin
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware.yml"
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "firmware/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: PlatformIO ve esptool
+        run: |
+          python -m pip install --upgrade pip
+          pip install platformio "esptool>=4.7,<5"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Dört profili derle
+        working-directory: firmware
+        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-joystick -e esp32dev-estop-joystick
+      - name: Birleşik imaj + manifest
+        run: python firmware/tools/merge_bin.py --out out/firmware
+      - name: Sürümü oku
+        id: ver
+        run: echo "v=$(python -c "import json;print(json.load(open('out/firmware/manifest.json'))['fw'])")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ steps.ver.outputs.v }}
+          path: out/firmware/*
+          if-no-files-found: error
+      - name: Releases'e ekle (yalnızca etiketle)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/firmware/*
