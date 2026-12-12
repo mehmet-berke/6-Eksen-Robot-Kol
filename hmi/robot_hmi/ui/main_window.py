@@ -21,6 +21,7 @@ from .pages.control import ControlPage
 from .pages.events import EventsPage
 from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
+from .pages.record import RecordPage
 from .pages.settings import SettingsPage
 from .widgets import StatePill, StatusLed, label, vsep
 
@@ -50,7 +51,7 @@ class GlobalKeyFilter(QObject):
 
 class MainWindow(QMainWindow):
     PAGES = (("control", "Kontrol"), ("program", "Program"), ("monitor", "İzleme"),
-             ("events", "Olaylar"), ("settings", "Ayarlar"))
+             ("record", "Kayıt"), ("events", "Olaylar"), ("settings", "Ayarlar"))
 
     def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController,
                  events: EventBuffer | None = None):
@@ -82,14 +83,17 @@ class MainWindow(QMainWindow):
         self.control = ControlPage(self.ctx, self._toggle_connect)
         self.program = ProgramPage(self.ctx)
         self.monitor = MonitorPage(self.ctx)
+        self.record = RecordPage(self.ctx)
         self.events_page = EventsPage(self.ctx)
         self.settings = SettingsPage(self.ctx)
-        self.pages = [self.control, self.program, self.monitor, self.events_page, self.settings]
+        self.pages = [self.control, self.program, self.monitor, self.record,
+                      self.events_page, self.settings]
         for p in self.pages:
             self.stack.addWidget(p)
         body.addWidget(self.stack, 1)
         v.addLayout(body, 1)
         self.control.teach_requested.connect(self._teach)
+        self.program.preview_requested.connect(self._preview)
         self.settings.model_changed.connect(self._apply_model)
         self.control.model_changed.connect(self._apply_model)
         self._build_statusbar()
@@ -222,7 +226,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.alarm_text, 1)
         self.btn_alarm_more = QPushButton("Ayrıntılar")
         self.btn_alarm_more.setFocusPolicy(Qt.NoFocus)
-        self.btn_alarm_more.clicked.connect(lambda: self._goto(3))
+        self.btn_alarm_more.clicked.connect(lambda: self._goto(4))
         h.addWidget(self.btn_alarm_more)
         self.btn_clear = QPushButton("CLEAR FAULT")
         self.btn_clear.setObjectName("danger")
@@ -291,6 +295,12 @@ class MainWindow(QMainWindow):
             if i != idx:
                 p.on_shown(False)
 
+    def _preview(self, ok: bool):
+        """Program sayfası kuru koşu önizlemesi başlattı/durdurdu: durum çubuğunda bildir."""
+        self._show_msg("info",
+                       "Kuru koşu önizlemesi oynuyor: hiçbir komut gönderilmiyor." if ok
+                       else "Önizleme kapatıldı.")
+
     def _program_edit(self, fn):
         if self.stack.currentWidget() is self.program:
             fn()
@@ -302,6 +312,7 @@ class MainWindow(QMainWindow):
         self.ctl.set_model(model)
         self.control.set_model(model)
         self.program.set_model(model)
+        self.record.set_model(model)
 
     # ================================================================= eylemler
     def do_estop(self):

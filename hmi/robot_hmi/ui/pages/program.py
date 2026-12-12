@@ -5,13 +5,14 @@ import copy
 import os
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...config import BLEND_MAX_FRAC, JOINTS, data_dir
 from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
+from ...collision import program_preview
 from ...workspace import check_program, program_duration
 from .. import icons, theme
 from ..viewer3d import Viewer3D
@@ -34,6 +35,8 @@ def _btn(text, icon=None, obj="", tip=""):
 
 
 class ProgramPage(Page):
+    preview_requested = Signal(bool)          # kuru koşu önizlemesi başladı / durdu
+
     def __init__(self, ctx: Ctx):
         super().__init__(ctx)
         self.program = Program()
@@ -124,7 +127,10 @@ class ProgramPage(Page):
         self.b_check = _btn("Denetle", "target", tip="Programı kuru kuruya planla: erişim, limit, "
                                                      "tekillik, zemin ve köşe geçişleri")
         self.b_check.clicked.connect(self._check)
-        for b in (self.b_check, self.b_run, self.b_pause, self.b_abort):
+        self.b_preview = _btn("Önizle", "play", tip="Kuru koşu: planlanan yolu 3B ikizde oynat, "
+                                                   "çarpışmaları işaretle. Hiçbir komut gönderilmez.")
+        self.b_preview.clicked.connect(self._preview)
+        for b in (self.b_check, self.b_preview, self.b_run, self.b_pause, self.b_abort):
             r1.addWidget(b)
         run.body.addLayout(r1)
         self.run_status = label("Hazır değil", "dim", wrap=True)
@@ -416,6 +422,8 @@ class ProgramPage(Page):
         self._last_run_key = None
 
     def _on_select(self):
+        if self.viewer.preview_active:
+            return
         i = self._sel()
         if i < 0:
             self.editor.setCurrentIndex(0)
@@ -475,6 +483,36 @@ class ProgramPage(Page):
         if not (s.connected and s.homed):
             self.ctx.notify("info", "Denetim home pozundan başlatıldı (kol bağlı/referanslı değil)")
 
+    def _preview(self):
+        """Kuru koşu: programı planla, yolu şerit olarak göster ve 3B ikizde oynat."""
+        if self.viewer.preview_active:
+            self.viewer.stop_preview(clear_path=True)
+            self.b_preview.setText("Önizle")
+            self.preview_requested.emit(False)
+            return
+        if not self.program.steps:
+            self.ctx.notify("warn", "Program boş")
+            return
+        s = self.ctx.store.snapshot()
+        m = self.ctx.ctl.model
+        start = list(s.angles) if (s.connected and s.homed) else list(m.home)
+        pv = program_preview(m, self.program.steps, start, s.speed_pct, m.obstacles)
+        if pv.n < 2:
+            self.ctx.notify("warn", "Önizlenecek hareket yok: " +
+                            (pv.issues[0].text if pv.issues else "program yalnızca bekleme içeriyor"))
+            return
+        hits = pv.tcp[list(pv.hits)] if pv.hits else None
+        self.viewer.start_preview(pv.points, pv.dt_ms, pv.tcp, hits, loop=True)
+        self.b_preview.setText("Önizlemeyi kapat")
+        self.preview_requested.emit(True)
+        n_err = sum(1 for i in pv.issues if i.level == "error")
+        msg = f"Önizleme: {pv.n} nokta, ~{pv.duration:.1f} sn"
+        if pv.hits:
+            msg += f", {len(pv.hits)} noktada çarpışma"
+        self.ctx.notify("error" if (pv.hits or n_err) else "ok", msg)
+        for it in pv.issues:
+            self.ctx.notify("error" if it.level == "error" else "warn", f"Adım {it.index + 1}: {it.text}")
+
     def _pause_resume(self):
         r = self.ctx.ctl.runner
         state = r.status()[0]
@@ -485,6 +523,10 @@ class ProgramPage(Page):
 
     def on_shown(self, visible: bool):
         self.viewer.set_active(visible)
+        if not visible and self.viewer.preview_active:
+            self.viewer.stop_preview(clear_path=True)
+            self.b_preview.setText("Önizle")
+            self.preview_requested.emit(False)
 
     def set_model(self, model):
         self.viewer.set_model(model)
@@ -502,6 +544,11 @@ class ProgramPage(Page):
         for b in (self.b_wait, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not active)
         self.b_check.setEnabled(not active and bool(self.program.steps))
+        self.b_preview.setEnabled(bool(self.program.steps) or self.viewer.preview_active)
+        if active and self.viewer.preview_active:        # program gerçekten koşuyor: önizleme kapanır
+            self.viewer.stop_preview(clear_path=True)
+            self.b_preview.setText("Önizle")
+            self.preview_requested.emit(False)
         hist_key = (active, self.history.can_undo, self.history.can_redo,
                     self.history.undo_label, self.history.redo_label)
         if hist_key != self._last_hist_key:

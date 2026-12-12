@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.4.0, firmware fw0.6, 172 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.6.0, firmware fw0.6, 210 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -66,6 +66,16 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] **Erişim ve tekillik denetimi:** Program sayfasında **Denetle** düğmesi programı kuru kuruya planlar; erişim dışı nokta, limit, tekillik, zemin ve kötü blend adım adım bildirilir, tahmini süre verilir.
 - [x] **Çalışma hacmi:** `workspace.py` erişilebilir hacmin kol düzlemi kesitini hesaplar (ters kinematik + eklem limitleri + zemin payı; tekillik bölgesi ayrı işaretli). 3B ikizde **Hacim** düğmesiyle görünür, Kartezyen hedef erişilemiyorsa kırmızı çarpıyla gösterilir.
 - [x] Firmware'e dokunulmadı: `TRAJ/TP/TRUN` protokolü, soft limitler ve E-STOP aynı. 16 yeni test (S-curve jerk sınırı, blend geometrisi, hacim–IK tutarlılığı, MOCK ve gerçek firmware koduyla uçtan uca blendli program).
+
+**12 Aralık 2026: Kayıt, analiz ve dijital ikiz (HMI v1.6.0)**
+- [x] **Kayıt sayfası:** oturum CSV'sini geri yükler, oynatır (0.25x–8x, sürükleme çubuğu, başa al) ve 3B ikizi kayıttan sürer. Dosya okuma ve çözümleme ayrı thread'de, arayüz donmaz.
+- [x] **Çözümleme (`replay.py`):** eklem açısı, **hız**, **ivme** ve **tork** grafikleri. Hız/ivme ham telemetriden değil 7 örneklik hareketli ortalamadan türetilir (0.02° sayısallaştırma gürültüsü ikinci türevde ivmeyi boğuyordu); doğruluk analitik sinyalle sınanıyor (%3 hata). Kayıt özeti: en zorlanan eklem, limitin yüzdesi, alarm aralıkları, bozuk satır sayısı. 40 dakikadan uzun kayıt seyreltilerek yüklenir (bellek tavanı 120 bin örnek).
+- [x] **Tork tahmini:** noktasal kütle modeli, yerçekimi + atalet. Kütleler STEP analizi varsayımları (J3 motoru 280 g, bilek+gripper 188 g, yük 200 g); **link kütleleri bilinmediği için 0**, bu yüzden tahmin gerçeğin altında kalır (kol tam yatıkken J2 ≈ 2.3 N·m, STEP tahmini 3.4 N·m). J1 dikey eksen olduğu için yalnızca atalet torku taşır.
+- [x] **Çarpışma önizlemesi (`collision.py`):** Program sayfasındaki **Önizle** düğmesi programı kuru kuruya planlar, yolu 3B ikizde gerçek hızında oynatır ve çarpışan noktaları kırmızı işaretler. Hiçbir komut gönderilmez (test denetliyor).
+- [x] **Yasak bölge (keep-out) kutuları:** `robot_config.json` içindeki `obstacles` listesi (varsayılan boş). Kol üç kapsül olarak modellenir; kutuya olan uzaklık kapsül yarıçapı + payın altına düşerse çarpışma. Ayrıca ön kolun taban kolonuna girmesi denetlenir.
+- [x] **Planlanan yol şeridi:** Kontrol sayfasında MoveJ/MoveL hedefi seçilince ucun izleyeceği yol 3B'de şerit olarak çizilir; yol yasak bölgeden geçiyorsa uyarı yazısı çıkar.
+- [x] Çarpışma denetimi **Safety Gate'e bağlanmadı**: kol kalınlıkları ölçülmediği için yanlış alarm gerçek hareketi engellemesin. Şu an yalnızca bilgi verir; gerçek gövde ölçüleri girilince bağlanacak.
+- [x] 38 yeni test (türev doğruluğu, tork geometrisi, bozuk/eksik CSV, kutu şeması, önizleme nokta tavanı, grafik dizilerinin sabit boyu, önizlemede komut gönderilmemesi).
 
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
@@ -165,7 +175,7 @@ flowchart LR
 - [ ] (K) E-STOP'ta kolun kayıp kaymadığına bak (24 V kesilince tork yok). Kayıyorsa destek veya fren gerekir.
 - [ ] (K) Sırayla dene: eklem jog → MoveJ → XYZ jog → MoveL. Önce %10, sonra %25.
 - [ ] (K) Yük testi: boş → 100 g → 200 g, kol yatay. J2 adım kaçırırsa Vref artır (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşür.
-- [ ] (K) 30 dakikalık döngü programı çalıştır, CSV kaydını ilet. (C) Kayda göre hız ve ivmeyi ayarla.
+- [ ] (K) 30 dakikalık döngü programı çalıştır, CSV kaydını ilet. (C) Kayda göre hız ve ivmeyi ayarla (Kayıt sayfası hız/ivme/tork grafiklerini verir).
 - **Bitti ölçütü:** 30 dakikalık döngüden sonra uç başlangıç işaretine 2 mm'den yakın dönüyor.
 
 **Aşama 6: Kalibrasyon**
@@ -194,6 +204,7 @@ flowchart LR
 - [x] (C) Program editöründe geri al/yinele.
 - [x] (C) Windows kurulum paketi (Inno Setup; derlemesi Windows'ta yapılır).
 - [x] (C) Yörünge ve kinematik: S-curve profil, köşe geçişi (blend), erişim/tekillik denetimi, çalışma hacmi.
+- [x] (C) Kayıt/analiz/dijital ikiz: telemetri kaydını oynatma, hız-ivme-tork grafikleri, çarpışma önizlemesi.
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
@@ -518,19 +529,20 @@ Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip dene
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.4)
+### Arayüz (v1.6)
 
-Sol gezinme çubuğu ile beş sayfa (`Ctrl+1..5`). Üst bar ve alarm bandı her sayfada görünür.
+Sol gezinme çubuğu ile altı sayfa (`Ctrl+1..6`). Üst bar ve alarm bandı her sayfada görünür.
 
-Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..5` sayfa, `Ctrl+Z` / `Ctrl+Y` program düzenlemesini geri al / yinele.
+Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..6` sayfa, `Ctrl+Z` / `Ctrl+Y` program düzenlemesini geri al / yinele.
 
 | Bölüm | İşlev |
 |---|---|
 | Üst bar | Port (açıklamalı) + Bağlan, FSM durum hapı, Motor/Referans/Telemetri LED'leri, hız çarpanı (açılışta **%25**, cihaz onayı gösterilir), **STOP**, **E-STOP** |
 | Alarm bandı | Kilitli alarm varken kırmızı şerit + **CLEAR FAULT** |
-| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm, **Hacim** = çalışma hacmi kesiti; erişilemeyen hedef kırmızı çarpı), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
-| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; adım başına **köşe geçişi (blend)**; **Denetle** (kuru planlama: erişim, limit, tekillik, zemin, süre); geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
+| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm, **Hacim** = çalışma hacmi kesiti; erişilemeyen hedef kırmızı çarpı; hedef seçilince planlanan yol şeridi), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
+| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; adım başına **köşe geçişi (blend)**; **Denetle** (kuru planlama: erişim, limit, tekillik, zemin, süre); **Önizle** (kuru koşu: yol 3B'de oynar, çarpışmalar işaretlenir); geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
+| Kayıt | Oturum kaydını aç ve oynat (0.25x–8x, sürükleme), açı / hız / ivme / tork grafiği, kayıttan sürülen 3B ikiz, kayıt özeti (en zorlanan eklem, alarm aralıkları) |
 | Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer) |
 | Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), tahrik bilgisi, dosya konumları |
 
@@ -561,6 +573,16 @@ Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `re
 - **XYZ jog:** Jacobian ile eklem hızları, çizgiden sapma geri beslemeli; en fazla 60 mm/s.
 - Dirsek "yukarı/aşağı" geometrik: dirsek omuz→TCP doğrusunun üstündeyse "yukarı". Seçilen duruş mümkün değilse sessizce diğerine geçmez, sebebini söyler.
 - Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 190 (**öneri**), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
+- **Yasak bölge (keep-out) kutuları** (`collision.py`): `robot_config.json` içinde isteğe bağlı `obstacles` listesi, eksen hizalı kutular. Kol üç kapsül: taban kolonu (yarıçap 55 mm), üst kol ve ön kol (30 mm) — bu kalınlıklar **yazılım tercihi**, tasarım bitince ölçülecek. Örnek:
+
+```json
+"obstacles": [
+  { "name": "masa", "lo": [-400, -400, -60], "hi": [400, 400, 120], "margin": 15 }
+]
+```
+
+- **Çarpışma önizlemesi:** `program_preview` programın bütün yolunu üretir (en çok 4000 nokta), her noktayı yasak bölge ve kendi kendine çarpışmaya karşı denetler, 3B ikiz bunu şerit + kırmızı noktalar olarak çizer. Denetim şu an **yalnızca bilgi**: Safety Gate'e bağlı değil.
+- **Kayıttan oynatma:** 3B ikiz canlı telemetri yerine kayıttan sürülebilir; o kipte yumuşatma kapalıdır (örnek neyse o çizilir). Önizleme veya oynatma açıkken telemetri ikizi sürmez.
 - 3B ikiz OpenGL'siz (QPainter), yalnızca değişiklikte yeniden çizer.
 - Doğru örtüşme için gereken: J3→TCP gerçek mesafesi, ZERO pozunda kolun duruşu, J2/J3 + yönü, gerçek eklem limitleri.
 
@@ -584,10 +606,13 @@ hmi/robot_hmi/
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)
   recorder.py     Asenkron CSV kaydı
-  ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (172): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+  replay.py       Kayıt geri yükleme ve çözümleme (hız, ivme, tork tahmini)
+  collision.py    Yasak bölge kutuları, kendi kendine çarpışma, program önizlemesi (kuru koşu)
+  ui/             main_window, pages/ (control, program, monitor, record, events, settings), widgets, icons, viewer3d
+hmi/tests/        pytest (210): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
                   firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
-                  yörünge/çalışma hacmi (test_workspace.py)
+                  yörünge/çalışma hacmi (test_workspace.py), kayıt çözümlemesi (test_replay.py),
+                  çarpışma ve önizleme (test_collision.py, test_record_ui.py)
 hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
