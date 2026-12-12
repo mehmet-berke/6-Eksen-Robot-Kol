@@ -119,7 +119,8 @@ def test_move_l_end_to_end_is_straight(rig):
     b = a + [30, 60, -40]
     assert c.move_l(b).ok
     assert not c.move_j([0, 20, 50]).ok and not c.jog(0, 1).ok                # yüklenirken başka hareket yok
-    assert w(lambda: st.snapshot().fsm == "MOVING")
+    # Nokta yükleme + başlatma yüklü CI makinesinde 3 sn'yi aşabiliyor (Windows runner).
+    assert w(lambda: st.snapshot().fsm == "MOVING", timeout=10)
     P = record(c, st, lambda s: s.fsm == "READY")
     assert np.linalg.norm(P[-1] - b) < 0.2 and line_dev(P, a, b) < 0.3
 
@@ -128,7 +129,7 @@ def test_stop_during_move_l_stays_on_line_and_keeps_reference(rig):
     c, st, ev, m, w = rig
     a = c.model.tcp(st.snapshot().angles)
     b = a + [0, 150, 0]
-    assert c.move_l(b).ok and w(lambda: st.snapshot().fsm == "MOVING")
+    assert c.move_l(b).ok and w(lambda: st.snapshot().fsm == "MOVING", timeout=10)
     time.sleep(0.8)
     c.stop()
     P = record(c, st, lambda s: s.fsm == "READY")
