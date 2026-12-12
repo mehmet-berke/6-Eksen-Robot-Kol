@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1330" width="1600" height="1330" font-family="Segoe UI, Arial, Helvetica, sans-serif"><title>Robot Kol prototip 1 blok diyagramı</title><rect width="1600" height="1330" fill="#f8fafc"/>
+<text x="40" y="50" font-size="28" fill="#16202c" font-weight="700" text-anchor="start">Robot Kol · Prototip 1 blok diyagramı</text>
+<text x="40" y="78" font-size="15" fill="#5a6775" font-weight="400" text-anchor="start">J1–J3: 3× 17HS4401 + 3× TMC2209 + ESP32. Pinler firmware ile aynı (fw0.5). Henüz donanımda denenmedi.</text>
+<rect x="40" y="120" width="200" height="100" rx="10" fill="#ffffff" stroke="#d62839" stroke-width="2" />
+<text x="54" y="147" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">24 V DC kaynak</text>
+<text x="54" y="170" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5 A, DC çıkışlı</text>
+<text x="54" y="190" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">(AC trafo olmaz)</text>
+<polyline points="191,230 209,230" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="194,234 206,234" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="197,238 203,238" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="200,220 200,230" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="240,170 285,170" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<rect x="285" y="135" width="105" height="70" rx="10" fill="#fff8e6" stroke="#d62839" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="299" y="162" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">F1</text>
+<text x="299" y="185" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5 A sigorta</text>
+<polyline points="390,170 640,170" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<circle cx="470" cy="170" r="5.5" fill="#d62839"/>
+<text x="500" y="160" font-size="14" fill="#d62839" font-weight="700" text-anchor="start">24 V</text>
+<rect x="640" y="120" width="230" height="100" rx="10" fill="#fff8e6" stroke="#d62839" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="654" y="147" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">E-STOP · kontak 1</text>
+<text x="654" y="170" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">NC, DC akıma uygun (≥5 A)</text>
+<text x="654" y="190" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">motor 24 V hattını keser</text>
+<polyline points="870,170 1250,170 1250,890" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<text x="900" y="160" font-size="14" fill="#d62839" font-weight="700" text-anchor="start">24 V motor hattı</text>
+<polyline points="470,170 470,250" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<polygon points="470.0,250.0 464.6,241.0 475.4,241.0" fill="#d62839"/>
+<rect x="390" y="250" width="220" height="85" rx="10" fill="#ffffff" stroke="#e07a00" stroke-width="2" />
+<text x="404" y="277" font-size="18" fill="#e07a00" font-weight="700" text-anchor="start">LM2596</text>
+<text x="404" y="300" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">24 V → 5.0 V</text>
+<text x="404" y="320" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">bağlamadan önce ayarla</text>
+<polyline points="581,345 599,345" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="584,349 596,349" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="587,353 593,353" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="590,335 590,345" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="470,335 470,355" fill="none" stroke="#e07a00" stroke-width="4" stroke-linejoin="round" />
+<rect x="400" y="355" width="140" height="44" rx="10" fill="#fff8e6" stroke="#e07a00" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="414" y="382" font-size="16" fill="#e07a00" font-weight="700" text-anchor="start">JP1 köprü</text>
+<polyline points="470,399 470,430" fill="none" stroke="#e07a00" stroke-width="4" stroke-linejoin="round" />
+<polygon points="470.0,430.0 464.6,421.0 475.4,421.0" fill="#e07a00"/>
+<text x="550" y="384" font-size="14" fill="#e07a00" font-weight="700" text-anchor="start">USB takılıyken sökülü</text>
+<rect x="390" y="430" width="330" height="605" rx="10" fill="#ffffff" stroke="#1f6fd1" stroke-width="2" />
+<text x="404" y="457" font-size="22" fill="#1f6fd1" font-weight="700" text-anchor="start">ESP32 DevKit</text>
+<text x="404" y="480" font-size="14" fill="#e07a00" font-weight="700" text-anchor="start">VIN (5 V)</text>
+<text x="555" y="700" font-size="14" fill="#5a6775" font-weight="400" text-anchor="middle">MoveJ / MoveL / Jog</text>
+<text x="555" y="722" font-size="14" fill="#5a6775" font-weight="400" text-anchor="middle">heartbeat + E-STOP kilidi</text>
+<text x="555" y="744" font-size="14" fill="#5a6775" font-weight="400" text-anchor="middle">EN açılışta kapalı</text>
+<polyline points="681,1045 699,1045" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="684,1049 696,1049" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="687,1053 693,1053" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="690,1035 690,1045" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<rect x="100" y="540" width="200" height="90" rx="10" fill="#ffffff" stroke="#1f6fd1" stroke-width="2" />
+<text x="114" y="567" font-size="18" fill="#1f6fd1" font-weight="700" text-anchor="start">Windows PC</text>
+<text x="114" y="590" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">RobotHMI v1.2.1</text>
+<polyline points="300,585 390,585" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" />
+<polygon points="390.0,585.0 381.0,579.6 381.0,590.4" fill="#1f6fd1"/>
+<text x="345" y="575" font-size="14" fill="#1f6fd1" font-weight="700" text-anchor="middle">USB</text>
+<text x="404" y="590" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">USB seri 115200</text>
+<rect x="100" y="690" width="200" height="110" rx="10" fill="#fff8e6" stroke="#1f6fd1" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="114" y="717" font-size="17" fill="#1f6fd1" font-weight="700" text-anchor="start">E-STOP · kontak 2</text>
+<text x="114" y="740" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">NC → GND</text>
+<text x="114" y="760" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">aynı buton, 2. kontak</text>
+<text x="114" y="780" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">firmware&#x27;de açılacak</text>
+<polyline points="300,740 390,740" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 4" />
+<polygon points="390.0,740.0 381.0,734.6 381.0,745.4" fill="#1f6fd1"/>
+<text x="404" y="745" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GPIO4</text>
+<polyline points="261,810 279,810" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="264,814 276,814" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="267,818 273,818" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="270,800 270,810" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<rect x="100" y="870" width="200" height="90" rx="10" fill="#f1f3f5" stroke="#5a6775" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="114" y="897" font-size="18" fill="#5a6775" font-weight="700" text-anchor="start">Joystick</text>
+<text x="114" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">isteğe bağlı, kapalı</text>
+<polyline points="300,915 390,915" fill="none" stroke="#5a6775" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 4" />
+<polygon points="390.0,915.0 381.0,909.6 381.0,920.4" fill="#5a6775"/>
+<text x="404" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">GPIO35 (Y) · 23 (SW)</text>
+<rect x="940" y="430" width="260" height="185" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start"></text>
+<text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J1</text>
+<polyline points="720,480 940,480" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,480.0 931.0,474.6 931.0,485.4" fill="#1f6fd1"/>
+<text x="710" y="485" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO25</text>
+<text x="950" y="485" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">STEP</text>
+<text x="730" y="474" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">STEP1</text>
+<polyline points="720,510 940,510" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,510.0 931.0,504.6 931.0,515.4" fill="#1f6fd1"/>
+<text x="710" y="515" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO26</text>
+<text x="950" y="515" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">DIR</text>
+<text x="730" y="504" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">DIR1</text>
+<text x="950" y="550" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">EN</text>
+<text x="950" y="585" font-size="14" fill="#16845b" font-weight="700" text-anchor="start">VIO · MS1 · MS2 · PDN</text>
+<text x="950" y="605" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GND</text>
+<polyline points="1011,625 1029,625" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1014,629 1026,629" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1017,633 1023,633" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1020,615 1020,625" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1250,470 1200,470" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<polygon points="1200.0,470.0 1209.0,475.4 1209.0,464.6" fill="#d62839"/>
+<circle cx="1250" cy="470" r="5.5" fill="#d62839"/>
+<text x="1190" y="475" font-size="14" fill="#d62839" font-weight="700" text-anchor="end">VM</text>
+<text x="1190" y="496" font-size="12.5" fill="#5a6775" font-weight="400" text-anchor="end">100 µF / 35 V</text>
+<polyline points="1200,540 1340,540" fill="none" stroke="#7b3fb5" stroke-width="5" stroke-linejoin="round" />
+<polygon points="1340.0,540.0 1331.0,534.6 1331.0,545.4" fill="#7b3fb5"/>
+<text x="1190" y="545" font-size="14" fill="#7b3fb5" font-weight="700" text-anchor="end">A1 A2 · B1 B2</text>
+<rect x="1340" y="460" width="220" height="125" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="1354" y="487" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">J1 Taban</text>
+<text x="1354" y="510" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">17HS4401 · 200 adım/tur</text>
+<text x="1354" y="530" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">redüktör 38.4:1</text>
+<text x="1354" y="550" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">341.33 adım / derece</text>
+<rect x="940" y="640" width="260" height="185" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="954" y="667" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start"></text>
+<text x="954" y="667" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J2</text>
+<polyline points="720,690 940,690" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,690.0 931.0,684.6 931.0,695.4" fill="#1f6fd1"/>
+<text x="710" y="695" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO27</text>
+<text x="950" y="695" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">STEP</text>
+<text x="730" y="684" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">STEP2</text>
+<polyline points="720,720 940,720" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,720.0 931.0,714.6 931.0,725.4" fill="#1f6fd1"/>
+<text x="710" y="725" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO14</text>
+<text x="950" y="725" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">DIR</text>
+<text x="730" y="714" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">DIR2</text>
+<text x="950" y="760" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">EN</text>
+<text x="950" y="795" font-size="14" fill="#16845b" font-weight="700" text-anchor="start">VIO · MS1 · MS2 · PDN</text>
+<text x="950" y="815" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GND</text>
+<polyline points="1011,835 1029,835" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1014,839 1026,839" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1017,843 1023,843" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1020,825 1020,835" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1250,680 1200,680" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<polygon points="1200.0,680.0 1209.0,685.4 1209.0,674.6" fill="#d62839"/>
+<circle cx="1250" cy="680" r="5.5" fill="#d62839"/>
+<text x="1190" y="685" font-size="14" fill="#d62839" font-weight="700" text-anchor="end">VM</text>
+<text x="1190" y="706" font-size="12.5" fill="#5a6775" font-weight="400" text-anchor="end">100 µF / 35 V</text>
+<polyline points="1200,750 1340,750" fill="none" stroke="#7b3fb5" stroke-width="5" stroke-linejoin="round" />
+<polygon points="1340.0,750.0 1331.0,744.6 1331.0,755.4" fill="#7b3fb5"/>
+<text x="1190" y="755" font-size="14" fill="#7b3fb5" font-weight="700" text-anchor="end">A1 A2 · B1 B2</text>
+<rect x="1340" y="670" width="220" height="125" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="1354" y="697" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">J2 Omuz</text>
+<text x="1354" y="720" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">17HS4401 · 200 adım/tur</text>
+<text x="1354" y="740" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">redüktör 38.4:1</text>
+<text x="1354" y="760" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">341.33 adım / derece</text>
+<rect x="940" y="850" width="260" height="185" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="954" y="877" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start"></text>
+<text x="954" y="877" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J3</text>
+<polyline points="720,900 940,900" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,900.0 931.0,894.6 931.0,905.4" fill="#1f6fd1"/>
+<text x="710" y="905" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO32</text>
+<text x="950" y="905" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">STEP</text>
+<text x="730" y="894" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">STEP3</text>
+<polyline points="720,930 940,930" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
+<polygon points="940.0,930.0 931.0,924.6 931.0,935.4" fill="#1f6fd1"/>
+<text x="710" y="935" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO33</text>
+<text x="950" y="935" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">DIR</text>
+<text x="730" y="924" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">DIR3</text>
+<text x="950" y="970" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">EN</text>
+<text x="950" y="1005" font-size="14" fill="#16845b" font-weight="700" text-anchor="start">VIO · MS1 · MS2 · PDN</text>
+<text x="950" y="1025" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GND</text>
+<polyline points="1011,1045 1029,1045" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1014,1049 1026,1049" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1017,1053 1023,1053" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1020,1035 1020,1045" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1250,890 1200,890" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<polygon points="1200.0,890.0 1209.0,895.4 1209.0,884.6" fill="#d62839"/>
+<text x="1190" y="895" font-size="14" fill="#d62839" font-weight="700" text-anchor="end">VM</text>
+<text x="1190" y="916" font-size="12.5" fill="#5a6775" font-weight="400" text-anchor="end">100 µF / 35 V</text>
+<polyline points="1200,960 1340,960" fill="none" stroke="#7b3fb5" stroke-width="5" stroke-linejoin="round" />
+<polygon points="1340.0,960.0 1331.0,954.6 1331.0,965.4" fill="#7b3fb5"/>
+<text x="1190" y="965" font-size="14" fill="#7b3fb5" font-weight="700" text-anchor="end">A1 A2 · B1 B2</text>
+<rect x="1340" y="880" width="220" height="125" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
+<text x="1354" y="907" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">J3 Dirsek</text>
+<text x="1354" y="930" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">17HS4401 · 200 adım/tur</text>
+<text x="1354" y="950" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">redüktör 38.4:1</text>
+<text x="1354" y="970" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">341.33 adım / derece</text>
+<polyline points="720,545 940,545" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,545.0 931.0,539.6 931.0,550.4" fill="#1f6fd1"/>
+<polyline points="810,545 810,965" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" />
+<circle cx="810" cy="545" r="5.5" fill="#1f6fd1"/>
+<polyline points="810,755 940,755" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,755.0 931.0,749.6 931.0,760.4" fill="#1f6fd1"/>
+<polyline points="810,965 940,965" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,965.0 931.0,959.6 931.0,970.4" fill="#1f6fd1"/>
+<circle cx="810" cy="755" r="5.5" fill="#1f6fd1"/>
+<polyline points="720,580 940,580" fill="none" stroke="#16845b" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,580.0 931.0,574.6 931.0,585.4" fill="#16845b"/>
+<polyline points="850,580 850,1000" fill="none" stroke="#16845b" stroke-width="3" stroke-linejoin="round" />
+<circle cx="850" cy="580" r="5.5" fill="#16845b"/>
+<polyline points="850,790 940,790" fill="none" stroke="#16845b" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,790.0 931.0,784.6 931.0,795.4" fill="#16845b"/>
+<polyline points="850,1000 940,1000" fill="none" stroke="#16845b" stroke-width="3" stroke-linejoin="round" />
+<polygon points="940.0,1000.0 931.0,994.6 931.0,1005.4" fill="#16845b"/>
+<circle cx="850" cy="790" r="5.5" fill="#16845b"/>
+<text x="710" y="550" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO13</text>
+<text x="730" y="539" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">EN ortak</text>
+<text x="710" y="585" font-size="14" fill="#16845b" font-weight="700" text-anchor="end">3V3</text>
+<text x="730" y="574" font-size="12.5" fill="#16845b" font-weight="700" text-anchor="start">3.3 V</text>
+<polyline points="810,612 850,612" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<rect x="818" y="604" width="24" height="16" fill="#fff8e6" stroke="#16202c" stroke-width="2"/>
+<circle cx="810" cy="612" r="5.5" fill="#1f6fd1"/>
+<circle cx="850" cy="612" r="5.5" fill="#16845b"/>
+<text x="800" y="617" font-size="13" fill="#16202c" font-weight="700" text-anchor="end">10 kΩ</text>
+<rect x="30" y="1085" width="810" height="215" rx="12" fill="none" stroke="#5a6775" stroke-dasharray="3 5" stroke-width="1.5"/>
+<text x="90" y="1112" font-size="14" fill="#5a6775" font-weight="700" text-anchor="start">SONRAKİ AŞAMA (prototip 1&#x27;de bağlanmaz)</text>
+<polyline points="60,220 60,1200 100,1200" fill="none" stroke="#5a6775" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 5" />
+<polygon points="100.0,1200.0 91.0,1194.6 91.0,1205.4" fill="#5a6775"/>
+<text x="70" y="1060" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">24 V: ayrı 3 A sigorta, E-STOP&#x27;tan geçer</text>
+<rect x="100" y="1140" width="230" height="125" rx="10" fill="#f1f3f5" stroke="#5a6775" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="114" y="1167" font-size="18" fill="#5a6775" font-weight="700" text-anchor="start">XL4016</text>
+<text x="114" y="1190" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">24 V → 5.5 V</text>
+<text x="114" y="1210" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">yalnızca servolar</text>
+<text x="114" y="1230" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">çıkışta ≥1000 µF</text>
+<polyline points="330,1200 480,1200" fill="none" stroke="#5a6775" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 5" />
+<polygon points="480.0,1200.0 471.0,1194.6 471.0,1205.4" fill="#5a6775"/>
+<text x="405" y="1190" font-size="14" fill="#5a6775" font-weight="700" text-anchor="middle">5.5 V</text>
+<rect x="480" y="1140" width="340" height="125" rx="10" fill="#f1f3f5" stroke="#5a6775" stroke-width="1.5" stroke-dasharray="3 4"/>
+<text x="494" y="1167" font-size="18" fill="#5a6775" font-weight="700" text-anchor="start">Servolar</text>
+<text x="494" y="1190" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J4 Bilek 1 · MG996R · GPIO18</text>
+<text x="494" y="1210" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J5 Bilek 2 · MG996R · GPIO19</text>
+<text x="494" y="1230" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">Gripper · MG90S · GPIO21</text>
+<polyline points="600,1035 600,1140" fill="none" stroke="#5a6775" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 4" />
+<polygon points="600.0,1140.0 594.6,1131.0 605.4,1131.0" fill="#5a6775"/>
+<text x="612" y="1070" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">PWM</text>
+<rect x="1300" y="100" width="260" height="300" rx="10" fill="#ffffff" stroke="#16202c" stroke-width="2" />
+<text x="1314" y="127" font-size="18" fill="#16202c" font-weight="700" text-anchor="start">Gösterge</text>
+<polyline points="1316,150 1362,150" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
+<text x="1376" y="155" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">24 V</text>
+<polyline points="1316,176 1362,176" fill="none" stroke="#e07a00" stroke-width="4" stroke-linejoin="round" />
+<text x="1376" y="181" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5 V</text>
+<polyline points="1316,202 1362,202" fill="none" stroke="#16845b" stroke-width="4" stroke-linejoin="round" />
+<text x="1376" y="207" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">3.3 V</text>
+<polyline points="1316,228 1362,228" fill="none" stroke="#1f6fd1" stroke-width="4" stroke-linejoin="round" />
+<text x="1376" y="233" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">Sinyal</text>
+<polyline points="1316,254 1362,254" fill="none" stroke="#7b3fb5" stroke-width="4" stroke-linejoin="round" />
+<text x="1376" y="259" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">Motor fazları</text>
+<polyline points="1330,282 1348,282" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1333,286 1345,286" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1336,290 1342,290" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<polyline points="1339,272 1339,282" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
+<text x="1376" y="290" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GND (hepsi ortak)</text>
+<rect x="1318" y="308" width="42" height="18" rx="4" fill="#ffffff" stroke="#16202c" stroke-width="2" />
+<text x="1376" y="322" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">Elinde var</text>
+<rect x="1318" y="336" width="42" height="18" rx="4" fill="#fff8e6" stroke="#e07a00" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="1376" y="350" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">Alınacak</text>
+<rect x="1318" y="364" width="42" height="18" rx="4" fill="#f1f3f5" stroke="#5a6775" stroke-width="2" stroke-dasharray="3 4"/>
+<text x="1376" y="378" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">Sonra / isteğe bağlı</text>
+<rect x="870" y="1085" width="690" height="215" rx="10" fill="#ffffff" stroke="#16202c" stroke-width="2" />
+<text x="884" y="1112" font-size="18" fill="#16202c" font-weight="700" text-anchor="start">İlk enerji vermeden önce</text>
+<text x="884" y="1135" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">1. LM2596 çıkışını yüksüz 5.0 V&#x27;a ayarla, sonra ESP32&#x27;ye bağla.</text>
+<text x="884" y="1155" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">2. USB ile LM2596 aynı anda ESP32&#x27;yi beslemesin: USB takılıyken JP1 sökülü.</text>
+<text x="884" y="1175" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">3. Motor bobin çiftlerini ölç: kısa devre veren iki tel aynı bobin (A1–A2 veya B1–B2).</text>
+<text x="884" y="1195" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">4. Vref ≈ 1.1 V ile başla (≈0.8 A RMS, 0.11 Ω sense dirençli modül), soğutucu tak.</text>
+<text x="884" y="1215" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5. Önce 24 V&#x27;u aç, sonra HMI&#x27;dan Motorları aç. 24 V yokken motorları açma.</text>
+<text x="884" y="1235" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">6. 24 V varken motor kablosunu söküp takma; motor fişleri enerjisizken takılır.</text>
+<text x="884" y="1255" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">PDN → VIO: dururken tutma akımı düşmez, kol yük altında tork kaybetmez.</text>
+</svg>

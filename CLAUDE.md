@@ -25,7 +25,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 |---|---|
 | `CLAUDE.md` | Tüm dokümantasyon (bu dosya) |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
-| `electronics/` | Şema, BOM (henüz boş) |
+| `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları); BOM henüz yok |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
@@ -42,7 +42,8 @@ flowchart LR
 | Firmware fw0.5 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
 | HMI v1.2: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
 | Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
-| Elektronik şema / BOM | Yapılmadı |
+| Elektronik blok diyagramı | Hazır (öneri), donanımda denenmedi |
+| Ayrıntılı devre şeması, BOM | Yapılmadı |
 | Gerçek donanım testi, homing, kalibrasyon | Yapılmadı |
 
 ## Mekanik
@@ -98,29 +99,29 @@ flowchart BT
 
 | Parça | Adet / Not |
 |---|---|
-| ESP32 | 1 |
+| ESP32 DevKit | 1 (elde) |
 | NEMA17 17HS4401 | 3 (elde) |
-| TMC2209 | Alındı; STEP/DIR modu, UART yok (TMC2208 yedek plandı) |
-| Güç kaynağı | 24 V 5 A |
-| Buck | XL4016 (servolar ve ESP32 için 5–6 V) |
-| Decoupling kapasitörleri | Değerler seçilecek |
+| TMC2209 | 3 (elde); STEP/DIR modu, UART yok (TMC2208 yedek plandı) |
+| Güç kaynağı | 24 V 5 A, elde. Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
+| Buck (ESP32) | LM2596, 5.0 V (elde) |
+| Buck (servolar) | XL4016, 5.5 V (elde), **prototip 1 dışı** |
+| Alınacak | 5 A sigorta + yuva, 2 NC kontaklı E-STOP butonu (DC ≥5 A), 3x 100 µF / 35 V, 10 kΩ, köprü (JP1), sürücü soğutucuları |
 | MOSFET / güç elemanları | Seçim aşamasında |
 | MG996R x2, MG90S x1 | Alındı/planlı, **prototip 1 dışı** |
 | Enkoder (AS5600) | Kullanılmayacak |
 | Limit switch | İlk baskıda yok |
 
-### Sistem şeması (prototip 1)
+### Blok diyagramı (prototip 1, öneri)
 
-```mermaid
-flowchart LR
-    PC["HMI (Windows)"] -- "USB seri 115200" --> ESP["ESP32"]
-    JOY["Joystick<br/>(değerlendiriliyor)"] -.-> ESP
-    PSU["24V 5A"] --> DRV["3x TMC2209"]
-    PSU --> BUCK["XL4016"]
-    BUCK --> ESP
-    ESP -- "STEP / DIR / EN" --> DRV
-    DRV --> MOT["3x 17HS4401"]
-```
+![Prototip 1 blok diyagramı](electronics/blok_diyagrami.svg)
+
+- Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez, böylece basınca bağlantı ve alarm bilgisi korunur. 2. kontak GPIO4'e gider.
+- ESP32, HMI kullanılırken USB'den beslenir. USB ile LM2596 aynı anda beslemesin: USB takılıyken **JP1 sökülü** (bazı kartlarda koruma diyodu yok).
+- TMC2209: `MS1`, `MS2`, `PDN` → VIO (3.3 V). PDN yüksek: dururken akım düşürme kapalı, tutma torku korunur (motor daha çok ısınır).
+- `EN` hattına 10 kΩ pull-up (3V3): ESP32 açılırken sürücüler kapalı kalır.
+- Önce 24 V, sonra HMI'dan **Motorları aç**. VIO varken VM yoksa sürücüler etkinleştirilmemeli.
+- Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
+- Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
 
 ### Pin haritası (ÖNERİ, ESP32 DevKit; kaynak: `firmware/src/config.h`)
 
@@ -213,7 +214,7 @@ Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, 
 - [ ] Binary ICD/CRC16 (şu an satır tabanlı ASCII).
 - [x] MoveL yörüngesi ve XYZ jog (fw0.5; IK ve planlama HMI'da, ESP32 yürütür).
 - [ ] Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
-- [ ] Donanım E-Stop butonu bağlanınca `HW_ESTOP_ENABLED = true`.
+- [ ] Donanım E-Stop butonu bağlanınca `HW_ESTOP_ENABLED = true` ve buton basılınca `EN` kapatılıp referans silinsin (24 V kesilince kol tutulmaz; şu anki kod EN'i açık bırakıyor).
 - [x] Nokta kaydetme ve programı oynatma (HMI Program sayfası).
 - [ ] Pick-and-place: gripper eklenince nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`. Bağlantı kabloyla, Wi-Fi yok.
 
