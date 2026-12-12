@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.4.0, firmware fw0.6, 211 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.5.0, firmware fw0.6, 211 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -60,7 +60,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Derleme profilleri: fiziksel E-STOP ve joystick artık kaynak dosya düzenlemeden, profil seçerek açılıyor.
 - [x] Yük altında kararsız olan arayüz testi düzeltildi (buton etkinleşene dek basılır).
 
-**12 Aralık 2026: Kalibrasyon sihirbazı, yardım ve otomatik derleme (HMI v1.4.0)**
+**12 Aralık 2026: Kalibrasyon sihirbazı, yardım ve otomatik derleme (HMI v1.5.0)**
 - [x] Yeni **Kalibrasyon** sayfası (Ctrl+6, altı adım): redüktör oranı, eklem limitleri, `l3` ve yanal ofset, çok noktalı uyum, özet.
 - [x] Ölçülen `l3` ve yanal ofset `robot_config.json`'a yazılır; redüktör oranı ve eklem limitleri kodda sabit olduğu için `calibration.json` ve Markdown rapora yazılır.
 - [x] Çok noktalı uyum: 6–10 ölçülen uç noktasına `h1`, `l2`, `l3` ve yanal ofseti Gauss-Newton ile oturtur (saf numpy, `calibration.py`).
@@ -548,7 +548,7 @@ Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip dene
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.4)
+### Arayüz (v1.5)
 
 Sol gezinme çubuğu ile altı sayfa (`Ctrl+1..6`). Üst bar ve alarm bandı her sayfada görünür.
 
@@ -659,11 +659,14 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
-**HMI v1.4.0 — 12 Aralık 2026**
+**HMI v1.5.0 — 12 Aralık 2026**
 - Kalibrasyon sayfası: redüktör oranı, eklem limitleri, `l3` / yanal ofset, çok noktalı uyum.
 - Uygulama içi yardım (F1) ve Olaylar sayfasından Markdown rapor.
 - GitHub Actions: her itmede testler ve firmware derlemesi; etiketle Windows paketi.
 - 211 test (önceki sürümde 156).
+
+**HMI v1.4.0 — 12 Aralık 2026** (ayrı dal, PR #4)
+- Güvenlik ve hata yönetimi: sürücü hatası izleme, güç kesintisi sonrası kurtarma, hata kodu kataloğu.
 
 **HMI v1.3.0 — 12 Aralık 2026**
 - Windows kurulum paketi (Inno Setup), program editöründe geri al/yinele, uçtan uca firmware testleri.
@@ -681,7 +684,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 | `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 211 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | `v*` etiketi ya da elle çalıştırma | Testleri koşar, `RobotHMI.exe` ve kurulum paketini üretir; etiketle Releases'e yükler |
 
-Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.4.0 && git push --tags`.
+Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.5.0 && git push --tags`.
 Windows paketi adımı GitHub'ın hazır Inno Setup kurulumuna dayanır ve **henüz bir kez çalıştırılmadı**;
 ilk etiketlemede çıktıyı kontrol etmek gerekir.
 
