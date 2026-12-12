@@ -37,6 +37,17 @@ class Card(QFrame):
         self.header.addWidget(w)
 
 
+def set_css(w, css: str) -> None:
+    """Stil tablosunu yalnızca değiştiğinde uygula.
+
+    Qt her setStyleSheet çağrısında stili yeniden ayrıştırıp iç önbelleğini yeniler; 30 FPS
+    yenilemede aynı metni tekrar vermek bellek kullanımını saatler içinde yüzlerce MB büyütür.
+    """
+    if getattr(w, "_css_cache", None) != css:
+        w._css_cache = css
+        w.setStyleSheet(css)
+
+
 def label(text: str, obj: str = "", wrap: bool = False) -> QLabel:
     lb = QLabel(text)
     if obj:
@@ -274,8 +285,8 @@ class JointRow(QFrame):
         warn = False
         if deg is not None and homed:
             warn = deg <= self.joint.min_deg + 0.5 or deg >= self.joint.max_deg - 0.5
-        self.readout.setStyleSheet(f"color:{theme.WARN};" if warn else
-                                   (f"color:{theme.TEXT_DIM};" if not homed else ""))
+        set_css(self.readout, f"color:{theme.WARN};" if warn else
+                (f"color:{theme.TEXT_DIM};" if not homed else ""))
         self.bar.set(deg, target, warn)
 
     def set_hold_mode(self, hold: bool):

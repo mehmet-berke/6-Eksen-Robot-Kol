@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QPushButton
 
 from ...config import JOINTS, data_dir
 from .. import icons, theme
-from ..widgets import Card, label
+from ..widgets import Card, label, set_css
 from .base import Ctx, Page
 
 WINDOWS = ((10, "10 sn"), (30, "30 sn"))
@@ -78,6 +78,8 @@ class MonitorPage(Page):
         rl.setColumnStretch(2, 1)
         rec.body.addLayout(rl)
         self.root.addWidget(rec)
+        self._plot_key = None
+        self._x_secs = None
 
     def _dir(self):
         d = os.path.join(data_dir(), "recordings")
@@ -105,16 +107,21 @@ class MonitorPage(Page):
         self.tcp.setText(f"X {t[0]:+.0f}   Y {t[1]:+.0f}   Z {t[2]:+.0f}" if s.connected else "—")
         secs = WINDOWS[self.win.currentIndex()][0]
         data = self.ctx.ring.latest(secs * 50)
-        if len(data):
-            x = data[:, 0] - data[-1, 0]
-            for k, cur in enumerate(self.curves):
-                cur.setData(x, data[:, 1 + k])
-        self.plot.setXRange(-secs, 0, padding=0.01)
+        key = (secs, len(data), float(data[-1, 0]) if len(data) else 0.0)
+        if key != self._plot_key:                      # aynı veriyi yeniden çizmek bellek şişiriyor
+            self._plot_key = key
+            if len(data):
+                x = data[:, 0] - data[-1, 0]
+                for k, cur in enumerate(self.curves):
+                    cur.setData(x, data[:, 1 + k])
+            if secs != self._x_secs:
+                self._x_secs = secs
+                self.plot.setXRange(-secs, 0, padding=0.01)
         r = self.ctx.ctl.recorder
         self.b_rec.setText("Kaydı durdur" if r.active else "Kaydı başlat")
         if r.active:
             self.rec_lbl.setText(f"● Kaydediliyor: {os.path.basename(r.path)} · {r.rows} satır"
                                  + (f" · {r.dropped} düştü" if r.dropped else ""))
-            self.rec_lbl.setStyleSheet(f"color:{theme.ALARM_HI};")
+            set_css(self.rec_lbl, f"color:{theme.ALARM_HI};")
         else:
-            self.rec_lbl.setStyleSheet("")
+            set_css(self.rec_lbl, "")

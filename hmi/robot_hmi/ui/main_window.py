@@ -22,7 +22,7 @@ from .pages.events import EventsPage
 from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
 from .pages.settings import SettingsPage
-from .widgets import StatePill, StatusLed, label, vsep
+from .widgets import StatePill, StatusLed, label, set_css, vsep
 
 MOCK = "MOCK"
 LEVEL_COLOR = {"info": theme.TEXT_DIM, "ok": theme.OK_LED, "warn": theme.WARN, "error": theme.ALARM_HI}
@@ -316,14 +316,14 @@ class MainWindow(QMainWindow):
 
     def _on_speed(self, v: int, send: bool = True):
         self.lbl_speed.setText(f"%{v}")
-        self.lbl_speed.setStyleSheet(f"color:{theme.WARN};" if v > 50 else "")
+        set_css(self.lbl_speed, f"color:{theme.WARN};" if v > 50 else "")
         if send:
             self._speed_send.start()
 
     def _show_msg(self, level: str, text: str, secs: float = 8.0):
         self.msg_icon.setPixmap(icons.pixmap(LEVEL_ICON.get(level, "check"), LEVEL_COLOR.get(level), 16))
         self.msg_text.setText(text)
-        self.msg_text.setStyleSheet(f"color:{LEVEL_COLOR.get(level, theme.TEXT_DIM)};")
+        set_css(self.msg_text, f"color:{LEVEL_COLOR.get(level, theme.TEXT_DIM)};")
         self._msg_until = time.monotonic() + secs
 
     # ================================================================= bağlantı
@@ -393,14 +393,16 @@ class MainWindow(QMainWindow):
             self._show_msg(ev.level, ev.text)
         elif self._msg_until and time.monotonic() > self._msg_until:
             self._msg_until = 0.0
-            self.msg_text.setStyleSheet(f"color:{theme.TEXT_FAINT};")
+            set_css(self.msg_text, f"color:{theme.TEXT_FAINT};")
 
         # üst bar
         self.btn_connect.setText("Bağlantıyı kes" if s.connected else ("Bekleyin…" if self._busy_link else "Bağlan"))
         self.btn_connect.setEnabled(not self._busy_link)
-        self.btn_connect.setObjectName("" if s.connected else "primary")
-        self.btn_connect.style().unpolish(self.btn_connect)
-        self.btn_connect.style().polish(self.btn_connect)
+        obj = "" if s.connected else "primary"
+        if self.btn_connect.objectName() != obj:          # her karede repolish Qt stil önbelleğini şişirir
+            self.btn_connect.setObjectName(obj)
+            self.btn_connect.style().unpolish(self.btn_connect)
+            self.btn_connect.style().polish(self.btn_connect)
         self.port_combo.setEnabled(not s.connected and not self._busy_link)
         fsm = s.fsm
         if s.connected and s.tlm_stale and s.has_tlm:
@@ -444,7 +446,7 @@ class MainWindow(QMainWindow):
         # gezinme rozeti
         st, idx, _, _ = self.ctl.runner.status()
         self.nav_badge.setText({"RUNNING": f"▶ Program\nadım {idx + 1}", "PAUSED": "❚❚ Program\nduraklatıldı"}.get(st, ""))
-        self.nav_badge.setStyleSheet(f"color:{theme.ACCENT};" if st == "RUNNING" else f"color:{theme.WARN};")
+        set_css(self.nav_badge, f"color:{theme.ACCENT};" if st == "RUNNING" else f"color:{theme.WARN};")
 
         parts = [s.port or "bağlı değil"]
         if self.ctl.recorder.active:

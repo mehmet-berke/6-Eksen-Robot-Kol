@@ -13,7 +13,7 @@ from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import icons, theme
 from ..viewer3d import Viewer3D
-from ..widgets import Card, CartRow, JointRow, Segmented, label
+from ..widgets import Card, CartRow, JointRow, Segmented, label, set_css
 from .base import Ctx, Page
 
 STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
@@ -59,15 +59,15 @@ class SetupStep(QWidget):
         self._state = st
         if done:
             self.badge.setPixmap(icons.pixmap("check", theme.OK_LED, 14, 2.6))
-            self.badge.setStyleSheet(f"background:rgba(63,179,127,40);border:1px solid {theme.OK_LED};"
-                                     "border-radius:12px;")
+            set_css(self.badge, f"background:rgba(63,179,127,40);border:1px solid {theme.OK_LED};"
+                                "border-radius:12px;")
         else:
             self.badge.setPixmap(icons.pixmap("check", "transparent", 1))
             self.badge.setText(str(self.num))
             col = theme.ACCENT if current else theme.BORDER_HI
-            self.badge.setStyleSheet(f"border:1px solid {col};border-radius:12px;font-weight:700;"
-                                     f"color:{theme.TEXT if current else theme.TEXT_FAINT};")
-        self.title.setStyleSheet(f"color:{theme.TEXT_DIM if done else theme.TEXT};font-weight:600;")
+            set_css(self.badge, f"border:1px solid {col};border-radius:12px;font-weight:700;"
+                                f"color:{theme.TEXT if current else theme.TEXT_FAINT};")
+        set_css(self.title, f"color:{theme.TEXT_DIM if done else theme.TEXT};font-weight:600;")
         self.btn.setVisible(current and not done)
         if self.btn2:
             self.btn2.setVisible(current and not done)
@@ -466,7 +466,7 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.steps[2].btn2.setEnabled(zero_ok)
         upright = all(abs(a) < 0.05 for a in self.ctx.ctl.model.home)
         self.steps[2].hint.setText("Home: " + ("dik duruş" if upright else self._pose_text(self.ctx.ctl.model.home))
-                                   + ". Kolu jog ile getirin.")
+                       + ". Kolu jog ile getirin.")
 
         # jog
         hold = self.jog_mode.index() == 0
@@ -506,7 +506,8 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         else:
             hint = "Bırakınca durur. Limit ve zemin koruması etkin."
         self.jog_hint.setText(hint)
-        self.jog_hint.setStyleSheet(f"color:{theme.WARN};" if s.connected and s.enabled and (not s.homed or (xyz and sing)) else "")
+        set_css(self.jog_hint, f"color:{theme.WARN};"
+                if s.connected and s.enabled and (not s.homed or (xyz and sing)) else "")
 
         # sürücü
         self.btn_enable.setText("Motorları kapat" if s.enabled else "Motorları aç")
