@@ -72,8 +72,7 @@ def bring_up(app, w):
     click_until(app, w.control.steps[1].btn, lambda: s().enabled, msg="Motorları aç")
     pump(app, 0.1)
     click_until(app, w.control.steps[2].btn, lambda: s().homed, msg="Kol home'da")
-    pump(app, 0.1)
-    assert not w.control.setup.isVisible()                             # rehber tamamlandı
+    assert pump(app, 1, lambda: not w.control.setup.isVisible()), "rehber tamamlandı ama hâlâ görünür"
 
 
 def key_seq(w, k, mods=Qt.NoModifier, target=None):
