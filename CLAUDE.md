@@ -51,8 +51,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Inno Setup betiği (`hmi/installer/RobotHMI.iss`) ve tek tıkla derleme (`hmi/build_installer.bat`).
 - [x] Kurulum yöneticilik sormaz, Başlat menüsüne normal ve **MOCK** kısayolu koyar, Program Ekle/Kaldır'da görünür.
 - [x] Kaldırma, kaydedilmiş programları ve ölçülmüş ayarları varsayılan olarak **silmez**; sorar.
-- [x] Betiğin repoyla kayması 9 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi).
-- Not: paket **derlenip denenmedi**; Inno Setup yalnızca Windows'ta çalışır, derlemeyi Berke yapacak.
+- [x] Betiğin repoyla kayması 16 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi, .bat hata blokları).
+- [x] Paket gerçek Windows'ta derlendi: ISCC 6.7.3 uyarısız geçti, `RobotHMI-Setup-1.3.0.exe` ~62 MiB.
+- [x] Gerçek denemede çıkan iki hata düzeltildi: (1) betik Inno Setup'ı winget'in bıraktığı
+      `%LOCALAPPDATA%\Programs` yolunda aramıyordu; (2) `.bat` hata blokları `^&` kaçışı yüzünden
+      hiç çalışmıyordu, yani "testler geçmezse exe üretilmez" güvencesi sahteydi.
 
 **12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
 - [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.

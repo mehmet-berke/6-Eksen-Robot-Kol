@@ -31,16 +31,32 @@ if not defined ISCC (
 echo Inno Setup: "!ISCC!"
 
 REM ---- 2) EXE'yi derle (sanal ortam, bagimliliklar, testler, PyInstaller)
-call build_exe.bat /quiet || ( echo EXE derlenemedi, paket uretilmedi ^& pause ^& exit /b 1 )
-if not exist dist\RobotHMI.exe ( echo HATA: dist\RobotHMI.exe yok ^& pause ^& exit /b 1 )
+call build_exe.bat /quiet || (
+    echo EXE derlenemedi, paket uretilmedi
+    pause
+    exit /b 1
+)
+if not exist dist\RobotHMI.exe (
+    echo HATA: dist\RobotHMI.exe yok
+    pause
+    exit /b 1
+)
 
 REM ---- 3) Surumu uygulamanin kendisinden al (tek kaynak: robot_hmi\config.py)
 for /f "delims=" %%V in ('.venv\Scripts\python -c "from robot_hmi.config import APP_VERSION; print(APP_VERSION)"') do set "VER=%%V"
-if not defined VER ( echo HATA: surum okunamadi ^& pause ^& exit /b 1 )
+if not defined VER (
+    echo HATA: surum okunamadi
+    pause
+    exit /b 1
+)
 echo Surum: !VER!
 
 REM ---- 4) Kurulum paketini derle
-"!ISCC!" /Q "/DAppVersion=!VER!" installer\RobotHMI.iss || ( echo Kurulum paketi derlenemedi ^& pause ^& exit /b 1 )
+"!ISCC!" /Q "/DAppVersion=!VER!" installer\RobotHMI.iss || (
+    echo Kurulum paketi derlenemedi
+    pause
+    exit /b 1
+)
 
 echo.
 echo ====================================================
