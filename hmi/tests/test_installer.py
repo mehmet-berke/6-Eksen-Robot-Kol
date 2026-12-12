@@ -102,6 +102,10 @@ def test_build_script_reads_version_from_app():
     with open(os.path.join(HMI, "build_installer.bat"), encoding="utf-8") as f:
         bat = f.read()
     assert "APP_VERSION" in bat and "/DAppVersion" in bat
-    assert "ISCC.exe" in bat and "jrsoftware.org" in bat        # derleyici yoksa nereden kurulacağı
+    assert "jrsoftware.org" in bat                              # derleyici yoksa nereden kurulacağı
+    # winget yöneticilik olmadan kurduğunda Inno Setup %LOCALAPPDATA%\Programs altına gider;
+    # betik yalnızca PATH ve Program Files'a bakarsa derleyiciyi bulamaz.
+    for root in ("%ProgramFiles(x86)%", "%ProgramFiles%", "%LOCALAPPDATA%\\Programs"):
+        assert root + "\\Inno Setup 6\\ISCC.exe" in bat, root
     with open(os.path.join(HMI, "build_exe.bat"), encoding="utf-8") as f:
         assert "/quiet" in f.read()                             # build_installer.bat böyle çağırır
