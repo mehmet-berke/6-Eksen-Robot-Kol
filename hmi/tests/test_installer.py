@@ -102,6 +102,44 @@ def test_build_script_reads_version_from_app():
     with open(os.path.join(HMI, "build_installer.bat"), encoding="utf-8") as f:
         bat = f.read()
     assert "APP_VERSION" in bat and "/DAppVersion" in bat
-    assert "ISCC.exe" in bat and "jrsoftware.org" in bat        # derleyici yoksa nereden kurulacağı
+    assert "jrsoftware.org" in bat                              # derleyici yoksa nereden kurulacağı
+    # winget yöneticilik olmadan kurduğunda Inno Setup %LOCALAPPDATA%\Programs altına gider;
+    # betik yalnızca PATH ve Program Files'a bakarsa derleyiciyi bulamaz.
+    for root in ("%ProgramFiles(x86)%", "%ProgramFiles%", "%LOCALAPPDATA%\\Programs"):
+        assert root + "\\Inno Setup 6\\ISCC.exe" in bat, root
     with open(os.path.join(HMI, "build_exe.bat"), encoding="utf-8") as f:
         assert "/quiet" in f.read()                             # build_installer.bat böyle çağırır
+
+
+# ---------------------------------------------------------------- .bat betikleri
+BATS = ("build_exe.bat", "build_installer.bat", "run_hmi.bat", "run_tests.bat")
+
+
+@pytest.mark.parametrize("name", BATS)
+def test_bat_error_blocks_actually_stop(name):
+    """`|| ( echo ... ^& pause ^& exit /b 1 )` cmd'de çalışmaz: `^&` kaçışı yüzünden echo
+    satırın tamamını düz metin yazar, `pause` ve `exit` hiç çalışmaz. Yani hata görmezden
+    gelinir ve betik devam eder. Gerçek Windows denemesinde testler düşmesine rağmen exe
+    üretildi; bu testin varlığı o kalıbın geri gelmesini engeller.
+    """
+    with open(os.path.join(HMI, name), encoding="utf-8") as f:
+        bat = f.read()
+    assert "^&" not in bat, f"{name}: parantez içinde `^&` kullanılmış, hata bloğu çalışmaz"
+
+
+@pytest.mark.parametrize("name", ("build_exe.bat", "build_installer.bat"))
+def test_build_stops_when_tests_fail(name):
+    """Derleme betiklerindeki her hata bloğu gerçekten `exit /b 1` ile çıkmalı."""
+    with open(os.path.join(HMI, name), encoding="utf-8") as f:
+        lines = [ln.strip() for ln in f]
+    blocks = [i for i, ln in enumerate(lines) if ln.endswith("|| (") or ln.endswith("yok (")]
+    assert blocks, name
+    for i in blocks:
+        body = lines[i + 1:i + 6]
+        assert "exit /b 1" in body, (name, lines[i], body)
+
+
+def test_build_exe_runs_tests_before_packaging():
+    with open(os.path.join(HMI, "build_exe.bat"), encoding="utf-8") as f:
+        bat = f.read()
+    assert bat.index("-m pytest") < bat.index("-m PyInstaller")      # testler exe'den önce koşar

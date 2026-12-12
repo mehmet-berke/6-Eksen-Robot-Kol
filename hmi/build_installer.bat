@@ -16,10 +16,13 @@ set "ISCC="
 for %%I in (iscc.exe) do if not "%%~$PATH:I"=="" set "ISCC=%%~$PATH:I"
 if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not defined ISCC if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+REM winget, Inno Setup'i yoneticilik olmadan kurarsa Program Files'a degil buraya koyar:
+if not defined ISCC if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 if not defined ISCC (
     echo.
     echo HATA: Inno Setup bulunamadi ^(ISCC.exe^).
     echo Kur:  https://jrsoftware.org/isdl.php   ^(Inno Setup 6, ucretsiz^)
+    echo Ya da:  winget install --id JRSoftware.InnoSetup
     echo Kurduktan sonra bu dosyayi yeniden calistir.
     echo.
     pause
@@ -28,16 +31,32 @@ if not defined ISCC (
 echo Inno Setup: "!ISCC!"
 
 REM ---- 2) EXE'yi derle (sanal ortam, bagimliliklar, testler, PyInstaller)
-call build_exe.bat /quiet || ( echo EXE derlenemedi, paket uretilmedi ^& pause ^& exit /b 1 )
-if not exist dist\RobotHMI.exe ( echo HATA: dist\RobotHMI.exe yok ^& pause ^& exit /b 1 )
+call build_exe.bat /quiet || (
+    echo EXE derlenemedi, paket uretilmedi
+    pause
+    exit /b 1
+)
+if not exist dist\RobotHMI.exe (
+    echo HATA: dist\RobotHMI.exe yok
+    pause
+    exit /b 1
+)
 
 REM ---- 3) Surumu uygulamanin kendisinden al (tek kaynak: robot_hmi\config.py)
 for /f "delims=" %%V in ('.venv\Scripts\python -c "from robot_hmi.config import APP_VERSION; print(APP_VERSION)"') do set "VER=%%V"
-if not defined VER ( echo HATA: surum okunamadi ^& pause ^& exit /b 1 )
+if not defined VER (
+    echo HATA: surum okunamadi
+    pause
+    exit /b 1
+)
 echo Surum: !VER!
 
 REM ---- 4) Kurulum paketini derle
-"!ISCC!" /Q "/DAppVersion=!VER!" installer\RobotHMI.iss || ( echo Kurulum paketi derlenemedi ^& pause ^& exit /b 1 )
+"!ISCC!" /Q "/DAppVersion=!VER!" installer\RobotHMI.iss || (
+    echo Kurulum paketi derlenemedi
+    pause
+    exit /b 1
+)
 
 echo.
 echo ====================================================
