@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.5.0, firmware fw0.6, 210 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.6.0, firmware fw0.6, 210 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -67,7 +67,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] **Çalışma hacmi:** `workspace.py` erişilebilir hacmin kol düzlemi kesitini hesaplar (ters kinematik + eklem limitleri + zemin payı; tekillik bölgesi ayrı işaretli). 3B ikizde **Hacim** düğmesiyle görünür, Kartezyen hedef erişilemiyorsa kırmızı çarpıyla gösterilir.
 - [x] Firmware'e dokunulmadı: `TRAJ/TP/TRUN` protokolü, soft limitler ve E-STOP aynı. 16 yeni test (S-curve jerk sınırı, blend geometrisi, hacim–IK tutarlılığı, MOCK ve gerçek firmware koduyla uçtan uca blendli program).
 
-**12 Aralık 2026: Kayıt, analiz ve dijital ikiz (HMI v1.5.0)**
+**12 Aralık 2026: Kayıt, analiz ve dijital ikiz (HMI v1.6.0)**
 - [x] **Kayıt sayfası:** oturum CSV'sini geri yükler, oynatır (0.25x–8x, sürükleme çubuğu, başa al) ve 3B ikizi kayıttan sürer. Dosya okuma ve çözümleme ayrı thread'de, arayüz donmaz.
 - [x] **Çözümleme (`replay.py`):** eklem açısı, **hız**, **ivme** ve **tork** grafikleri. Hız/ivme ham telemetriden değil 7 örneklik hareketli ortalamadan türetilir (0.02° sayısallaştırma gürültüsü ikinci türevde ivmeyi boğuyordu); doğruluk analitik sinyalle sınanıyor (%3 hata). Kayıt özeti: en zorlanan eklem, limitin yüzdesi, alarm aralıkları, bozuk satır sayısı. 40 dakikadan uzun kayıt seyreltilerek yüklenir (bellek tavanı 120 bin örnek).
 - [x] **Tork tahmini:** noktasal kütle modeli, yerçekimi + atalet. Kütleler STEP analizi varsayımları (J3 motoru 280 g, bilek+gripper 188 g, yük 200 g); **link kütleleri bilinmediği için 0**, bu yüzden tahmin gerçeğin altında kalır (kol tam yatıkken J2 ≈ 2.3 N·m, STEP tahmini 3.4 N·m). J1 dikey eksen olduğu için yalnızca atalet torku taşır.
@@ -529,7 +529,7 @@ Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip dene
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.5)
+### Arayüz (v1.6)
 
 Sol gezinme çubuğu ile altı sayfa (`Ctrl+1..6`). Üst bar ve alarm bandı her sayfada görünür.
 
