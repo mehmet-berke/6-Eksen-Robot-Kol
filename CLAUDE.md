@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.6, 236 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.6, 243 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -43,8 +43,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Inno Setup betiği (`hmi/installer/RobotHMI.iss`) ve tek tıkla derleme (`hmi/build_installer.bat`).
 - [x] Kurulum yöneticilik sormaz, Başlat menüsüne normal ve **MOCK** kısayolu koyar, Program Ekle/Kaldır'da görünür.
 - [x] Kaldırma, kaydedilmiş programları ve ölçülmüş ayarları varsayılan olarak **silmez**; sorar.
-- [x] Betiğin repoyla kayması 9 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi).
-- Not: paket **derlenip denenmedi**; Inno Setup yalnızca Windows'ta çalışır, derlemeyi Berke yapacak.
+- [x] Betiğin repoyla kayması 16 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi, .bat hata blokları).
+- [x] Paket gerçek Windows'ta derlendi: ISCC 6.7.3 uyarısız geçti, `RobotHMI-Setup-1.3.0.exe` ~62 MiB.
+- [x] Gerçek denemede çıkan iki hata düzeltildi: (1) betik Inno Setup'ı winget'in bıraktığı
+      `%LOCALAPPDATA%\Programs` yolunda aramıyordu; (2) `.bat` hata blokları `^&` kaçışı yüzünden
+      hiç çalışmıyordu, yani "testler geçmezse exe üretilmez" güvencesi sahteydi.
 
 **12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
 - [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.
@@ -643,7 +646,7 @@ hmi/robot_hmi/
   collision.py    Yasak bölge kutuları, kendi kendine çarpışma, program önizlemesi (kuru koşu)
   ui/             main_window, pages/ (control, program, monitor, record, events, settings), firmware_card,
                   widgets, icons, viewer3d
-hmi/tests/        pytest (236): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+hmi/tests/        pytest (243): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
                   firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
                   yörünge/çalışma hacmi (test_workspace.py), kayıt çözümlemesi (test_replay.py),
                   çarpışma ve önizleme (test_collision.py, test_record_ui.py),
