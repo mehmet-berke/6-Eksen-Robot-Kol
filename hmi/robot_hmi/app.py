@@ -1,52 +1,81 @@
 from __future__ import annotations
+
 import argparse
 import logging
 import os
 import sys
+import threading
 from logging.handlers import RotatingFileHandler
 
-from PySide6.QtWidgets import QApplication
-
+from .config import APP_NAME, APP_VERSION, data_dir
 from .controller import RobotController
-from .store import LogBuffer, RingBuffer, RobotStateStore
-from .ui import theme
-from .ui.main_window import MainWindow
+from .kinematics import load_model
+from .store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 
 
-def _log_dir() -> str:
-    base = os.environ.get("APPDATA") or os.path.expanduser("~/.local/share")
-    d = os.path.join(base, "RobotHMI", "logs")
+def _setup_logging() -> logging.Logger:
+    d = os.path.join(data_dir(), "logs")
     os.makedirs(d, exist_ok=True)
-    return d
+    log = logging.getLogger("robot_hmi")
+    log.setLevel(logging.INFO)
+    if not log.handlers:
+        h = RotatingFileHandler(os.path.join(d, "hmi.log"), maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(threadName)s: %(message)s"))
+        log.addHandler(h)
+    return log
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Robot Kol HMI (Prototip 1, J1-J3)")
+    ap = argparse.ArgumentParser(description=f"{APP_NAME} (Prototip 1, J1-J3)")
     ap.add_argument("--mock", action="store_true", help="açılışta MOCK simülatörüne bağlan")
+    ap.add_argument("--version", action="version", version=APP_VERSION)
     args = ap.parse_args(argv)
 
-    log = logging.getLogger("robot_hmi")
-    log.setLevel(logging.INFO)
-    log.addHandler(RotatingFileHandler(os.path.join(_log_dir(), "hmi.log"), maxBytes=1_000_000, backupCount=5,
-                                       encoding="utf-8"))
+    log = _setup_logging()
+    log.info("%s v%s başlıyor", APP_NAME, APP_VERSION)
 
+    from PySide6.QtWidgets import QApplication
+    from .ui import theme
+    from .ui.icons import app_icon
+    from .ui.main_window import MainWindow
+
+    lv = {"info": logging.INFO, "ok": logging.INFO, "warn": logging.WARNING, "error": logging.ERROR}
+    events = EventBuffer(sink=lambda level, text: log.log(lv.get(level, logging.INFO), "olay: %s", text))
     store, ring, logbuf = RobotStateStore(), RingBuffer(), LogBuffer()
-    ctl = RobotController(store, ring, logbuf)
+    ctl = RobotController(store, ring, logbuf, events, load_model())
     ctl.start()
 
-    def hook(et, ev, tb):                       # yakalanmayan exception: logla + donanıma acil duruş dene
-        log.error("Yakalanmayan hata", exc_info=(et, ev, tb))
+    def fail_safe(desc, exc_info):
+        log.error(desc, exc_info=exc_info)
         try:
             ctl.estop()
+            events.add("error", f"Beklenmeyen hata ({exc_info[0].__name__}): acil duruş gönderildi. "
+                                f"Ayrıntı: logs\\hmi.log")
         except Exception:
             pass
-        sys.__excepthook__(et, ev, tb)
-    sys.excepthook = hook
 
+    sys.excepthook = lambda et, ev, tb: fail_safe("Yakalanmayan hata", (et, ev, tb))
+    threading.excepthook = lambda a: fail_safe(f"Thread hatası ({a.thread.name if a.thread else '?'})",
+                                               (a.exc_type, a.exc_value, a.exc_traceback))
+
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("RobotKol.HMI")  # görev çubuğu simgesi
+        except Exception:
+            pass
     app = QApplication(sys.argv[:1])
+    app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(APP_VERSION)
+    app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLESHEET)
-    win = MainWindow(store, ring, logbuf, ctl)
+    app.setWindowIcon(app_icon())
+    win = MainWindow(store, ring, logbuf, ctl, events)
     win.show()
     if args.mock:
+        idx = win.port_combo.findData("MOCK")
+        win.port_combo.setCurrentIndex(max(0, idx))
         win._toggle_connect()
-    return app.exec()
+    rc = app.exec()
+    log.info("çıkış (%s)", rc)
+    return rc

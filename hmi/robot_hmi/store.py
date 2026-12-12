@@ -1,14 +1,18 @@
-"""RobotStateStore: UI yalnızca immutable snapshot okur. RingBuffer: sabit bellekli telemetri."""
+"""RobotStateStore: UI yalnızca immutable snapshot okur. RingBuffer: sabit bellekli telemetri.
+
+EventBuffer: worker thread'den UI'a giden olay/bildirim kanalı (UI kendi zamanlayıcısıyla çeker).
+"""
 from __future__ import annotations
+
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field, replace
-from typing import Tuple
+from dataclasses import dataclass, replace
+from typing import List, Optional, Tuple
 
 import numpy as np
 
-from .config import N_JOINTS, RING_CAPACITY
+from .config import DEFAULT_SPEED_PCT, N_JOINTS, RING_CAPACITY
 
 
 @dataclass(frozen=True)
@@ -26,10 +30,23 @@ class RobotSnapshot:
     angles: Tuple[float, ...] = (0.0,) * N_JOINTS
     enabled: bool = False
     homed: bool = False
-    speed_pct: int = 100
+    speed_pct: int = DEFAULT_SPEED_PCT          # kullanıcının istediği
+    device_speed: Optional[int] = None          # cihazın telemetride bildirdiği
     alarms: Tuple[Alarm, ...] = ()
     tlm_hz: float = 0.0
-    last_error: str = ""
+    tlm_stale: bool = True                      # telemetri yok/eski: durum bilinmiyor
+    loading: bool = False                       # MoveL noktaları cihaza yükleniyor
+    has_tlm: bool = False                       # bu bağlantıda en az bir telemetri alındı
+
+    @property
+    def latched(self) -> bool:
+        from .config import LATCHED_STATES
+        return bool(self.alarms) or self.fsm in LATCHED_STATES
+
+    @property
+    def moving(self) -> bool:
+        from .config import MOTION_STATES
+        return self.loading or self.fsm in MOTION_STATES
 
 
 class RobotStateStore:
@@ -46,11 +63,12 @@ class RobotStateStore:
             self._snap = replace(self._snap, **kw)
             return self._snap
 
-    def add_alarm(self, code: str, text: str):
+    def add_alarm(self, code: str, text: str) -> bool:
         with self._lock:
             if any(a.code == code for a in self._snap.alarms):
-                return
+                return False
             self._snap = replace(self._snap, alarms=self._snap.alarms + (Alarm(code, text, time.time()),))
+            return True
 
     def clear_alarms(self):
         with self._lock:
@@ -82,6 +100,11 @@ class RingBuffer:
             idx = (self._head - n + np.arange(n)) % self._cap
             return self._buf[idx].copy()
 
+    def clear(self):
+        with self._lock:
+            self._n = 0
+            self._head = 0
+
     def __len__(self):
         return self._n
 
@@ -89,14 +112,14 @@ class RingBuffer:
 class LogBuffer:
     """Seri konsol kaydı (UI sayaçla yeni satırları çeker)."""
 
-    def __init__(self, maxlen: int = 500):
+    def __init__(self, maxlen: int = 1000):
         self._lines = deque(maxlen=maxlen)
         self._count = 0
         self._lock = threading.Lock()
 
     def add(self, text: str):
         with self._lock:
-            self._lines.append(text)
+            self._lines.append(f"{time.strftime('%H:%M:%S')}  {text}")
             self._count += 1
 
     def since(self, last_count: int):
@@ -104,3 +127,39 @@ class LogBuffer:
             new = min(self._count - last_count, len(self._lines))
             lines = list(self._lines)[-new:] if new > 0 else []
             return self._count, lines
+
+
+@dataclass(frozen=True)
+class Event:
+    level: str        # info | ok | warn | error
+    text: str
+    ts: float
+
+
+class EventBuffer:
+    """Kullanıcıya gösterilecek olaylar. Her olay bir kez çekilir (bildirim) ve geçmişte tutulur."""
+
+    def __init__(self, maxlen: int = 300, sink=None):
+        self._hist = deque(maxlen=maxlen)
+        self._count = 0
+        self._lock = threading.Lock()
+        self._sink = sink            # ör. dosya günlüğü: sink(level, text)
+
+    def add(self, level: str, text: str):
+        with self._lock:
+            self._hist.append(Event(level, text, time.time()))
+            self._count += 1
+        if self._sink:
+            try:
+                self._sink(level, text)
+            except Exception:
+                pass
+
+    def since(self, last_count: int) -> Tuple[int, List[Event]]:
+        with self._lock:
+            new = min(self._count - last_count, len(self._hist))
+            return self._count, (list(self._hist)[-new:] if new > 0 else [])
+
+    def history(self) -> List[Event]:
+        with self._lock:
+            return list(self._hist)

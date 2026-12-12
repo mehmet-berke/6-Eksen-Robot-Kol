@@ -3,6 +3,8 @@
 Not: CLAUDE.md'deki binary ICD (CRC16) sonraki aşamada bu katmanın yerine geçer.
 """
 from __future__ import annotations
+
+import math
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
@@ -12,25 +14,57 @@ P0, P1, P2, P3 = 0, 1, 2, 3
 
 def estop() -> str: return "ESTOP"
 def stop() -> str: return "STOP"
+def bye() -> str: return "BYE"
 def heartbeat() -> str: return "HB"
 def clear() -> str: return "CLEAR"
-def zero() -> str: return "ZERO"
 def enable(on: bool) -> str: return f"EN {1 if on else 0}"
 def speed(pct: int) -> str: return f"SPEED {int(pct)}"
 def tlm(period_ms: int) -> str: return f"TLM {int(period_ms)}"
+
+
 def jog(joint_idx: int, vel: float, ttl_ms: int) -> str:
     return f"JOG {joint_idx + 1} {vel:.3f} {int(ttl_ms)}"
+
+
 def move_j(angles: Sequence[float]) -> str:
+    if not all(math.isfinite(a) for a in angles):
+        raise ValueError("MOVEJ açıları sonlu sayı olmalı")
     return "MOVEJ " + " ".join(f"{a:.3f}" for a in angles)
 
 
+def zero(pose: Optional[Sequence[float]] = None) -> str:
+    """Referans: kol şu an 'pose' açılarında (verilmezse dik sıfır pozunda)."""
+    if pose is None:
+        return "ZERO"
+    if not all(math.isfinite(a) for a in pose):
+        raise ValueError("ZERO açıları sonlu sayı olmalı")
+    return "ZERO " + " ".join(f"{a:.3f}" for a in pose)
+
+
+def jog_v(frac: Sequence[float], ttl_ms: int) -> str:
+    return "JOGV " + " ".join(f"{v:.4f}" for v in frac) + f" {int(ttl_ms)}"
+
+
+def traj_begin(n: int, dt_ms: int) -> str: return f"TRAJ {int(n)} {int(dt_ms)}"
+def traj_point(i: int, a: Sequence[float]) -> str: return f"TP {i} " + " ".join(f"{v:.3f}" for v in a)
+def traj_run() -> str: return "TRUN"
+
+
+JOG_HEADS = ("JOG", "JOGV")
+MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN")
+
+
+def head_of(cmd: str) -> str:
+    return cmd.split(" ", 1)[0].upper()
+
+
 def priority_of(cmd: str) -> int:
-    head = cmd.split(" ", 1)[0].upper()
+    head = head_of(cmd)
     if head in ("ESTOP", "STOP"):
         return P0
     if head in ("HB",):
         return P1
-    if head in ("JOG", "SPEED"):
+    if head in JOG_HEADS + ("SPEED",):
         return P2
     return P3
 
@@ -42,11 +76,12 @@ class Telemetry:
     angles: tuple
     enabled: bool
     homed: bool
+    speed: Optional[int] = None       # fw0.3+
 
 
 @dataclass(frozen=True)
 class Message:
-    kind: str          # TLM | OK | ERR | ALARM | BOOT | STAT | JOY | RAW
+    kind: str          # TLM | OK | ERR | ALARM | WARN | BOOT | STAT | JOY | RAW
     text: str = ""
     tlm: Optional[Telemetry] = None
 
@@ -58,12 +93,37 @@ def parse_line(line: str) -> Optional[Message]:
     if line.startswith("T,"):
         p = line.split(",")
         try:
-            t = Telemetry(int(p[1]), p[2], (float(p[3]), float(p[4]), float(p[5])),
-                          p[6] == "1", p[7] == "1")
-            return Message("TLM", tlm=t)
+            angles = (float(p[3]), float(p[4]), float(p[5]))
+            if not all(math.isfinite(a) for a in angles) or p[6] not in "01" or p[7] not in "01":
+                raise ValueError
+            spd = int(p[8]) if len(p) > 8 else None
+            return Message("TLM", tlm=Telemetry(int(p[1]), p[2], angles, p[6] == "1", p[7] == "1", spd))
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
-    if head in ("OK", "ERR", "ALARM", "BOOT", "STAT", "JOY"):
+    if head in ("OK", "ERR", "ALARM", "WARN", "BOOT", "STAT", "JOY"):
         return Message(head, rest)
     return Message("RAW", line)
+
+
+# Cihaz hata kodlarının kullanıcıya açıklaması
+ERR_TEXT = {
+    "LATCHED": "kilitli alarm var, önce CLEAR FAULT",
+    "NOT_HOMED": "referans yok, önce homing (ZERO)",
+    "DISABLED": "motorlar kapalı",
+    "SOFT_LIMIT": "hedef yazılım limiti dışında",
+    "JOINT": "geçersiz eklem numarası",
+    "ARGS": "geçersiz argüman",
+    "BUSY": "hareket sürüyor, bitmesini bekleyin veya STOP",
+    "UNKNOWN": "bilinmeyen komut",
+    "LINE_TOO_LONG": "satır çok uzun",
+    "TRAJ_DATA": "MoveL noktaları eksik veya bozuk ulaştı",
+    "TRAJ_START": "kol MoveL başlangıç noktasında değil",
+    "TRAJ_SPEED": "MoveL eklem hız/ivme limitini aşıyor",
+    "HW_ESTOP_PRESSED": "donanım E-Stop butonu basılı",
+}
+
+
+def explain_err(text: str) -> str:
+    code = text.split(" ", 1)[0]
+    return ERR_TEXT.get(code, text)

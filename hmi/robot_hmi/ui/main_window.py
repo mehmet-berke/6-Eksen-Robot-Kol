@@ -1,511 +1,466 @@
+"""Ana pencere: üst bar (bağlantı, durum, hız, STOP, E-STOP), alarm bandı, gezinme, sayfalar, durum çubuğu."""
 from __future__ import annotations
+
+import os
 import threading
+import time
 
-import pyqtgraph as pg
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtGui import QAction, QKeyEvent
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
-                               QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton,
-                               QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
+                               QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSlider,
+                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from ..config import JOINTS, N_JOINTS, UI_FPS, LATCHED_STATES
+from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
-from ..kinematics import load_model
-from ..store import LogBuffer, RingBuffer, RobotStateStore
+from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
-from . import theme
-from .viewer3d import Viewer3D
-from .widgets import JointRow, StatusLed
+from . import icons, theme
+from .pages.base import Ctx
+from .pages.control import ControlPage
+from .pages.events import EventsPage
+from .pages.monitor import MonitorPage
+from .pages.program import ProgramPage
+from .pages.settings import SettingsPage
+from .widgets import StatePill, StatusLed, label, vsep
 
-MOCK_LABEL = "MOCK — simülatör (donanımsız)"
-
-# FSM durum -> ekran rengi (nötr çalışma, yalnızca dikkat/alarm renkli)
-STATE_COLOR = {
-    "DISCONNECTED": theme.TEXT_FAINT,
-    "BOOT": theme.WARN,
-    "NEEDS_HOME": theme.WARN,
-    "READY": theme.TEXT,
-    "MOVING": theme.ACCENT,
-    "PAUSED": theme.WARN,
-    "FAULT_COMM": theme.ALARM,
-    "ESTOP": theme.ALARM,
-}
+MOCK = "MOCK"
+LEVEL_COLOR = {"info": theme.TEXT_DIM, "ok": theme.OK_LED, "warn": theme.WARN, "error": theme.ALARM_HI}
+LEVEL_ICON = {"info": "check", "ok": "check", "warn": "alert", "error": "alert"}
 
 
 class GlobalKeyFilter(QObject):
-    """Global E-Stop: Esc her zaman, Space metin girişi dışında."""
+    """Global E-Stop: Esc her zaman, Space metin girişi dışında. Otomatik tekrar yok sayılır."""
 
     def __init__(self, on_estop):
         super().__init__()
         self._on_estop = on_estop
 
     def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.KeyPress and isinstance(ev, QKeyEvent):
-            key = ev.key()
-            if key in (Qt.Key_Escape, Qt.Key_Space):
-                if key == Qt.Key_Space and isinstance(QApplication.focusWidget(),
-                                                      (QLineEdit, QAbstractSpinBox)):
-                    return False
-                if not ev.isAutoRepeat():
-                    self._on_estop()
-                return True
+        if ev.type() == QEvent.KeyPress and isinstance(ev, QKeyEvent) and ev.key() in (Qt.Key_Escape, Qt.Key_Space):
+            if ev.key() == Qt.Key_Space and isinstance(QApplication.focusWidget(),
+                                                       (QLineEdit, QAbstractSpinBox, QPlainTextEdit)):
+                return False
+            if not ev.isAutoRepeat():
+                self._on_estop()
+            # Modal pencerede Esc ayrıca pencereyi kapatsın; diğer her yerde olay yutulur
+            return not (ev.key() == Qt.Key_Escape and QApplication.activeModalWidget() is not None)
         return False
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController):
+    PAGES = (("control", "Kontrol"), ("program", "Program"), ("monitor", "İzleme"),
+             ("events", "Olaylar"), ("settings", "Ayarlar"))
+
+    def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController,
+                 events: EventBuffer | None = None):
         super().__init__()
         self.store, self.ring, self.log, self.ctl = store, ring, log, ctl
-        self.model = load_model()
-        self.setWindowTitle("Robot Kol HMI  ·  Prototip 1 (J1–J3)")
-        self.resize(1340, 840)
-        self._log_count = 0
-        self._alarm_key = None
-        self._connecting = False
+        self.events = events or ctl.events
+        self.ctx = Ctx(store, ring, log, self.events, ctl, self)
+        self.prefs = QSettings(os.path.join(data_dir(), "hmi.ini"), QSettings.IniFormat)
+        self.setWindowTitle(f"{APP_NAME}  ·  Prototip 1 (J1–J3)")
+        self.setWindowIcon(icons.app_icon())
+        self.setMinimumSize(1280, 740)
+        self._busy_link = False
+        self._ev_seen = 0
+        self._msg_until = 0.0
 
-        root = QWidget(); root.setObjectName("root")
+        root = QWidget()
+        root.setObjectName("root")
         self.setCentralWidget(root)
-        v = QVBoxLayout(root); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v = QVBoxLayout(root)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
         v.addWidget(self._build_topbar())
-
-        split = QSplitter(Qt.Horizontal)
-        split.setHandleWidth(10)
-        split.addWidget(self._build_left())
-        split.addWidget(self._build_right())
-        split.setStretchFactor(0, 0); split.setStretchFactor(1, 1)
-        split.setSizes([500, 820])
-        body = QWidget(); bl = QVBoxLayout(body); bl.setContentsMargins(14, 12, 14, 10); bl.addWidget(split)
-        v.addWidget(body, 1)
-
-        self._build_menu()
+        v.addWidget(self._build_alarmbar())
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._build_nav())
+        self.stack = QStackedWidget()
+        self.control = ControlPage(self.ctx, self._toggle_connect)
+        self.program = ProgramPage(self.ctx)
+        self.monitor = MonitorPage(self.ctx)
+        self.events_page = EventsPage(self.ctx)
+        self.settings = SettingsPage(self.ctx)
+        self.pages = [self.control, self.program, self.monitor, self.events_page, self.settings]
+        for p in self.pages:
+            self.stack.addWidget(p)
+        body.addWidget(self.stack, 1)
+        v.addLayout(body, 1)
+        self.control.teach_requested.connect(self._teach)
+        self.settings.model_changed.connect(self._apply_model)
+        self.control.model_changed.connect(self._apply_model)
+        self._build_statusbar()
 
         self._key_filter = GlobalKeyFilter(self.do_estop)
         QApplication.instance().installEventFilter(self._key_filter)
-        QApplication.instance().applicationStateChanged.connect(self._on_app_state)
+        QApplication.instance().applicationStateChanged.connect(
+            lambda st: self.control.release_all() if st != Qt.ApplicationActive else None)
+        for i in range(len(self.PAGES)):
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self._goto(i))
 
-        self._speed_send = QTimer(self); self._speed_send.setSingleShot(True); self._speed_send.setInterval(90)
+        self._speed_send = QTimer(self)
+        self._speed_send.setSingleShot(True)
+        self._speed_send.setInterval(120)
         self._speed_send.timeout.connect(lambda: self.ctl.set_speed(self.speed.value()))
-
-        self._ui_timer = QTimer(self); self._ui_timer.setInterval(int(1000 / UI_FPS))
-        self._ui_timer.timeout.connect(self.refresh); self._ui_timer.start()
-        self._port_timer = QTimer(self); self._port_timer.setInterval(2000)
-        self._port_timer.timeout.connect(self._scan_ports); self._port_timer.start()
+        self._ui_timer = QTimer(self)
+        self._ui_timer.setInterval(int(1000 / UI_FPS))
+        self._ui_timer.timeout.connect(self.refresh)
+        self._ui_timer.start()
+        self._port_timer = QTimer(self)
+        self._port_timer.setInterval(2000)
+        self._port_timer.timeout.connect(self._scan_ports)
+        self._port_timer.start()
         self._scan_ports()
-        self._flash("Hazır. Port seçip Bağlan'a basın; donanımsız denemek için MOCK seçin.")
+        self._goto(0)
+        geo = self.prefs.value("window/geometry")
+        if geo is not None:
+            self.restoreGeometry(geo)
+        else:
+            self.resize(1440, 880)
+        self._show_msg("info", "Hazır. Port seçip Bağlan'a basın; donanımsız denemek için MOCK seçin.")
 
     # ================================================================= üst bar
     def _build_topbar(self) -> QFrame:
-        bar = QFrame(); bar.setObjectName("topbar")
-        h = QHBoxLayout(bar); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
+        bar = QFrame()
+        bar.setObjectName("topbar")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(16, 10, 16, 10)
+        h.setSpacing(14)
 
-        h.addWidget(self._cap("PORT"))
-        self.port_combo = QComboBox(); self.port_combo.setMinimumWidth(230)
+        logo = QLabel()
+        logo.setPixmap(icons.app_icon().pixmap(34, 34))
+        h.addWidget(logo)
+        b = QVBoxLayout()
+        b.setSpacing(0)
+        b.addWidget(label("Robot Kol", "brand"))
+        b.addWidget(label("HMI · J1–J3", "brandsub"))
+        h.addLayout(b)
+        h.addWidget(vsep())
+
+        self.port_combo = QComboBox()
+        self.port_combo.setFixedWidth(210)
+        self.port_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.port_combo.setToolTip("Seri port (ESP32) veya MOCK simülatör")
         h.addWidget(self.port_combo)
-        self.btn_connect = QPushButton("Bağlan"); self.btn_connect.setObjectName("primary")
-        self.btn_connect.setMinimumWidth(130); self.btn_connect.clicked.connect(self._toggle_connect)
+        self.btn_connect = QPushButton("Bağlan")
+        self.btn_connect.setObjectName("primary")
+        self.btn_connect.setIcon(icons.icon("plug", theme.TEXT))
+        self.btn_connect.setMinimumWidth(140)
+        self.btn_connect.setFocusPolicy(Qt.NoFocus)
+        self.btn_connect.clicked.connect(self._toggle_connect)
         h.addWidget(self.btn_connect)
-        h.addWidget(self._vsep())
+        h.addWidget(vsep())
 
-        self.led_conn = StatusLed("Bağlı değil")
-        self.led_motor = StatusLed("Motor kapalı")
-        self.led_home = StatusLed("Homing yok")
-        leds = QVBoxLayout(); leds.setSpacing(3); leds.setContentsMargins(0, 0, 0, 0)
-        r1 = QHBoxLayout(); r1.setSpacing(16); r1.addWidget(self.led_conn); r1.addWidget(self.led_motor)
-        r1.addWidget(self.led_home); r1.addStretch(1)
-        leds.addLayout(r1)
-        self.lbl_state = QLabel("DISCONNECTED"); self.lbl_state.setObjectName("statetext")
-        leds.addWidget(self.lbl_state)
+        self.pill = StatePill()
+        self.pill.setFixedSize(150, 30)
+        h.addWidget(self.pill)
+        leds = QVBoxLayout()
+        leds.setSpacing(1)
+        self.led_motor = StatusLed("Motor kapalı", small=True)
+        self.led_home = StatusLed("Referans yok", small=True)
+        self.led_tlm = StatusLed("Telemetri —", small=True)
+        for led in (self.led_motor, self.led_home, self.led_tlm):
+            led.setMinimumWidth(150)
+            leds.addWidget(led)
         h.addLayout(leds)
-
-        h.addWidget(self._vsep())
-        tl = QVBoxLayout(); tl.setSpacing(1)
-        tl.addWidget(self._cap("TELEMETRİ"))
-        self.lbl_hz = QLabel("—"); self.lbl_hz.setObjectName("dim")
-        tl.addWidget(self.lbl_hz)
-        h.addLayout(tl)
-
         h.addStretch(1)
 
-        sp = QVBoxLayout(); sp.setSpacing(2)
-        cap = QHBoxLayout(); cap.addWidget(self._cap("HIZ ÇARPANI")); cap.addStretch(1)
-        self.lbl_speed = QLabel("%100"); self.lbl_speed.setObjectName("dim")
+        sp = QVBoxLayout()
+        sp.setSpacing(4)
+        cap = QHBoxLayout()
+        cap.addWidget(label("HIZ ÇARPANI", "h"))
+        cap.addStretch(1)
+        self.lbl_speed = label("", "readout_sm")
         cap.addWidget(self.lbl_speed)
         sp.addLayout(cap)
-        self.speed = QSlider(Qt.Horizontal); self.speed.setRange(10, 100); self.speed.setValue(100)
-        self.speed.setFixedWidth(190); self.speed.setFocusPolicy(Qt.NoFocus)
+        self.speed = QSlider(Qt.Horizontal)
+        self.speed.setRange(SPEED_MIN_PCT, SPEED_MAX_PCT)
+        self.speed.setSingleStep(5)
+        self.speed.setPageStep(10)
+        self.speed.setValue(self.store.snapshot().speed_pct)
+        self.speed.setFixedWidth(170)
+        self.speed.setFocusPolicy(Qt.NoFocus)
         self.speed.valueChanged.connect(self._on_speed)
         sp.addWidget(self.speed)
+        self.lbl_speed_dev = label("", "faint")
+        sp.addWidget(self.lbl_speed_dev)
         h.addLayout(sp)
+        self._on_speed(self.speed.value(), send=False)
 
-        self.btn_estop = QPushButton("E-STOP\nSpace · Esc"); self.btn_estop.setObjectName("estop")
-        self.btn_estop.setFocusPolicy(Qt.NoFocus); self.btn_estop.clicked.connect(self.do_estop)
+        self.btn_stop = QPushButton("STOP")
+        self.btn_stop.setObjectName("stopbtn")
+        self.btn_stop.setToolTip("Kontrollü duruş (rampayla). Programı da durdurur.")
+        self.btn_stop.setFocusPolicy(Qt.NoFocus)
+        self.btn_stop.clicked.connect(self._stop)
+        h.addWidget(self.btn_stop)
+        self.btn_estop = QPushButton("E-STOP\nEsc · Space")
+        self.btn_estop.setObjectName("estop")
+        self.btn_estop.setToolTip("Acil durdurma: anında durur, alarm kilitlenir (CLEAR FAULT gerekir)")
+        self.btn_estop.setFocusPolicy(Qt.NoFocus)
+        self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
         return bar
 
-    def _cap(self, t: str) -> QLabel:
-        l = QLabel(t); l.setObjectName("h"); return l
+    def _build_alarmbar(self) -> QFrame:
+        self.alarmbar = QFrame()
+        self.alarmbar.setObjectName("alarmbar")
+        h = QHBoxLayout(self.alarmbar)
+        h.setContentsMargins(18, 8, 16, 8)
+        h.setSpacing(12)
+        self.alarm_icon = QLabel()
+        self.alarm_icon.setPixmap(icons.pixmap("alert", theme.ALARM_HI, 20))
+        h.addWidget(self.alarm_icon)
+        self.alarm_text = QLabel("")
+        self.alarm_text.setWordWrap(True)
+        h.addWidget(self.alarm_text, 1)
+        self.btn_alarm_more = QPushButton("Ayrıntılar")
+        self.btn_alarm_more.setFocusPolicy(Qt.NoFocus)
+        self.btn_alarm_more.clicked.connect(lambda: self._goto(3))
+        h.addWidget(self.btn_alarm_more)
+        self.btn_clear = QPushButton("CLEAR FAULT")
+        self.btn_clear.setObjectName("danger")
+        self.btn_clear.setFocusPolicy(Qt.NoFocus)
+        self.btn_clear.clicked.connect(lambda: self.ctx.report(self.ctl.clear_fault()))
+        h.addWidget(self.btn_clear)
+        self.alarmbar.hide()
+        self._alarm_key = None
+        return self.alarmbar
 
-    def _vsep(self) -> QFrame:
-        f = QFrame(); f.setObjectName("sep"); f.setFrameShape(QFrame.VLine); return f
-
-    # ================================================================= sol panel
-    def _build_left(self) -> QWidget:
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10)
-
-        g = QGroupBox("EKLEM JOG"); gl = QVBoxLayout(g); gl.setSpacing(2)
-        hint = QLabel("Butonu basılı tutun: eklem döner · bırakın: durur")
-        hint.setObjectName("faint"); gl.addWidget(hint)
-        self.rows = []
-        for i, j in enumerate(JOINTS):
-            row = JointRow(j); self.rows.append(row)
-            for btn, d in ((row.minus, -1), (row.plus, +1)):
-                btn.tick.connect(lambda i=i, d=d, b=btn: self._jog_tick(i, d, b))
-                btn.released_hold.connect(self.ctl.stop)
-            gl.addWidget(row)
-        v.addWidget(g)
-
-        c = QGroupBox("KONTROL"); cl = QGridLayout(c); cl.setSpacing(8)
-        self.btn_enable = QPushButton("Motorları Aç"); self.btn_enable.clicked.connect(self._toggle_enable)
-        self.btn_zero = QPushButton("ZERO  ·  bu pozu sıfırla"); self.btn_zero.clicked.connect(self._do_zero)
-        self.btn_stop = QPushButton("STOP"); self.btn_stop.clicked.connect(self.ctl.stop)
-        self.btn_clear = QPushButton("CLEAR FAULT"); self.btn_clear.clicked.connect(self.ctl.clear_fault)
-        cl.addWidget(self.btn_enable, 0, 0); cl.addWidget(self.btn_zero, 0, 1)
-        cl.addWidget(self.btn_stop, 1, 0); cl.addWidget(self.btn_clear, 1, 1)
-        tip = QLabel("Homing: motorları açın → kolu jog ile sıfır konuma getirin → ZERO.\n"
-                     "ZERO verilene dek yazılım limitleri ve MoveJ devre dışıdır.")
-        tip.setObjectName("faint"); tip.setWordWrap(True); cl.addWidget(tip, 2, 0, 1, 2)
-        v.addWidget(c)
-
-        m = QGroupBox("EKLEM HEDEFİ  ·  MoveJ"); ml = QGridLayout(m); ml.setSpacing(8)
-        self.spins = []
-        for i, j in enumerate(JOINTS):
-            lab = QLabel(f"{j.key}  {j.name}"); ml.addWidget(lab, i, 0)
-            sp = QDoubleSpinBox(); sp.setRange(j.min_deg, j.max_deg); sp.setDecimals(1)
-            sp.setSuffix(" °"); sp.setSingleStep(1.0); sp.setMinimumWidth(130)
-            self.spins.append(sp); ml.addWidget(sp, i, 1)
-        b1 = QPushButton("Mevcut konumu al"); b1.clicked.connect(self._copy_current)
-        self.btn_go = QPushButton("Git  ▶"); self.btn_go.setObjectName("primary")
-        self.btn_go.clicked.connect(self._do_move)
-        ml.addWidget(b1, N_JOINTS, 0); ml.addWidget(self.btn_go, N_JOINTS, 1)
-        self.lbl_move = QLabel(""); self.lbl_move.setObjectName("faint"); self.lbl_move.setWordWrap(True)
-        ml.addWidget(self.lbl_move, N_JOINTS + 1, 0, 1, 2)
-        v.addWidget(m)
-
-        k = QGroupBox("KARTEZYEN HEDEF  ·  ters kinematik"); kl = QGridLayout(k); kl.setSpacing(8)
-        reach = self.model.max_reach() + self.model.h1
-        self.xyz = []
-        for i, (lab, lo, hi) in enumerate((("X", -reach, reach), ("Y", -reach, reach),
-                                           ("Z", 0.0, reach))):
-            kl.addWidget(QLabel(lab), i, 0)
-            sp = QDoubleSpinBox(); sp.setRange(lo, hi); sp.setDecimals(0); sp.setSuffix(" mm")
-            sp.setSingleStep(5.0); self.xyz.append(sp); kl.addWidget(sp, i, 1)
-        kl.addWidget(QLabel("Dirsek"), N_JOINTS, 0)
-        self.elbow = QComboBox(); self.elbow.addItems(["En yakın", "Yukarı", "Aşağı"])
-        kl.addWidget(self.elbow, N_JOINTS, 1)
-        bt = QPushButton("Mevcut TCP'yi al"); bt.clicked.connect(self._copy_tcp)
-        self.btn_ik = QPushButton("Git  ·  IK ile ▶"); self.btn_ik.setObjectName("primary")
-        self.btn_ik.clicked.connect(self._do_ik)
-        kl.addWidget(bt, N_JOINTS + 1, 0); kl.addWidget(self.btn_ik, N_JOINTS + 1, 1)
-        self.chk_ghost = QCheckBox("Hedefi 3B'de önizle (ghost)"); self.chk_ghost.setChecked(True)
-        self.chk_ghost.toggled.connect(self._ghost_toggle)
-        kl.addWidget(self.chk_ghost, N_JOINTS + 2, 0, 1, 2)
-        self.lbl_ik = QLabel(""); self.lbl_ik.setObjectName("faint"); self.lbl_ik.setWordWrap(True)
-        kl.addWidget(self.lbl_ik, N_JOINTS + 3, 0, 1, 2)
-        v.addWidget(k)
+    def _build_nav(self) -> QFrame:
+        nav = QFrame()
+        nav.setObjectName("navrail")
+        nav.setFixedWidth(84)
+        v = QVBoxLayout(nav)
+        v.setContentsMargins(8, 12, 8, 12)
+        v.setSpacing(6)
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        for i, (key, text) in enumerate(self.PAGES):
+            b = QToolButton()
+            b.setObjectName("nav")
+            b.setText(text)
+            b.setIcon(icons.icon(key, theme.TEXT_DIM, active=theme.ACCENT_HI, size=22))
+            b.setIconSize(QSize(22, 22))
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setCheckable(True)
+            b.setFixedSize(68, 60)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setToolTip(f"{text}  (Ctrl+{i + 1})")
+            self.nav_group.addButton(b, i)
+            v.addWidget(b, 0, Qt.AlignHCenter)
+        self.nav_group.idClicked.connect(self._goto)
         v.addStretch(1)
-        return w
+        self.nav_badge = QLabel("")
+        self.nav_badge.setAlignment(Qt.AlignCenter)
+        self.nav_badge.setWordWrap(True)
+        self.nav_badge.setObjectName("faint")
+        v.addWidget(self.nav_badge)
+        return nav
 
-    # ================================================================= sağ panel
-    def _build_right(self) -> QWidget:
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10)
+    def _build_statusbar(self):
+        sb = self.statusBar()
+        sb.setSizeGripEnabled(False)
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(12, 0, 0, 0)
+        h.setSpacing(8)
+        self.msg_icon = QLabel()
+        self.msg_text = QLabel("")
+        h.addWidget(self.msg_icon)
+        h.addWidget(self.msg_text, 1)
+        sb.addWidget(w, 1)
+        self.sb_right = label("", "faint")
+        sb.addPermanentWidget(self.sb_right)
 
-        self.tabs = QTabWidget()
-        self.viewer = Viewer3D(self.model)
-        tv = QWidget(); tv.setStyleSheet(f'background:{theme.CARD};border-radius:8px;')
-        tvl = QVBoxLayout(tv); tvl.setContentsMargins(8, 8, 8, 6)
-        tvl.addWidget(self.viewer)
-        hint = QLabel("Sol-sürükle: döndür · tekerlek: yakınlaş · sağ-sürükle: kaydır")
-        hint.setObjectName("faint"); tvl.addWidget(hint)
-        self.tabs.addTab(tv, "3B Dijital İkiz")
+    # ================================================================= gezinme
+    def _goto(self, idx: int):
+        old = self.stack.currentIndex()
+        if old != idx:
+            self.pages[old].on_shown(False)
+        self.stack.setCurrentIndex(idx)
+        self.nav_group.button(idx).setChecked(True)
+        self.pages[idx].on_shown(True)
+        for i, p in enumerate(self.pages):
+            if i != idx:
+                p.on_shown(False)
 
-        g = QGroupBox("CANLI EKLEM AÇILARI  ·  son 10 sn"); gl = QVBoxLayout(g)
-        pg.setConfigOptions(antialias=True)
-        self.plot = pg.PlotWidget(background=theme.BG2)
-        self.plot.showGrid(x=True, y=True, alpha=0.18)
-        self.plot.setLabel("left", "derece", color=theme.TEXT_DIM)
-        self.plot.setLabel("bottom", "saniye", color=theme.TEXT_DIM)
-        self.plot.getAxis("left").setTextPen(theme.TEXT_DIM)
-        self.plot.getAxis("bottom").setTextPen(theme.TEXT_DIM)
-        self.plot.setXRange(-10, 0, padding=0.02)
-        self.plot.setMouseEnabled(False, False)
-        self.plot.setMenuEnabled(False)
-        leg = self.plot.addLegend(offset=(10, 8), labelTextColor=theme.TEXT_DIM)
-        self.curves = []
-        for col, j in zip(theme.SERIES, JOINTS):
-            cur = self.plot.plot(pen=pg.mkPen(col, width=2), name=f"{j.key} {j.name}")
-            self.curves.append(cur)
-        gl.addWidget(self.plot)
-        self.tabs.addTab(g, "Açı Grafiği")
-        self.tabs.currentChanged.connect(self._on_tab)
-        v.addWidget(self.tabs, 3)
+    def _teach(self):
+        self.program.add_current_pose()
 
-        lower = QHBoxLayout(); lower.setSpacing(10)
-        a = QGroupBox("ALARMLAR  ·  kilitli"); al = QVBoxLayout(a)
-        self.alarm_list = QListWidget(); al.addWidget(self.alarm_list)
-        lower.addWidget(a, 2)
-
-        c = QGroupBox("SERİ KONSOL"); cl = QVBoxLayout(c)
-        self.console = QPlainTextEdit(); self.console.setReadOnly(True); self.console.setMaximumBlockCount(600)
-        self.cmd_line = QLineEdit(); self.cmd_line.setPlaceholderText("Komut (STAT, SPEED 50, EN 1 …) · Enter")
-        self.cmd_line.returnPressed.connect(self._console_send)
-        cl.addWidget(self.console); cl.addWidget(self.cmd_line)
-        lower.addWidget(c, 3)
-        v.addLayout(lower, 2)
-        return w
-
-    def _build_menu(self):
-        m = self.menuBar().addMenu("Simülasyon")
-        self.act_drop = QAction("Heartbeat'i düşür  (watchdog testi)", self, checkable=True)
-        self.act_drop.toggled.connect(self._mock_drop_hb)
-        self.act_cable = QAction("Kabloyu çek  (bağlantı kopması testi)", self)
-        self.act_cable.triggered.connect(self._mock_pull)
-        m.addAction(self.act_drop); m.addAction(self.act_cable)
+    def _apply_model(self, model):
+        self.ctl.set_model(model)
+        self.control.set_model(model)
+        self.program.set_model(model)
 
     # ================================================================= eylemler
-    def _flash(self, msg: str):
-        self.statusBar().showMessage(msg)
-
     def do_estop(self):
+        self.control.release_all()
         self.ctl.estop()
-        self._flash("E-STOP gönderildi. Devam için sebebi giderip CLEAR FAULT'a basın.")
+        if self.store.snapshot().connected:
+            self._show_msg("error", "E-STOP gönderildi. Sebebi giderip CLEAR FAULT'a basın.")
 
-    def _on_app_state(self, state):
-        if state != Qt.ApplicationActive:
-            self._release_all()
+    def _stop(self):
+        self.control.release_all()
+        self.ctl.stop()
 
-    def changeEvent(self, ev):
-        if ev.type() == QEvent.ActivationChange and not self.isActiveWindow():
-            self._release_all()
-        super().changeEvent(ev)
-
-    def _release_all(self):
-        for r in self.rows:
-            r.minus.force_release(); r.plus.force_release()
-
-    def _jog_tick(self, i: int, d: int, btn):
-        res = self.ctl.jog(i, d)
-        if not res.ok:
-            self._flash(f"Jog engellendi: {res.reason}")
-            btn.force_release()
-
-    def _on_speed(self, v: int):
+    def _on_speed(self, v: int, send: bool = True):
         self.lbl_speed.setText(f"%{v}")
-        self._speed_send.start()                 # kuyruğu doldurmamak için gönderimi geciktir
+        self.lbl_speed.setStyleSheet(f"color:{theme.WARN};" if v > 50 else "")
+        if send:
+            self._speed_send.start()
 
-    def _toggle_enable(self):
-        self.ctl.set_enable(not self.store.snapshot().enabled)
-
-    def _do_zero(self):
-        self.ctl.zero()
-        self._flash("ZERO gönderildi: mevcut konum 0° kabul edildi.")
-
-    def _copy_current(self):
-        for sp, a in zip(self.spins, self.store.snapshot().angles):
-            sp.setValue(a)
-
-    def _do_move(self):
-        targets = [sp.value() for sp in self.spins]
-        r = self.ctl.move_j(targets)
-        if r.ok:
-            self._set_ghost(targets)
-        self._flash("MoveJ gönderildi." if r.ok else f"MoveJ engellendi: {r.reason}")
-
-    def _on_tab(self, idx: int):
-        # 3B sekmesi görünür değilken animasyon zamanlayıcısını durdur (CPU)
-        if idx == 0:
-            self.viewer._timer.start()
-        else:
-            self.viewer._timer.stop()
-
-    def _copy_tcp(self):
-        t = self.model.tcp(self.store.snapshot().angles)
-        for sp, val in zip(self.xyz, t):
-            sp.setValue(val)
-
-    def _set_ghost(self, deg):
-        self.viewer.set_ghost(deg if (deg is not None and self.chk_ghost.isChecked()) else None)
-
-    def _ghost_toggle(self, on: bool):
-        if not on:
-            self.viewer.set_ghost(None)
-
-    def _do_ik(self):
-        s = self.store.snapshot()
-        target = [sp.value() for sp in self.xyz]
-        mode = {0: "nearest", 1: "up", 2: "down"}[self.elbow.currentIndex()]
-        sol = self.model.ik(target, s.angles, elbow=mode)
-        if sol is None:
-            self.lbl_ik.setText("⚠ Erişilemez veya eklem limiti dışı.")
-            self._flash("IK: hedefe ulaşılamıyor."); return
-        self._set_ghost(sol)
-        self.lbl_ik.setText("Çözüm: " + "  ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, sol)))
-        r = self.ctl.move_j(sol)
-        if not r.ok:
-            self._flash(f"IK çözüldü ama hareket engellendi: {r.reason}")
-        else:
-            self._flash("IK çözüldü, MoveJ gönderildi.")
-
-    def _console_send(self):
-        txt = self.cmd_line.text().strip()
-        self.cmd_line.clear()
-        if not txt:
-            return
-        head = txt.split()[0].upper()
-        if head == "MOVEJ":
-            try:
-                vals = [float(x) for x in txt.split()[1:]]
-            except ValueError:
-                self._flash("MOVEJ argümanları sayı olmalı."); return
-            r = self.ctl.move_j(vals)
-            if not r.ok:
-                self._flash(f"MoveJ engellendi: {r.reason}")
-        elif head == "ESTOP":
-            self.do_estop()
-        elif head == "JOG":
-            self._flash("Jog için panel butonlarını kullanın (dead-man gereği).")
-        else:
-            self.ctl.send_raw(txt)
+    def _show_msg(self, level: str, text: str, secs: float = 8.0):
+        self.msg_icon.setPixmap(icons.pixmap(LEVEL_ICON.get(level, "check"), LEVEL_COLOR.get(level), 16))
+        self.msg_text.setText(text)
+        self.msg_text.setStyleSheet(f"color:{LEVEL_COLOR.get(level, theme.TEXT_DIM)};")
+        self._msg_until = time.monotonic() + secs
 
     # ================================================================= bağlantı
     def _scan_ports(self):
-        if self.store.snapshot().connected or self._connecting:
+        if self.store.snapshot().connected or self._busy_link:
             return
-        cur = self.port_combo.currentText()
-        ports = [MOCK_LABEL] + list_serial_ports()
-        if [self.port_combo.itemText(i) for i in range(self.port_combo.count())] != ports:
-            self.port_combo.blockSignals(True)
-            self.port_combo.clear(); self.port_combo.addItems(ports)
-            if cur in ports:
-                self.port_combo.setCurrentText(cur)
-            elif len(ports) > 1:
-                self.port_combo.setCurrentIndex(1)
-            self.port_combo.blockSignals(False)
+        ports = list_serial_ports()
+        items = [(MOCK, "MOCK — simülatör (donanımsız)")] + [(d, f"{d} — {desc}") for d, desc in ports]
+        cur = [self.port_combo.itemData(i) for i in range(self.port_combo.count())]
+        if cur == [d for d, _ in items] and self.port_combo.count():
+            return
+        sel = self.port_combo.currentData() or self.prefs.value("link/port", "")
+        self.port_combo.blockSignals(True)
+        self.port_combo.clear()
+        for d, text in items:
+            self.port_combo.addItem(text, d)
+        idx = self.port_combo.findData(sel)
+        if idx < 0:
+            idx = 1 if len(items) > 1 else 0
+        self.port_combo.setCurrentIndex(idx)
+        self.port_combo.blockSignals(False)
 
     def _toggle_connect(self):
-        if self.store.snapshot().connected:
-            self.ctl.stop(); self.ctl.disconnect()
-            self._flash("Bağlantı kapatıldı.")
+        if self._busy_link:
             return
-        if self._connecting:
+        s = self.store.snapshot()
+        self._busy_link = True
+        if s.connected:
+            if self.ctl.runner.active and not self.ctx.confirm("Bağlantıyı kes", "Program çalışıyor. Durdurulup "
+                                                               "bağlantı kesilsin mi?", "Kes"):
+                self._busy_link = False
+                return
+            self.control.release_all()
+            threading.Thread(target=self._link_job, args=(None,), daemon=True).start()
             return
-        sel = self.port_combo.currentText()
-        tr = MockRobotTransport() if sel == MOCK_LABEL else SerialTransport(sel)
-        self._connecting = True
-        self.btn_connect.setEnabled(False)
-        self._flash(f"{sel} bağlanıyor…")
+        port = self.port_combo.currentData()
+        if not port:
+            self._busy_link = False
+            return
+        self.prefs.setValue("link/port", port)
+        tr = MockRobotTransport() if port == MOCK else SerialTransport(port)
+        self.events.add("info", f"{port} bağlanıyor…")
+        threading.Thread(target=self._link_job, args=(tr,), daemon=True).start()
 
-        def work():
-            res = self.ctl.connect(tr)
-            self._connecting = False
-            if not res.ok:
-                self._flash(f"Bağlanılamadı: {res.reason}")
-        threading.Thread(target=work, daemon=True).start()
+    def _link_job(self, transport):
+        """Arka plan thread'i: port açma/kapama UI'ı dondurmasın. UI'a yalnızca EventBuffer ile döner."""
+        try:
+            if transport is None:
+                self.ctl.disconnect()
+            else:
+                self.ctl.connect(transport)
+        finally:
+            self._busy_link = False
 
-    def _mock_drop_hb(self, on: bool):
+    def mock_transport(self):
         t = self.ctl.transport
-        if isinstance(t, MockRobotTransport):
-            t.drop_heartbeat = on
-
-    def _mock_pull(self):
-        t = self.ctl.transport
-        if isinstance(t, MockRobotTransport):
-            t.pull_cable()
+        return t if isinstance(t, MockRobotTransport) else None
 
     # ================================================================= yenileme (30 FPS)
     def refresh(self):
         s = self.store.snapshot()
-        v = self.ctl.validator
-        latched = s.fsm in LATCHED_STATES or bool(s.alarms)
 
-        # --- üst bar
-        self.btn_connect.setText("Bağlantıyı Kes" if s.connected else "Bağlan")
-        self.btn_connect.setEnabled(not self._connecting)
-        self.port_combo.setEnabled(not s.connected and not self._connecting)
-        self.led_conn.set(theme.OK_LED if s.connected else theme.IDLE_LED,
-                          f"Bağlı · {s.port}" if s.connected else "Bağlı değil")
-        self.led_motor.set(theme.OK_LED if s.enabled else theme.IDLE_LED,
-                           "Motor açık" if s.enabled else "Motor kapalı")
-        if not s.connected:
-            self.led_home.set(theme.IDLE_LED, "Homing yok")
+        # olaylar -> durum çubuğu
+        self._ev_seen, new = self.events.since(self._ev_seen)
+        if new:
+            ev = new[-1]
+            self._show_msg(ev.level, ev.text)
+        elif self._msg_until and time.monotonic() > self._msg_until:
+            self._msg_until = 0.0
+            self.msg_text.setStyleSheet(f"color:{theme.TEXT_FAINT};")
+
+        # üst bar
+        self.btn_connect.setText("Bağlantıyı kes" if s.connected else ("Bekleyin…" if self._busy_link else "Bağlan"))
+        self.btn_connect.setEnabled(not self._busy_link)
+        self.btn_connect.setObjectName("" if s.connected else "primary")
+        self.btn_connect.style().unpolish(self.btn_connect)
+        self.btn_connect.style().polish(self.btn_connect)
+        self.port_combo.setEnabled(not s.connected and not self._busy_link)
+        fsm = s.fsm
+        if s.connected and s.tlm_stale and s.has_tlm:
+            fsm_text, fsm_col = "Telemetri yok", theme.ALARM
+        elif s.connected and not s.has_tlm:
+            fsm_text, fsm_col = "Cihaz bekleniyor…", theme.WARN
         else:
-            self.led_home.set(theme.OK_LED if s.homed else theme.WARN,
-                              "Homing tamam" if s.homed else "Homing gerek")
-        self.lbl_state.setText(s.fsm)
-        self.lbl_state.setStyleSheet(f"color:{STATE_COLOR.get(s.fsm, theme.TEXT)};"
-                                     "font-size:14px;font-weight:700;letter-spacing:.5px;")
-        self.lbl_hz.setText(f"{s.tlm_hz:.0f} Hz" if s.connected else "—")
-
-        # --- eklemler
-        for i, row in enumerate(self.rows):
-            row.set_angle(s.angles[i])
-            okm = v.check_jog(s, i, -1).ok
-            okp = v.check_jog(s, i, +1).ok
-            row.minus.setEnabled(okm); row.plus.setEnabled(okp)
-            if s.connected and s.homed:
-                j = JOINTS[i]
-                row.set_at_limit(s.angles[i] <= j.min_deg + 0.1, s.angles[i] >= j.max_deg - 0.1)
-            else:
-                row.set_at_limit(False, False)
-
-        # --- kontrol
-        self.btn_enable.setEnabled(s.connected and not latched)
-        self.btn_enable.setText("Motorları Kapat" if s.enabled else "Motorları Aç")
-        self.btn_zero.setEnabled(s.connected and s.enabled and not latched)
+            fsm_text, fsm_col = theme.STATE_INFO.get(fsm, (fsm, theme.TEXT))
+        self.pill.set_state(fsm_text, fsm_col)
+        self.led_motor.set(theme.OK_LED if s.enabled else theme.IDLE_LED, "Motor açık" if s.enabled else "Motor kapalı")
+        if not s.connected:
+            self.led_home.set(theme.IDLE_LED, "Referans yok")
+        else:
+            self.led_home.set(theme.OK_LED if s.homed else theme.WARN, "Referans tamam" if s.homed else "Referans gerekli")
+        if s.connected and not s.tlm_stale:
+            self.led_tlm.set(theme.OK_LED, f"Telemetri {s.tlm_hz:.0f} Hz")
+        elif s.connected:
+            self.led_tlm.set(theme.ALARM, "Telemetri yok")
+        else:
+            self.led_tlm.set(theme.IDLE_LED, "Telemetri —")
+        if s.connected and s.device_speed is not None and s.device_speed != s.speed_pct:
+            self.lbl_speed_dev.setText(f"cihaz %{s.device_speed} → eşitleniyor")
+        else:
+            self.lbl_speed_dev.setText("cihazda onaylı" if s.connected and s.device_speed is not None else " ")
         self.btn_stop.setEnabled(s.connected)
-        self.btn_clear.setEnabled(s.connected and latched)
-        chk = v.check_move(s, [sp.value() for sp in self.spins])
-        self.btn_go.setEnabled(chk.ok)
-        self.lbl_move.setText("" if chk.ok else f"⚠ {chk.reason}")
-        self.btn_ik.setEnabled(s.connected and s.enabled and s.homed and not latched)
 
-        # 3B dijital ikiz: canlı açılarla besle (motorlarla 1:1)
-        self.viewer.set_angles(s.angles, s.connected)
-
-        is_mock = isinstance(self.ctl.transport, MockRobotTransport)
-        self.act_drop.setEnabled(is_mock); self.act_cable.setEnabled(is_mock)
-
-        # --- alarmlar
-        key = tuple((a.code, a.text) for a in s.alarms)
+        # alarm bandı
+        key = (tuple((a.code, a.text) for a in s.alarms), s.connected)
         if key != self._alarm_key:
             self._alarm_key = key
-            self.alarm_list.clear()
             if s.alarms:
-                for a in s.alarms:
-                    it = QListWidgetItem(f"⚠  {a.text}")
-                    it.setForeground(Qt.GlobalColor.red)
-                    self.alarm_list.addItem(it)
+                first = s.alarms[-1].text
+                more = f"   (+{len(s.alarms) - 1} alarm)" if len(s.alarms) > 1 else ""
+                self.alarm_text.setText(f"{first}{more}  —  hareket kilitli, sebebi giderip CLEAR FAULT'a basın.")
+                self.alarmbar.show()
             else:
-                it = QListWidgetItem("Aktif alarm yok")
-                it.setForeground(Qt.GlobalColor.gray)
-                it.setFlags(Qt.NoItemFlags)
-                self.alarm_list.addItem(it)
+                self.alarmbar.hide()
+        self.btn_clear.setEnabled(s.connected)
+        self.btn_clear.setToolTip("" if s.connected else "Önce bağlanın")
 
-        # --- konsol
-        self._log_count, lines = self.log.since(self._log_count)
-        for ln in lines:
-            self.console.appendPlainText(ln)
+        # gezinme rozeti
+        st, idx, _, _ = self.ctl.runner.status()
+        self.nav_badge.setText({"RUNNING": f"▶ Program\nadım {idx + 1}", "PAUSED": "❚❚ Program\nduraklatıldı"}.get(st, ""))
+        self.nav_badge.setStyleSheet(f"color:{theme.ACCENT};" if st == "RUNNING" else f"color:{theme.WARN};")
 
-        # --- grafik
-        data = self.ring.latest(500)
-        if len(data):
-            x = data[:, 0] - data[-1, 0]
-            for k, cur in enumerate(self.curves):
-                cur.setData(x, data[:, 1 + k])
+        parts = [s.port or "bağlı değil"]
+        if self.ctl.recorder.active:
+            parts.append("● CSV kaydı")
+        parts.append(f"v{APP_VERSION}")
+        self.sb_right.setText("   ·   ".join(parts) + "  ")
 
-        if s.last_error:
-            self._flash(s.last_error)
+        # sayfalar
+        self.events_page.pull(s)
+        cur = self.stack.currentWidget()
+        cur.refresh(s)
+        if cur is not self.control:
+            self.control.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def closeEvent(self, ev):
-        self.ctl.stop(); self.ctl.shutdown()
+        if self.ctl.runner.active and not self.ctx.confirm("Çıkış", "Program çalışıyor. Durdurup çıkılsın mı?", "Çık"):
+            ev.ignore()
+            return
+        if self.program.dirty and not self.ctx.confirm("Çıkış", "Program kaydedilmedi. Yine de çıkılsın mı?",
+                                                       "Kaydetmeden çık", danger=True):
+            ev.ignore()
+            return
+        self.prefs.setValue("window/geometry", self.saveGeometry())
+        self._ui_timer.stop()
+        QApplication.instance().removeEventFilter(self._key_filter)
+        self.ctl.shutdown()
         super().closeEvent(ev)

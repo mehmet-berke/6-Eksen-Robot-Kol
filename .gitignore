@@ -27,3 +27,8 @@ logs/
 # İşletim sistemi
 .DS_Store
 Thumbs.db
+
+# Test/derleme artıkları
+.pytest_cache/
+hmi/build/
+hmi/dist/

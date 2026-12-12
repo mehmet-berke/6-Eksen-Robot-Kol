@@ -1,0 +1,119 @@
+"""Olaylar sayfası: kilitli alarmlar, olay geçmişi, seri konsol."""
+from __future__ import annotations
+
+import time
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
+                               QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
+
+from .. import theme
+from ..widgets import Card, label
+from .base import Ctx, Page
+
+LEVEL = {"info": ("Bilgi", theme.TEXT_DIM), "ok": ("Tamam", theme.OK_LED),
+         "warn": ("Uyarı", theme.WARN), "error": ("Hata", theme.ALARM)}
+
+
+class EventsPage(Page):
+    def __init__(self, ctx: Ctx):
+        super().__init__(ctx)
+        self.header("Olaylar", "Alarmlar, olay geçmişi ve ham seri trafik.")
+        split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(14)
+        split.setChildrenCollapsible(False)
+        self.root.addWidget(split, 1)
+
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(12)
+        a = Card("Aktif alarmlar · kilitli")
+        self.b_clear = QPushButton("CLEAR FAULT")
+        self.b_clear.setObjectName("danger")
+        self.b_clear.setFocusPolicy(Qt.NoFocus)
+        self.b_clear.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.clear_fault()))
+        a.add_header_widget(self.b_clear)
+        self.alarms = QListWidget()
+        self.alarms.setMaximumHeight(160)
+        a.body.addWidget(self.alarms)
+        ll.addWidget(a)
+        e = Card("Olay geçmişi")
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["SAAT", "TÜR", "MESAJ"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.table.setShowGrid(False)
+        self.table.setWordWrap(True)
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Stretch)
+        e.body.addWidget(self.table, 1)
+        ll.addWidget(e, 1)
+        split.addWidget(left)
+
+        c = Card("Seri konsol")
+        self.console = QPlainTextEdit()
+        self.console.setReadOnly(True)
+        self.console.setMaximumBlockCount(1500)
+        c.body.addWidget(self.console, 1)
+        row = QHBoxLayout()
+        self.cmd = QLineEdit()
+        self.cmd.setPlaceholderText("Komut: STAT · SPEED 50 · MOVEJ 10 0 0 · EN 1 …  (Enter)")
+        self.cmd.returnPressed.connect(self._send)
+        row.addWidget(self.cmd, 1)
+        c.body.addLayout(row)
+        c.body.addWidget(label("Hareket komutları da Safety Gate'ten geçer. JOG yalnızca panelden (dead-man).",
+                               "faint", wrap=True))
+        split.addWidget(c)
+        split.setSizes([560, 520])
+
+        self._log_count = 0
+        self._ev_seen = 0
+        self._alarm_key = None
+
+    def _send(self):
+        txt = self.cmd.text().strip()
+        self.cmd.clear()
+        if txt:
+            r = self.ctx.ctl.console(txt)
+            if not r.ok and r.reason:
+                self.ctx.notify("warn", r.reason)
+
+    def pull(self, s):
+        """Görünür olmasa da çağrılır: konsol ve olay geçmişi kaçırılmasın."""
+        self._log_count, lines = self.ctx.log.since(self._log_count)
+        if lines:
+            self.console.appendPlainText("\n".join(lines))
+        hist = self.ctx.events.history()
+        if len(hist) != self._ev_seen or (hist and self.table.rowCount() and
+                                          self.table.item(0, 2).text() != hist[-1].text):
+            self._ev_seen = len(hist)
+            self.table.setRowCount(len(hist))
+            for r, ev in enumerate(reversed(hist)):
+                name, col = LEVEL.get(ev.level, ("?", theme.TEXT_DIM))
+                items = (time.strftime("%H:%M:%S", time.localtime(ev.ts)), name, ev.text)
+                for c, v in enumerate(items):
+                    it = QTableWidgetItem(v)
+                    if c == 1:
+                        it.setForeground(QColor(col))
+                    self.table.setItem(r, c, it)
+        key = tuple((a.code, a.text) for a in s.alarms)
+        if key != self._alarm_key:
+            self._alarm_key = key
+            self.alarms.clear()
+            if s.alarms:
+                for a in s.alarms:
+                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}")
+                    it.setForeground(QColor(theme.ALARM_HI))
+                    self.alarms.addItem(it)
+            else:
+                it = QListWidgetItem("Aktif alarm yok")
+                it.setForeground(QColor(theme.TEXT_FAINT))
+                it.setFlags(Qt.NoItemFlags)
+                self.alarms.addItem(it)
+        self.b_clear.setEnabled(s.connected and s.latched)

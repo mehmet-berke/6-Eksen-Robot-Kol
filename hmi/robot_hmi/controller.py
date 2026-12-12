@@ -1,18 +1,28 @@
-"""Application: asenkron I/O worker, öncelikli TX kuyruğu, heartbeat, alarm kilitleme.
+"""Application: asenkron I/O worker, öncelikli TX kuyruğu, heartbeat, alarm kilitleme, görev yürütme.
 
 UI thread'i seri porta dokunmaz; yalnızca bu sınıfın komut metotlarını çağırır ve RobotStateStore okur.
 """
 from __future__ import annotations
+
+import logging
 import threading
 import time
 from collections import deque
 from typing import Optional, Sequence
 
+import numpy as np
+
 from . import protocol as pr
-from .config import (HB_PERIOD_S, JOG_TTL_MS, TLM_PERIOD_MS, TX_QUEUE_LIMIT, LATCHED_STATES)
-from .safety import SafetyValidator, Result
-from .store import RobotStateStore, RingBuffer, LogBuffer
+from .config import (N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
+                     TLM_STALE_S, TX_QUEUE_LIMIT)
+from .kinematics import KinematicModel
+from .program import ProgramRunner
+from .recorder import CsvRecorder
+from .safety import Result, SafetyValidator
+from .store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from .transport import ITransport, TransportError
+
+log = logging.getLogger("robot_hmi")
 
 
 class TxQueue:
@@ -27,8 +37,9 @@ class TxQueue:
     def put(self, prio: int, text: str) -> bool:
         with self._lock:
             if sum(len(q) for q in self._q) >= self._limit:
-                if self._q[pr.P2]:
-                    self._q[pr.P2].popleft()
+                jogs = [c for c in self._q[pr.P2] if pr.head_of(c) in pr.JOG_HEADS]
+                if jogs:
+                    self._q[pr.P2].remove(jogs[0])
                     self.dropped += 1
                 elif prio != pr.P0:
                     return False
@@ -42,6 +53,16 @@ class TxQueue:
                     return q.popleft()
         return None
 
+    def drop_motion(self) -> int:
+        """STOP öncesi: kuyrukta bekleyen JOG/MOVEJ'leri at (STOP'tan sonra yola çıkmasınlar)."""
+        with self._lock:
+            n = 0
+            for q in self._q:
+                keep = [c for c in q if pr.head_of(c) not in pr.MOTION_HEADS]
+                n += len(q) - len(keep)
+                q.clear(); q.extend(keep)
+            return n
+
     def flush(self):
         with self._lock:
             for q in self._q:
@@ -52,29 +73,59 @@ class TxQueue:
             return sum(len(q) for q in self._q)
 
 
+OLD_FW = "Cihaz yazılımı MoveL / XYZ jog desteklemiyor: fw0.5 yükleyin"
+
 ALARM_TEXT = {
     "ESTOP": "ACİL DURUM (E-STOP) aktif",
-    "FAULT_COMM_TIMEOUT": "Haberleşme zaman aşımı (heartbeat), kontrollü duruş",
+    "FAULT_COMM_TIMEOUT": "Haberleşme zaman aşımı (heartbeat): kontrollü duruş yapıldı",
     "LINK_LOST": "Bağlantı koptu (kablo/port)",
+    "DEVICE_RESET": "Cihaz yeniden başladı: referans kayboldu, homing gerekli",
+    "HMI_FAULT": "Arayüz iç hatası: güvenlik için acil duruş gönderildi",
+    "STEPPER_INIT": "Step sürücü başlatılamadı (firmware)",
 }
 
 
 class RobotController:
-    def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer):
-        self.store, self.ring, self.log = store, ring, log
-        self.validator = SafetyValidator()
+    def __init__(self, store: RobotStateStore, ring: RingBuffer, log_buf: LogBuffer,
+                 events: Optional[EventBuffer] = None, model: Optional[KinematicModel] = None):
+        self.store, self.ring, self.log = store, ring, log_buf
+        self.events = events or EventBuffer()
+        self.validator = SafetyValidator(model)
+        self.recorder = CsvRecorder()
+        self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
+                                    move_l=self._move_l_to_pose)
         self._tx = TxQueue()
         self._transport: Optional[ITransport] = None
         self._thread: Optional[threading.Thread] = None
         self._quit = threading.Event()
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()          # _transport değişimi
+        self._io_lock = threading.Lock()       # bir I/O döngüsü / kapanış sırasında port kullanımı
+        self.on_estop = []                     # ek durdurma callback'leri
+        self._reset_link_state()
+
+    def _reset_link_state(self):
+        now = time.monotonic()
         self._next_hb = 0.0
-        self._tlm_count = 0
-        self._tlm_t0 = time.monotonic()
-        self.on_estop = []          # Task Runner vb. durdurma callback'leri
+        self._tlm_count, self._tlm_t0 = 0, now
+        self._last_tlm_rx = now
+        self._next_tlm_req = now + 1.0
+        self._next_speed_fix = 0.0
         self._clear_pending = False
-        self._last_tlm_rx = 0.0
-        self._next_tlm_req = 0.0
+        self._zero_pose = None                 # gönderilen referans pozu
+        self._traj = None                      # yüklenen MoveL: dict(points, dt, i, state, t)
+        self._xyz = None                       # XYZ jog çizgisi: (eksen, yön, başlangıç, son tick)
+        self._old_fw = False                   # cihaz MoveL / XYZ jog komutlarını bilmiyor
+        self._zero_verify = False              # sonraki telemetri bu pozu göstermeli
+        self._run_t = 0.0
+        self._fault_t = 0.0
+        self._connect_t = now
+
+    @property
+    def model(self) -> KinematicModel:
+        return self.validator.model
+
+    def set_model(self, model: KinematicModel):
+        self.validator.model = model
 
     # ---- yaşam döngüsü --------------------------------------------------
     def start(self):
@@ -85,36 +136,310 @@ class RobotController:
         self._thread.start()
 
     def shutdown(self):
+        self.disconnect()
         self._quit.set()
         if self._thread:
             self._thread.join(timeout=1.0)
-        self.disconnect()
+        self.recorder.stop()
 
     def connect(self, transport: ITransport) -> Result:
+        """Bloklayabilir (port açma): UI'dan arka plan thread'inde çağrılır."""
         self.disconnect()
         try:
             transport.open()
         except TransportError as e:
-            self.store.update(last_error=f"Bağlanılamadı: {e}")
+            self.events.add("error", f"Bağlanılamadı ({transport.name}): {e}")
             return Result(False, str(e))
-        self._tx.flush()
-        with self._lock:
-            self._transport = transport
-        self.store.clear_alarms()
-        self.store.update(connected=True, port=transport.name, fsm="BOOT", last_error="",
-                          enabled=False, homed=False)
-        self._next_hb = 0.0
-        self._last_tlm_rx = time.monotonic()
-        self._next_tlm_req = time.monotonic() + 1.0
-        self.ring_reset()
+        with self._io_lock:
+            self._tx.flush()
+            self._reset_link_state()
+            with self._lock:
+                self._transport = transport
+        self.ring.clear()
+        # Kilitli alarmlar bağlantı yenilense de durur (spesifikasyon): CLEAR FAULT ile temizlenir.
+        self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
+                          tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False)
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
+        self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
+        self.log.add(f"— {transport.name} bağlandı")
+        self.events.add("ok", f"{transport.name} bağlandı")
         self.start()
         return Result(True)
 
-    def ring_reset(self):
-        self._tlm_count, self._tlm_t0 = 0, time.monotonic()
+    def disconnect(self, graceful: bool = True):
+        """Düzgün ayrılış: STOP + BYE gönderilir, firmware watchdog alarmına düşmez."""
+        self.runner.abort("bağlantı kesildi")
+        with self._io_lock:
+            with self._lock:
+                t, self._transport = self._transport, None
+            if t:
+                if graceful:
+                    for cmd in (pr.stop(), pr.bye()):
+                        try:
+                            t.write(cmd)
+                            self.log.add(f"→ {cmd}")
+                        except TransportError:
+                            break
+                try:
+                    t.close()
+                except Exception:
+                    pass
+                self.log.add(f"— {t.name} bağlantısı kapatıldı")
+                self.events.add("info", f"{t.name} bağlantısı kapatıldı")
+        self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False, tlm_stale=True,
+                          loading=False)
 
-    def disconnect(self):
+    @property
+    def transport(self) -> Optional[ITransport]:
+        return self._transport
+
+    # ---- komutlar (UI thread'inden; yalnızca kuyruğa yazar) --------------
+    def _queue(self, text: str, prio: Optional[int] = None, echo: bool = True):
+        self._tx.put(pr.priority_of(text) if prio is None else prio, text)
+        if echo:
+            self.log.add(f"→ {text}")
+
+    def estop(self):
+        """Global E-Stop: (1) görevler durur, (2) TX kuyruğu flush, (3) P0 ESTOP art arda."""
+        self.runner.abort("E-STOP")
+        for cb in list(self.on_estop):
+            try:
+                cb()
+            except Exception:
+                log.exception("on_estop callback")
+        self._tx.flush()
+        self._cancel_traj()
+        if not self.store.snapshot().connected:
+            self.events.add("warn", "E-STOP: bağlı cihaz yok")
+            return
+        for _ in range(3):
+            self._tx.put(pr.P0, pr.estop())
+        self.store.add_alarm("ESTOP", ALARM_TEXT["ESTOP"])
+        self.log.add("→ ESTOP ×3 (kuyruk temizlendi)")
+
+    def _cancel_traj(self):
+        self._traj = None
+        self.store.update(loading=False)
+
+    def _stop_motion(self):
+        self._cancel_traj()
+        self._xyz = None
+        dropped = self._tx.drop_motion()
+        self._tx.put(pr.P0, pr.stop())
+        self.log.add("→ STOP" + (f" ({dropped} hareket komutu iptal)" if dropped else ""))
+
+    def stop(self):
+        """Kullanıcı STOP'u: program da durur."""
+        self.runner.abort("STOP")
+        self._stop_motion()
+
+    def jog(self, joint_idx: int, direction: int) -> Result:
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        r = self.validator.check_jog(self.store.snapshot(), joint_idx, direction)
+        if r.ok:
+            self._tx.put(pr.P2, pr.jog(joint_idx, float(direction), JOG_TTL_MS))
+        return r
+
+    def jog_xyz(self, axis: int, direction: int) -> Result:
+        """Dead-man XYZ jog tick'i (axis 0..2). Çizgi ilk tick'teki konumdan geçer."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        if self._old_fw:
+            return Result(False, OLD_FW)
+        s = self.store.snapshot()
+        now = time.monotonic()
+        x = self._xyz
+        if x is None or x[0] != axis or x[1] != direction or now - x[3] > 0.4:
+            x = (axis, direction, self.model.tcp(s.angles), now)
+        d = np.zeros(3)
+        d[axis] = float(direction)
+        p = self.validator.check_jog_xyz(s, d, x[2])
+        if not p.ok:
+            return Result(False, p.reason)
+        self._xyz = (axis, direction, x[2], now)
+        self._tx.put(pr.P2, pr.jog_v(p.frac, JOG_TTL_MS))
+        return Result(True)
+
+    def jog_release(self):
+        self._stop_motion()
+
+    def move_j(self, targets: Sequence[float]) -> Result:
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        return self._move_j_internal(targets)
+
+    def _move_j_internal(self, targets: Sequence[float]) -> Result:
+        r = self.validator.check_move(self.store.snapshot(), list(targets))
+        if r.ok:
+            self._queue(pr.move_j(targets))
+        return r
+
+    def move_l(self, xyz: Sequence[float]) -> Result:
+        """TCP'yi düz çizgide xyz'ye (mm) götür."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        return self._start_linear(self.validator.check_move_l(self.store.snapshot(), xyz))
+
+    def _move_l_to_pose(self, angles: Sequence[float]):
+        """Program adımı: 'angles' pozunun ucuna düz çizgi. (Result, tahmini süre) döner."""
+        plan = self.validator.check_move_l(self.store.snapshot(), self.model.tcp(angles))
+        if plan.ok and max(abs(a - b) for a, b in zip(plan.points[-1], angles)) > 1.0:
+            return Result(False, "Düz çizgi hedefe farklı bir dirsek duruşuyla varıyor; bu adımı MoveJ yapın"), 0.0
+        return self._start_linear(plan), plan.duration
+
+    def _start_linear(self, plan) -> Result:
+        if not plan.ok:
+            return Result(False, plan.reason)
+        if self._old_fw:
+            return Result(False, OLD_FW)
+        if len(plan.points) < 2:
+            return Result(True)                            # zaten orada
+        self.store.update(loading=True)
+        self._traj = dict(points=plan.points, dt=plan.dt_ms, i=0, state="begin", t=time.monotonic())
+        self.log.add(f"→ MoveL: {plan.length:.0f} mm, {plan.duration:.1f} sn, {len(plan.points)} nokta")
+        self._tx.put(pr.P3, pr.traj_begin(len(plan.points), plan.dt_ms))
+        return Result(True)
+
+    def _traj_fail(self, why: str):
+        self._cancel_traj()
+        self.events.add("error", f"MoveL başlatılamadı: {why}")
+        self.runner.on_device_error(why)
+
+    def _traj_cycle(self, t: ITransport, now: float):
+        """Noktaları hat hızına uygun aralıkla yükle: araya giren ESTOP/HB port tamponunda beklemesin."""
+        tr = self._traj
+        if tr is None:
+            return
+        if tr["state"] == "send" and now >= tr["t"]:
+            for _ in range(3):
+                if tr["i"] < len(tr["points"]):
+                    t.write(pr.traj_point(tr["i"], tr["points"][tr["i"]]))
+                    tr["i"] += 1
+            tr["t"] = now + 0.009
+            if tr["i"] >= len(tr["points"]):
+                t.write(pr.traj_run())
+                tr["state"], tr["t"] = "run", now
+        elif tr["state"] in ("begin", "run") and now - tr["t"] > 1.5:
+            self._tx.put(pr.P0, pr.stop())
+            self._traj_fail("cihaz yanıt vermedi")
+
+    def set_enable(self, on: bool) -> Result:
+        r = self.validator.check_enable(self.store.snapshot(), on)
+        if r.ok:
+            if not on:
+                self.runner.abort("motorlar kapatıldı")
+                self._tx.drop_motion()
+                self._cancel_traj()
+            self._queue(pr.enable(on), pr.P0 if not on else None)
+        return r
+
+    def zero(self, pose: Optional[Sequence[float]] = None) -> Result:
+        """Referans al: kol şu an 'pose' açılarında (verilmezse dik sıfır pozunda)."""
+        r = self.validator.check_zero(self.store.snapshot(), pose)
+        if r.ok:
+            self._zero_pose = tuple(pose) if pose is not None else (0.0,) * N_JOINTS
+            self._queue(pr.zero(pose))
+        return r
+
+    def clear_fault(self) -> Result:
+        if not self.store.snapshot().connected:
+            return Result(False, "Bağlı değil")
+        self._queue(pr.clear())
+        return Result(True)
+
+    def set_speed(self, pct: int):
+        pct = max(SPEED_MIN_PCT, min(SPEED_MAX_PCT, int(pct)))
+        self.store.update(speed_pct=pct)
+        if self.store.snapshot().connected:
+            self._tx.put(pr.P2, pr.speed(pct))
+
+    def console(self, text: str) -> Result:
+        """Seri konsol: hareket ve güvenlik komutları aynı Safety Gate'ten geçer."""
+        text = " ".join(text.split())
+        if not text:
+            return Result(False, "")
+        head, args = pr.head_of(text), text.split()[1:]
+        try:
+            if head == "ESTOP":
+                self.estop(); return Result(True)
+            if head == "STOP":
+                self.stop(); return Result(True)
+            if head == "JOG":
+                return Result(False, "Jog için panel butonlarını kullanın (dead-man gereği)")
+            if head == "MOVEJ":
+                return self.move_j([float(a) for a in args])
+            if head in ("JOGV", "TRAJ", "TP", "TRUN"):
+                return Result(False, "Bu komut yalnızca arayüz tarafından gönderilir")
+            if head == "MOVEL":
+                return self.move_l([float(a) for a in args])
+            if head == "EN" and len(args) == 1:
+                return self.set_enable(float(args[0]) != 0)
+            if head == "ZERO":
+                return self.zero([float(a) for a in args] if args else None)
+            if head == "CLEAR":
+                return self.clear_fault()
+            if head == "SPEED" and len(args) == 1:
+                self.set_speed(int(float(args[0]))); return Result(True)
+            if head in ("TLM", "BYE"):
+                return Result(False, f"{head} bağlantı yönetimi için ayrılmıştır")
+        except ValueError:
+            return Result(False, "Argümanlar sayı olmalı")
+        if not self.store.snapshot().connected:
+            return Result(False, "Bağlı değil")
+        self._queue(text.upper())
+        return Result(True)
+
+    # ---- worker ---------------------------------------------------------
+    def _run(self):
+        while not self._quit.is_set():
+            try:
+                with self._io_lock:
+                    t = self._transport
+                    if t is not None:
+                        self._cycle(t)
+            except TransportError as e:
+                self._on_link_lost(str(e))
+            except Exception as e:                   # beklenmeyen: logla, güvenli tarafa geç
+                log.exception("I/O worker hatası")
+                now = time.monotonic()
+                if now - self._fault_t > 1.0:
+                    self._fault_t = now
+                    self.events.add("error", f"İç hata: {e!r}")
+                    self.store.add_alarm("HMI_FAULT", ALARM_TEXT["HMI_FAULT"])
+                    self.runner.abort("iç hata")
+                    self._tx.flush()
+                    for _ in range(3):
+                        self._tx.put(pr.P0, pr.estop())
+            time.sleep(0.002 if self._transport is not None else 0.02)
+
+    def _cycle(self, t: ITransport):
+        for line in t.read_lines():
+            self._on_line(line)
+        now = time.monotonic()
+        s = self.store.snapshot()
+        stale = now - self._last_tlm_rx > TLM_STALE_S
+        if stale != s.tlm_stale:
+            self.store.update(tlm_stale=stale)
+            if stale and s.has_tlm:
+                self.events.add("warn", "Telemetri kesildi: hareket komutları durduruldu")
+                self.runner.abort("telemetri yok")
+        if now - self._last_tlm_rx > 1.0 and now >= self._next_tlm_req:
+            self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))         # telemetri yok: yeniden iste
+            self._next_tlm_req = now + 1.0
+        if now >= self._next_hb:
+            self._tx.put(pr.P1, pr.heartbeat())
+            self._next_hb = now + HB_PERIOD_S
+        self.runner.tick()
+        while (item := self._tx.get()) is not None:
+            t.write(item)
+        self._traj_cycle(t, now)
+        if now - self._tlm_t0 >= 1.0:
+            self.store.update(tlm_hz=self._tlm_count / (now - self._tlm_t0))
+            self._tlm_count, self._tlm_t0 = 0, now
+
+    def _on_link_lost(self, why: str):
+        self.log.add(f"! Bağlantı koptu: {why}")
         with self._lock:
             t, self._transport = self._transport, None
         if t:
@@ -122,112 +447,87 @@ class RobotController:
                 t.close()
             except Exception:
                 pass
-        self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False)
-
-    @property
-    def transport(self) -> Optional[ITransport]:
-        return self._transport
-
-    # ---- komutlar (UI thread'inden çağrılır, yalnızca kuyruğa yazar) ------
-    def send_raw(self, text: str):
-        self._tx.put(pr.priority_of(text), text)
-        self.log.add(f"→ {text}")
-
-    def estop(self):
-        """Global E-Stop: (1) görevler durur, (2) TX kuyruğu flush, (3) P0 ESTOP art arda."""
-        for cb in list(self.on_estop):
-            try:
-                cb()
-            except Exception:
-                pass
         self._tx.flush()
-        for _ in range(3):
-            self._tx.put(pr.P0, pr.estop())
-        self.store.add_alarm("ESTOP", ALARM_TEXT["ESTOP"])
-        self.log.add("→ ESTOP (x3, kuyruk temizlendi)")
-
-    def stop(self):
-        self._tx.put(pr.P0, pr.stop())
-
-    def jog(self, joint_idx: int, direction: int) -> Result:
-        r = self.validator.check_jog(self.store.snapshot(), joint_idx, direction)
-        if r.ok:
-            self._tx.put(pr.P2, pr.jog(joint_idx, float(direction), JOG_TTL_MS))
-        return r
-
-    def move_j(self, targets: Sequence[float]) -> Result:
-        r = self.validator.check_move(self.store.snapshot(), targets)
-        if r.ok:
-            self.send_raw(pr.move_j(targets))
-        return r
-
-    def set_enable(self, on: bool): self.send_raw(pr.enable(on))
-    def zero(self): self.send_raw(pr.zero())
-    def clear_fault(self): self.send_raw(pr.clear())
-
-    def set_speed(self, pct: int):
-        pct = max(10, min(100, int(pct)))
-        self.store.update(speed_pct=pct)
-        self._tx.put(pr.P2, pr.speed(pct))
-
-    # ---- worker ---------------------------------------------------------
-    def _run(self):
-        while not self._quit.is_set():
-            with self._lock:
-                t = self._transport
-            if t is None:
-                time.sleep(0.02)
-                continue
-            try:
-                for line in t.read_lines():
-                    self._on_line(line)
-                now = time.monotonic()
-                if now - self._last_tlm_rx > 1.0 and now >= self._next_tlm_req:
-                    self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))      # telemetri yok: yeniden iste
-                    self._next_tlm_req = now + 1.0
-                if now >= self._next_hb:
-                    self._tx.put(pr.P1, pr.heartbeat())
-                    self._next_hb = now + HB_PERIOD_S
-                while True:
-                    item = self._tx.get()
-                    if item is None:
-                        break
-                    t.write(item)
-                if now - self._tlm_t0 >= 1.0:
-                    self.store.update(tlm_hz=self._tlm_count / (now - self._tlm_t0))
-                    self._tlm_count, self._tlm_t0 = 0, now
-            except TransportError as e:
-                self._on_link_lost(str(e))
-            time.sleep(0.002)
-
-    def _on_link_lost(self, why: str):
-        self.log.add(f"! Bağlantı koptu: {why}")
-        with self._lock:
-            self._transport = None
-        self._tx.flush()
+        self._cancel_traj()
+        self.runner.abort("bağlantı koptu")
         self.store.add_alarm("LINK_LOST", ALARM_TEXT["LINK_LOST"])
-        self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False,
-                          last_error="Bağlantı koptu: " + why)
+        self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False, tlm_stale=True)
+        self.events.add("error", f"Bağlantı koptu: {why}")
 
     def _on_line(self, line: str):
         msg = pr.parse_line(line)
         if msg is None:
             return
         if msg.kind == "TLM":
-            t = msg.tlm
-            self._tlm_count += 1
-            self._last_tlm_rx = time.monotonic()
-            self.ring.append(time.monotonic(), t.angles)
-            self.store.update(fsm=t.state, angles=t.angles, enabled=t.enabled, homed=t.homed)
-            if self._clear_pending and t.state not in LATCHED_STATES:
-                self._clear_pending = False
-                self.store.clear_alarms()           # firmware kilidi bıraktı
+            self._on_tlm(msg.tlm)
             return
         self.log.add(f"← {line.strip()}")
         if msg.kind == "ALARM":
             code = msg.text.split(" ", 1)[0]
-            self.store.add_alarm(code, ALARM_TEXT.get(code, msg.text))
+            if self.store.add_alarm(code, ALARM_TEXT.get(code, msg.text)):
+                self.events.add("error", ALARM_TEXT.get(code, msg.text))
+            self.runner.abort("alarm")
+        elif msg.kind == "WARN":
+            code, _, why = msg.text.partition(" ")
+            if code == "HOME_LOST":
+                self.events.add("warn", f"Referans kayboldu ({why or '?'}): yeniden homing (ZERO) gerekli")
+            else:
+                self.events.add("warn", f"Cihaz uyarısı: {msg.text}")
+        elif msg.kind == "ERR" and msg.text.startswith("UNKNOWN") and (
+                self._traj or (self._xyz and time.monotonic() - self._xyz[3] < 1.0)):
+            if not self._old_fw:
+                self._old_fw = True
+                self.events.add("error", OLD_FW)
+            if self._traj:
+                self._cancel_traj()
+                self.runner.on_device_error("eski firmware")
+        elif msg.kind == "ERR" and self._traj:
+            self._traj_fail(pr.explain_err(msg.text))
         elif msg.kind == "ERR":
-            self.store.update(last_error=f"Cihaz reddetti: {msg.text}")
+            self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
+            self.runner.on_device_error(msg.text)
+        elif msg.kind == "BOOT":
+            self.store.update(enabled=False, homed=False)      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+            if self.store.snapshot().has_tlm:
+                self.store.add_alarm("DEVICE_RESET", ALARM_TEXT["DEVICE_RESET"])
+                self.events.add("error", ALARM_TEXT["DEVICE_RESET"])
+                self.runner.abort("cihaz yeniden başladı")
+            if time.monotonic() - self._connect_t > 1.0:      # bağlanırken zaten gönderildi
+                self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
+                self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
+        elif msg.kind == "OK" and msg.text.startswith("TRAJ"):
+            if self._traj and self._traj["state"] == "begin":
+                self._traj.update(state="send", t=0.0)
+        elif msg.kind == "OK" and msg.text.startswith("TRUN"):
+            self._traj = None                      # loading, hareket telemetride görününce kalkar
+            self._run_t = time.monotonic()
+        elif msg.kind == "OK" and msg.text.startswith("ZERO"):
+            self._zero_verify = True
         elif msg.kind == "OK" and msg.text.startswith("CLEAR"):
-            self._clear_pending = True                 # alarmlar, sonraki telemetri kilitsiz olunca silinir
+            self._clear_pending = True       # alarmlar, sonraki telemetri kilitsiz olunca silinir
+
+    def _verify_zero(self, t: pr.Telemetry):
+        self._zero_verify = False
+        if self._zero_pose and any(abs(a - b) > 0.5 for a, b in zip(t.angles, self._zero_pose)):
+            self.events.add("error", "Cihaz home pozunu uygulamadı (eski firmware). Ekrandaki poz yanlış: "
+                                     "fw0.5 yükleyip referansı yeniden alın")
+
+    def _on_tlm(self, t: pr.Telemetry):
+        now = time.monotonic()
+        self._tlm_count += 1
+        self._last_tlm_rx = now
+        self.ring.append(now, t.angles)
+        self.recorder.push(t.t_ms, t.state, t.angles, t.enabled, t.homed, t.speed)
+        s = self.store.update(fsm=t.state, angles=t.angles, enabled=t.enabled, homed=t.homed,
+                              device_speed=t.speed, tlm_stale=False, has_tlm=True)
+        if s.loading and self._traj is None and (t.state != "READY" or now - self._run_t > 0.3):
+            self.store.update(loading=False)
+        if self._zero_verify:
+            self._verify_zero(t)
+        if t.speed is not None and t.speed != s.speed_pct and now >= self._next_speed_fix:
+            self._tx.put(pr.P2, pr.speed(s.speed_pct))        # cihaz hızı istenenden farklı: düzelt
+            self._next_speed_fix = now + 0.5
+        if self._clear_pending and t.state not in ("ESTOP", "FAULT_COMM"):
+            self._clear_pending = False
+            self.store.clear_alarms()
+            self.events.add("ok", "Alarmlar temizlendi")

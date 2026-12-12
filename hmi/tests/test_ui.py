@@ -1,0 +1,301 @@
+"""Arayüz: ekransız (offscreen) gerçek MainWindow + MOCK ile kullanıcı senaryoları."""
+import os
+import time
+
+import pytest
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from robot_hmi.controller import RobotController
+from robot_hmi.kinematics import load_model
+from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
+from robot_hmi.ui import theme
+from robot_hmi.ui.pages.base import Ctx
+
+
+@pytest.fixture(scope="module")
+def app():
+    a = QApplication.instance() or QApplication([])
+    a.setStyleSheet(theme.STYLESHEET)
+    return a
+
+
+@pytest.fixture
+def win(app, monkeypatch):
+    from robot_hmi.ui.main_window import MainWindow
+    monkeypatch.setattr(Ctx, "confirm", lambda self, *a, **k: True)
+    st, ev = RobotStateStore(), EventBuffer()
+    ctl = RobotController(st, RingBuffer(), LogBuffer(), ev, load_model())
+    ctl.start()
+    w = MainWindow(st, ctl.ring, ctl.log, ctl, ev)
+    w.resize(1280, 760)
+    w.show()
+    yield w
+    w.program.dirty = False
+    w.close()
+    ctl.shutdown()
+
+
+def pump(app, secs=0.1, until=None):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        app.processEvents()
+        if until and until():
+            return True
+        time.sleep(0.005)
+    return until() if until else True
+
+
+def bring_up(app, w):
+    s = w.store.snapshot
+    w.port_combo.setCurrentIndex(w.port_combo.findData("MOCK"))
+    QTest.mouseClick(w.btn_connect, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().has_tlm and not s().tlm_stale)
+    assert w.control.steps[1].btn.isVisible()
+    QTest.mouseClick(w.control.steps[1].btn, Qt.LeftButton)            # Motorları aç
+    assert pump(app, 2, lambda: s().enabled)
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.steps[2].btn, Qt.LeftButton)            # Kol home'da
+    assert pump(app, 2, lambda: s().homed)
+    pump(app, 0.1)
+    assert not w.control.setup.isVisible()                             # rehber tamamlandı
+
+
+def key(w, k, target=None):
+    QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyPress, k, Qt.NoModifier))
+    QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyRelease, k, Qt.NoModifier))
+
+
+def test_full_workflow_jog_estop_clear(app, win):
+    w = win
+    s = w.store.snapshot
+    assert s().speed_pct == 25                                          # güvenli açılış hızı
+    bring_up(app, w)
+    assert pump(app, 2, lambda: s().device_speed == 25)
+
+    # dead-man jog: basılı tut -> döner, bırak -> durur
+    btn = w.control.rows[0].plus
+    QTest.mousePress(btn, Qt.LeftButton)
+    pump(app, 0.6)
+    QTest.mouseRelease(btn, Qt.LeftButton)
+    a = s().angles[0]
+    assert a > 0.5
+    pump(app, 0.6)
+    assert abs(s().angles[0] - a) < 0.8 and s().fsm == "READY"          # %25: kısa duruş
+
+    # Esc: global E-STOP, alarm bandı, hareket kilitli
+    key(w, Qt.Key_Escape)
+    assert pump(app, 2, lambda: s().fsm == "ESTOP")
+    pump(app, 0.1)
+    assert w.alarmbar.isVisible() and not w.control.rows[0].plus.isEnabled()
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)
+    assert pump(app, 2, lambda: not s().alarms and s().fsm == "READY")
+    pump(app, 0.1)
+    assert not w.alarmbar.isVisible()
+
+
+def test_space_in_text_field_is_not_estop(app, win):
+    w = win
+    bring_up(app, w)
+    w._goto(3)
+    w.events_page.cmd.setFocus()
+    pump(app, 0.05)
+    key(w, Qt.Key_Space, w.events_page.cmd)
+    pump(app, 0.2)
+    assert not w.store.snapshot().alarms
+    w._goto(0)
+    w.setFocus()
+    key(w, Qt.Key_Space)
+    assert pump(app, 2, lambda: w.store.snapshot().fsm == "ESTOP")
+
+
+def test_step_jog_and_movej_and_ik(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().device_speed == 100)
+    w.control.jog_mode.group.button(2).click()                       # 1° adım
+    QTest.mouseClick(w.control.rows[1].plus, Qt.LeftButton)
+    assert pump(app, 4, lambda: abs(s().angles[1] - 1.0) < 0.05 and s().fsm == "READY")
+    w.control.spins[0].setValue(5)
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.btn_go, Qt.LeftButton)
+    assert pump(app, 6, lambda: abs(s().angles[0] - 5) < 0.05 and s().fsm == "READY")
+    w.control.tabs.setCurrentIndex(1)
+    for sp, v in zip(w.control.xyz, (200, 0, 450)):
+        sp.setValue(v)
+    w.control.elbow.setCurrentIndex(1)                                  # yukarı
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
+    assert pump(app, 15, lambda: s().fsm == "READY" and
+                abs(w.ctl.model.tcp(s().angles)[2] - 450) < 1 and abs(w.ctl.model.tcp(s().angles)[0] - 200) < 1)
+    assert w.ctl.model.elbow_config(s().angles) == "up"
+
+
+def test_floor_target_is_refused_in_ui(app, win):
+    w = win
+    bring_up(app, w)
+    for sp, v in zip(w.control.spins, (0, 90, 90)):
+        sp.setValue(v)
+    pump(app, 0.1)
+    assert not w.control.btn_go.isEnabled() and "zemin" in w.control.lbl_move.text().lower()
+
+
+def test_program_teach_and_run(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().device_speed == 100)
+    w._goto(1)
+    w.program.add_current_pose()
+    w.ctl.move_j([8, 4, 4])
+    assert pump(app, 5, lambda: s().fsm == "READY" and abs(s().angles[0] - 8) < 0.05)
+    QTest.mouseClick(w.control.btn_teach, Qt.LeftButton)
+    assert len(w.program.program.steps) == 2 and w.program.dirty
+    pump(app, 0.1)
+    QTest.mouseClick(w.program.b_run, Qt.LeftButton)
+    assert pump(app, 1, lambda: w.ctl.runner.active)
+    assert pump(app, 10, lambda: not w.ctl.runner.active)
+    assert w.ctl.runner.cycles == 1 and all(abs(a - b) < 0.2 for a, b in zip(s().angles, (8, 4, 4)))
+    path = os.path.join(os.environ["ROBOT_HMI_DATA"], "prog_test.json")
+    w.program.path = path
+    assert w.program.save() and not w.program.dirty and os.path.exists(path)
+
+
+def test_settings_save_applies_model(app, win):
+    w = win
+    w._goto(4)
+    w.settings.f["l3"].setValue(175)
+    w.settings._save()
+    pump(app, 0.05)
+    assert w.ctl.model.l3 == 175 and w.control.viewer.model.l3 == 175
+    assert load_model().l3 == 175                                       # kullanıcı dosyasından okunur
+    w.settings._load(type(w.ctl.model)())
+    w.settings._save()
+
+
+def test_disconnect_is_graceful_and_hidden_page_releases_jog(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    btn = w.control.rows[0].plus
+    QTest.mousePress(btn, Qt.LeftButton)
+    pump(app, 0.2)
+    w._goto(2)                                                          # sayfa değişti: jog bırakılmalı
+    assert not btn.holding
+    w._goto(0)
+    QTest.mouseClick(w.btn_connect, Qt.LeftButton)
+    assert pump(app, 3, lambda: not s().connected)
+    assert not s().alarms
+
+
+def test_all_pages_render(app, win):
+    w = win
+    bring_up(app, w)
+    for i in range(5):
+        w._goto(i)
+        pump(app, 0.15)
+        img = w.grab()
+        assert not img.isNull() and img.width() == w.width()
+
+
+def test_home_at_jogged_pose_is_kept(app, win):
+    """Kullanıcı hatası: eğik pozda sıfırlayınca kol dik poza atlıyordu."""
+    w = win
+    s = w.store.snapshot
+    w.port_combo.setCurrentIndex(w.port_combo.findData("MOCK"))
+    QTest.mouseClick(w.btn_connect, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().has_tlm and not s().tlm_stale)
+    w.speed.setValue(100)
+    w.ctl.set_enable(True)
+    assert pump(app, 2, lambda: s().enabled and s().device_speed == 100)
+    btn = w.control.rows[1].plus                                        # referans yokken J2'yi eğ
+    QTest.mousePress(btn, Qt.LeftButton)
+    pump(app, 1.5)
+    QTest.mouseRelease(btn, Qt.LeftButton)
+    pump(app, 0.8)
+    pose = s().angles
+    assert pose[1] > 5
+    tcp = w.ctl.model.tcp(pose)
+    assert not w.control.btn_zero.isEnabled()                            # tek yer: rehber
+    QTest.mouseClick(w.control.steps[2].btn2, Qt.LeftButton)            # Burayı home yap
+    assert pump(app, 2, lambda: s().homed)
+    pump(app, 0.3)
+    assert all(abs(a - b) < 0.02 for a, b in zip(s().angles, pose))     # dik poza atlamaz
+    assert abs(w.ctl.model.tcp(s().angles) - tcp).max() < 0.5
+    assert all(abs(a - b) < 0.02 for a, b in zip(load_model().home, pose))      # kalıcı
+    assert not w.control.btn_home.isEnabled()                            # zaten home'da
+    assert abs(w.control.spins[1].value() - pose[1]) < 0.06              # hedef de bu poza gelir
+
+    w.ctl.move_j([10, 0, 0])
+    assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 10) < 0.05)
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.btn_home, Qt.LeftButton)                 # home = kaydedilen eğik poz
+    assert pump(app, 6, lambda: s().fsm == "READY" and all(abs(a - b) < 0.05 for a, b in zip(s().angles, pose)))
+
+    # Ayarlar'ı kaydetmek home'u silmez
+    w.settings._save()
+    assert abs(load_model().home[1] - pose[1]) < 0.02
+
+    # Cihaz yeniden açıldı, sayaç 0'dan başlar: "kol kayıtlı home pozunda" seçilir
+    w.ctl.set_enable(False)
+    assert pump(app, 2, lambda: not s().homed)
+    w.ctl._transport.reboot()
+    assert pump(app, 2, lambda: s().latched)
+    w.ctl.clear_fault()
+    assert pump(app, 2, lambda: not s().latched and abs(s().angles[1]) < 0.01)
+    w.ctl.set_enable(True)
+    assert pump(app, 2, lambda: s().enabled)
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.steps[2].btn, Qt.LeftButton)             # Kol home'da
+    assert pump(app, 2, lambda: s().homed and abs(s().angles[1] - pose[1]) < 0.02)
+
+    # Referans varken tek tık: yalnızca kaydeder, referansa dokunmaz
+    w.ctl.move_j([5, 5, 5])
+    assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 5) < 0.05)
+    pump(app, 0.1)
+    QTest.mouseClick(w.control.btn_zero, Qt.LeftButton)
+    assert all(abs(a - 5) < 0.06 for a in load_model().home) and s().homed
+    w.settings._reset_home()
+    assert load_model().home == (0.0, 0.0, 0.0)
+
+
+def test_xyz_jog_and_move_l_from_ui(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().device_speed == 100)
+    w.control.jog_frame.group.button(1).click()
+    pump(app, 0.15)
+    assert w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible()
+    assert not w.control.cart_rows[0].plus.isEnabled() and "tekillik" in w.control.jog_hint.text()   # dik duruş
+    w.ctl.move_j([0, 20, 60])
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
+    pump(app, 0.15)
+    z0 = w.ctl.model.tcp(s().angles)[2]
+    btn = w.control.cart_rows[2].plus
+    QTest.mousePress(btn, Qt.LeftButton)
+    pump(app, 0.8)
+    QTest.mouseRelease(btn, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().fsm == "READY")
+    p = w.ctl.model.tcp(s().angles)
+    assert p[2] - z0 > 10
+    w.control.jog_mode.group.button(2).click()                          # 5 mm adım
+    pump(app, 0.15)
+    QTest.mouseClick(w.control.cart_rows[0].minus, Qt.LeftButton)
+    assert pump(app, 4, lambda: s().fsm == "READY" and not s().loading
+                and abs(w.ctl.model.tcp(s().angles)[0] - (p[0] - 5)) < 0.2)
+    w.control.tabs.setCurrentIndex(1)
+    w.control._copy_tcp()
+    w.control.motion.setCurrentIndex(1)
+    w.control.xyz[1].setValue(60)
+    pump(app, 0.3)
+    assert "Düz çizgi" in w.control.lbl_ik.text()
+    QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
+    assert pump(app, 8, lambda: s().fsm == "READY" and not s().loading
+                and abs(w.ctl.model.tcp(s().angles)[1] - 60) < 0.2)

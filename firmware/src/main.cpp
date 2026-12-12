@@ -5,8 +5,9 @@
 #include <FastAccelStepper.h>
 #include "config.h"
 
-enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_FAULT_COMM, ST_ESTOP };
-static const char* STATE_NAME[] = {"NEEDS_HOME", "READY", "MOVING", "FAULT_COMM", "ESTOP"};
+// MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
+enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_ESTOP };
+static const char* STATE_NAME[] = {"NEEDS_HOME", "READY", "MOVING", "JOGGING", "FAULT_COMM", "ESTOP"};
 
 static FastAccelStepperEngine engine;
 static FastAccelStepper* st[3];
@@ -14,6 +15,7 @@ static FastAccelStepper* st[3];
 static State state = ST_NEEDS_HOME;
 static bool homed = false;          // ZERO komutu alındı mı
 static bool motorsEnabled = false;
+static bool moveActive = false;     // MOVEJ sürüyor
 static uint8_t speedPct = 100;
 static uint32_t lastHbMs = 0;
 static bool hbSeen = false;
@@ -28,30 +30,76 @@ static bool jogActive(uint32_t now) {
   return false;
 }
 
-static float stepDeg(int i) { return st[i]->getCurrentPosition() / STEPS_PER_DEG; }
+// ---------------- Yörünge durumu ----------------
+// Noktaların tamamı hareket başlamadan yüklenir ve denetlenir: yolda veri kesilmesi hareketi bozmaz.
+enum TrajPhase : uint8_t { TR_IDLE, TR_LOADING, TR_PRIME, TR_RUN };
+static TrajPhase trajPhase = TR_IDLE;
+static float traj[TRAJ_MAX][3];
+static int trajN = 0, trajCount = 0;
+static float trajDt = 0.05f;               // s
+static float trajT = 0, trajRate = 1;      // yörünge zamanı ve zaman çarpanı
+static bool trajHold = false, trajKicked = false, trajLast = false;
+static bool slicePending[3] = {false};
+static int32_t sliceTarget[3] = {0};
+static int32_t sliceDebt[3] = {0};
+static int slicesQueued = 0;
+static int primeStep = 0;
+// FastAccelStepper, forceStop() sonrası rampa çalışana dek zamanlı komutları sessizce yok sayar.
+static bool needPrime = false;
+
+static bool trajActive() { return trajPhase == TR_PRIME || trajPhase == TR_RUN; }
+
+static bool anyRunning() {
+  if (trajActive()) return true;
+  for (int i = 0; i < 3; i++) if (st[i]->isRunning()) return true;
+  return false;
+}
+
+static float stepDeg(int i) { return st[i]->getCurrentPosition() / stepsPerDeg(i); }
+static int32_t degToSteps(int i, float deg) { return (int32_t)lroundf(deg * stepsPerDeg(i)); }
+
+static void stopAll(bool hard) {
+  bool tr = trajActive();
+  for (int i = 0; i < 3; i++) {
+    if (hard && tr) st[i]->forceStopAndNewPosition(st[i]->getCurrentPosition());   // zamanlı kuyruğu da boşaltır
+    else if (hard) st[i]->forceStop();
+    else if (!tr) st[i]->stopMove();
+    jogVel[i] = 0;
+  }
+  if (hard) needPrime = true;
+  if (tr && !hard && trajPhase == TR_RUN) trajHold = true;   // yol üstünde kalarak yavaşla
+  else trajPhase = TR_IDLE;
+  moveActive = false;
+}
+
+// Enkoder yok: konumun güvenilmez olduğu her durumda referans düşürülür.
+static void loseReference(const char* why) {
+  if (!homed) return;
+  homed = false;
+  Serial.printf("WARN HOME_LOST %s\n", why);
+}
 
 static void setEnable(bool on) {
+  if (!on) {
+    stopAll(true);
+    if (motorsEnabled) loseReference("DISABLED");   // tork yok: kol kayabilir
+  }
   motorsEnabled = on;
   digitalWrite(EN_PIN, on ? LOW : HIGH);   // aktif LOW
 }
 
-static void stopAll(bool hard) {
-  for (int i = 0; i < 3; i++) {
-    if (hard) st[i]->forceStop(); else st[i]->stopMove();
-    jogVel[i] = 0;
-  }
-}
-
 static void applySpeed(int i, float degPerSec, float accDegS2) {
-  uint32_t hz = (uint32_t)max(1.0f, degPerSec * STEPS_PER_DEG);
+  uint32_t hz = (uint32_t)max(1.0f, degPerSec * stepsPerDeg(i));
   st[i]->setSpeedInHz(hz);
-  st[i]->setAcceleration((uint32_t)max(1.0f, accDegS2 * STEPS_PER_DEG));
+  st[i]->setAcceleration((uint32_t)max(1.0f, accDegS2 * stepsPerDeg(i)));
 }
 
 static void triggerEstop(const char* why) {
-  stopAll(true);                 // P0: anında dur
+  bool wasRunning = anyRunning();
+  stopAll(true);                 // P0: anında dur (tork tutulur)
   state = ST_ESTOP;
   Serial.printf("ALARM ESTOP %s\n", why);
+  if (wasRunning) loseReference("ESTOP");   // rampasız duruşta adım kaçabilir
 }
 
 static void triggerCommFault() {
@@ -63,28 +111,40 @@ static void triggerCommFault() {
 static bool latched() { return state == ST_ESTOP || state == ST_FAULT_COMM; }
 
 // ---------------- Jog ----------------
-static void setJog(int j, float v, uint32_t ttl, uint32_t now) {
+// Homing sonrası jog, limite giden bir konum hareketidir: rampa üreteci limitte tam durur, aşmaz.
+static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 1.0f) {
   v = constrain(v, -1.0f, 1.0f);
+  if (homed && ((v > 0 && stepDeg(j) >= MAX_DEG[j]) || (v < 0 && stepDeg(j) <= MIN_DEG[j]))) {
+    st[j]->stopMove(); jogVel[j] = 0; return;
+  }
   ttl = min(ttl, JOG_TTL_MAX_MS);
   jogVel[j] = v;
   jogEndMs[j] = now + ttl;
   if (v == 0) { st[j]->stopMove(); return; }
   float pct = speedPct / 100.0f;
-  applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct, MAX_ACC_DEG_S2[j] * pct);
-  if (v > 0) st[j]->runForward(); else st[j]->runBackward();
+  // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~0.5°)
+  applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct, MAX_ACC_DEG_S2[j] * accScale);
+  if (homed) st[j]->moveTo(degToSteps(j, v > 0 ? MAX_DEG[j] : MIN_DEG[j]));
+  else if (v > 0) st[j]->runForward();
+  else st[j]->runBackward();
 }
 
 static void jogService(uint32_t now) {
   for (int j = 0; j < 3; j++) {
     if (jogVel[j] == 0) continue;
-    if ((int32_t)(jogEndMs[j] - now) <= 0) { st[j]->stopMove(); jogVel[j] = 0; continue; }
-    if (homed) {                                  // soft limit (konum ancak homing sonrası bilinir)
-      float d = stepDeg(j);
-      if ((jogVel[j] > 0 && d >= MAX_DEG[j]) || (jogVel[j] < 0 && d <= MIN_DEG[j])) {
-        st[j]->stopMove(); jogVel[j] = 0;
-      }
-    }
+    if ((int32_t)(jogEndMs[j] - now) <= 0) { st[j]->stopMove(); jogVel[j] = 0; }
   }
+}
+
+// XYZ jog: üç eklem birlikte. Biri limitteyse hepsi durur (uç çizgiden sapmasın).
+static void setJogV(const float* v, uint32_t ttl, uint32_t now) {
+  float peak = 0;
+  for (int j = 0; j < 3; j++) {
+    peak = max(peak, fabsf(v[j]));
+    if ((v[j] > 0 && stepDeg(j) >= MAX_DEG[j]) || (v[j] < 0 && stepDeg(j) <= MIN_DEG[j])) { stopAll(false); return; }
+  }
+  for (int j = 0; j < 3; j++)                           // ivme hızla orantılı: eklemler birlikte hızlanır/durur
+    setJog(j, v[j], ttl, now, peak > 0 ? max(0.02f, fabsf(v[j]) / peak) : 1.0f);
 }
 
 // ---------------- Joystick (elle jog / homing) ----------------
@@ -94,6 +154,7 @@ static bool joyLastSw = true;
 static uint32_t joyDebounce = 0;
 
 static void joystickService(uint32_t now) {
+  if (!JOYSTICK_ENABLED) return;
   bool sw = digitalRead(JOY_SW);
   if (!sw && joyLastSw && now - joyDebounce > 250) {
     joySel = (joySel + 1) % 3;
@@ -101,7 +162,7 @@ static void joystickService(uint32_t now) {
     Serial.printf("JOY SEL J%d\n", joySel + 1);
   }
   joyLastSw = sw;
-  if (latched() || jogActive(now) || !motorsEnabled) return;   // PC jog varsa joystick devre dışı
+  if (latched() || moveActive || trajActive() || jogActive(now) || !motorsEnabled) return;   // PC hareketi varsa joystick devre dışı
   int d = analogRead(JOY_Y) - joyCenter;
   if (abs(d) < JOY_DEADZONE) return;
   setJog(joySel, constrain(d / 2000.0f, -1.0f, 1.0f), JOG_TTL_DEFAULT, now);
@@ -109,7 +170,7 @@ static void joystickService(uint32_t now) {
 
 // ---------------- Komutlar ----------------
 static void reply(bool ok, const char* msg = "") {
-  Serial.printf(ok ? "OK %s\n" : "ERR %s\n", msg);
+  Serial.printf("%s %s\n", ok ? "OK" : "ERR", msg);
 }
 
 static void doMoveJ(float* a, int n) {
@@ -117,6 +178,7 @@ static void doMoveJ(float* a, int n) {
   if (!homed) { reply(false, "NOT_HOMED"); return; }
   if (!motorsEnabled) { reply(false, "DISABLED"); return; }
   if (n != 3) { reply(false, "ARGS"); return; }
+  if (anyRunning()) { reply(false, "BUSY"); return; }
   for (int i = 0; i < 3; i++)                      // SafetyValidator: soft limit
     if (a[i] < MIN_DEG[i] || a[i] > MAX_DEG[i]) { reply(false, "SOFT_LIMIT"); return; }
 
@@ -126,13 +188,123 @@ static void doMoveJ(float* a, int n) {
     tMax = max(tMax, dist[i] / (MAX_VEL_DEG_S[i] * pct));
   }
   for (int i = 0; i < 3; i++) {
-    if (dist[i] < 0.01f) continue;
+    if (dist[i] < 0.005f) continue;
     float v = tMax > 0 ? dist[i] / tMax : MAX_VEL_DEG_S[i] * pct;   // aynı anda varış
     float scale = v / (MAX_VEL_DEG_S[i] * pct);
     applySpeed(i, v, MAX_ACC_DEG_S2[i] * pct * scale);
-    st[i]->moveTo((int32_t)lroundf(a[i] * STEPS_PER_DEG));
+    st[i]->moveTo(degToSteps(i, a[i]));
+    moveActive = true;
   }
   reply(true, "MOVEJ");
+}
+
+// ---------------- Yörünge (MoveL) ----------------
+static float hermite(int k, float u, int j) {
+  float p0 = traj[k][j], p1 = traj[k + 1][j];
+  float m0 = k > 0 ? (p1 - traj[k - 1][j]) * 0.5f : 0.0f;
+  float m1 = k + 2 < trajN ? (traj[k + 2][j] - p0) * 0.5f : 0.0f;
+  float u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * p1 + (u3 - u2) * m1;
+}
+
+static void trajBegin(float* a, int n) {
+  if (!homed) { reply(false, "NOT_HOMED"); return; }
+  if (!motorsEnabled) { reply(false, "DISABLED"); return; }
+  if (anyRunning()) { reply(false, "BUSY"); return; }
+  if (n != 2 || a[0] < 2 || a[0] > TRAJ_MAX || a[1] < 20 || a[1] > 200) { reply(false, "ARGS"); return; }
+  trajN = (int)a[0]; trajDt = a[1] / 1000.0f; trajCount = 0;
+  trajPhase = TR_LOADING;
+  reply(true, "TRAJ");
+}
+
+static void trajPoint(float* a, int n) {                  // TP i j1 j2 j3 (yanıt yalnızca hatada)
+  if (trajPhase != TR_LOADING) return;                    // iptal edilmiş yükleme: sessizce at
+  if (n != 4 || (int)a[0] != trajCount || trajCount >= trajN) { trajPhase = TR_IDLE; reply(false, "TRAJ_DATA"); return; }
+  for (int i = 0; i < 3; i++)
+    if (a[i + 1] < MIN_DEG[i] || a[i + 1] > MAX_DEG[i]) { trajPhase = TR_IDLE; reply(false, "SOFT_LIMIT"); return; }
+  for (int i = 0; i < 3; i++) traj[trajCount][i] = a[i + 1];
+  trajCount++;
+}
+
+static void trajRun() {
+  if (trajPhase != TR_LOADING || trajCount != trajN) { trajPhase = TR_IDLE; reply(false, "TRAJ_DATA"); return; }
+  if (anyRunning()) { trajPhase = TR_IDLE; reply(false, "BUSY"); return; }
+  for (int i = 0; i < 3; i++) {
+    if (fabsf(traj[0][i] - stepDeg(i)) > 0.1f) { trajPhase = TR_IDLE; reply(false, "TRAJ_START"); return; }
+    float prev = 0;
+    for (int k = 1; k <= trajN; k++) {                    // hız ve ivme denetimi (baş ve son hız 0)
+      float d = k < trajN ? traj[k][i] - traj[k - 1][i] : 0;
+      if (fabsf(d) / trajDt > MAX_VEL_DEG_S[i] * 1.05f ||
+          fabsf(d - prev) / (trajDt * trajDt) > MAX_ACC_DEG_S2[i] * 1.25f + 2.0f) {
+        trajPhase = TR_IDLE; reply(false, "TRAJ_SPEED"); return;
+      }
+      prev = d;
+    }
+  }
+  trajT = 0; trajRate = 1; trajHold = trajKicked = trajLast = false;
+  for (int i = 0; i < 3; i++) { slicePending[i] = false; sliceDebt[i] = 0; }
+  slicesQueued = 0;
+  primeStep = needPrime ? 0 : 3;
+  trajPhase = TR_PRIME;
+  moveActive = true;
+  reply(true, "TRUN");
+}
+
+// Sert duruş sonrası 1 mikro adım ileri-geri (0.003°) rampa ile: kütüphane kuyruğu yeniden kabul eder.
+static void trajPrime() {
+  for (int i = 0; i < 3; i++) if (st[i]->isRunning()) return;
+  if (primeStep >= 2) { needPrime = false; trajPhase = TR_RUN; return; }
+  for (int i = 0; i < 3; i++) {
+    applySpeed(i, 1.0f, MAX_ACC_DEG_S2[i]);
+    st[i]->moveTo(st[i]->getCurrentPosition() + (primeStep == 0 ? 1 : -1));
+  }
+  primeStep++;
+}
+
+static void trajService() {
+  if (trajPhase == TR_PRIME) { trajPrime(); return; }
+  if (trajPhase != TR_RUN) return;
+  const uint32_t tick = TRAJ_SLICE_MS * (TICKS_PER_S / 1000);
+  for (int guard = 0; guard < 8; guard++) {
+    bool pending = false;
+    for (int i = 0; i < 3; i++) {
+      if (!slicePending[i]) continue;
+      int32_t steps = sliceTarget[i] - st[i]->getPositionAfterCommandsCompleted();
+      uint32_t actual = 0;
+      uint32_t dur = tick + sliceDebt[i];                 // tamsayı yuvarlama farkı sonraki dilime eklenir
+      int8_t r = st[i]->moveTimed((int16_t)steps, dur, &actual, trajKicked);
+      if (r == MOVE_TIMED_OK || r == MOVE_TIMED_EMPTY) { slicePending[i] = false; sliceDebt[i] = (int32_t)(dur - actual); }
+      else if (r < 0) { triggerEstop("TRAJ"); return; }
+      else pending = true;                                // kuyruk dolu: sonraki turda
+    }
+    if (pending) return;
+    if (!trajKicked && (slicesQueued >= 3 || trajLast)) {  // üç eksenin kuyruğu dolu: birlikte başlat
+      for (int i = 0; i < 3; i++) st[i]->moveTimed(0, 0, nullptr, true);
+      trajKicked = true;
+    }
+    if (trajLast) {
+      for (int i = 0; i < 3; i++) if (st[i]->isRunning()) return;
+      trajPhase = TR_IDLE;
+      return;
+    }
+    if (trajKicked) {
+      bool low = false;
+      for (int i = 0; i < 3; i++) if (!st[i]->hasTicksInQueue(TRAJ_AHEAD_MS * (TICKS_PER_S / 1000))) low = true;
+      if (!low) return;
+    }
+    // sonraki dilim
+    const float dt = TRAJ_SLICE_MS / 1000.0f, tEnd = (trajN - 1) * trajDt;
+    if (trajHold) trajRate = max(0.0f, trajRate - TRAJ_HOLD_RATE * dt);
+    trajT = min(tEnd, trajT + trajRate * dt);
+    int k = min((int)(trajT / trajDt), trajN - 2);
+    float u = min(1.0f, trajT / trajDt - k);
+    for (int i = 0; i < 3; i++) {
+      sliceTarget[i] = degToSteps(i, hermite(k, u, i));
+      slicePending[i] = true;
+    }
+    if (trajT >= tEnd || trajRate <= 0) trajLast = true;
+    slicesQueued++;
+  }
 }
 
 static void handleLine(char* line) {
@@ -140,15 +312,23 @@ static void handleLine(char* line) {
   char* cmd = strtok(line, " \t\r");
   if (!cmd) return;
   for (char* p = cmd; *p; p++) *p = toupper(*p);
-  float arg[8]; int n = 0;
+  float arg[8]; int n = 0; bool argsOk = true;
   while (n < 8) {
     char* t = strtok(nullptr, " \t\r");
     if (!t) break;
-    arg[n++] = atof(t);
+    char* end;
+    arg[n] = strtof(t, &end);
+    if (*end || !isfinite(arg[n])) argsOk = false;      // "1O", "nan", "inf" sessizce 0 sayılmaz
+    n++;
   }
 
   if (!strcmp(cmd, "HB")) { lastHbMs = now; hbSeen = true; return; }          // sessiz
   if (!strcmp(cmd, "ESTOP")) { triggerEstop("CMD"); return; }
+  if (!argsOk) { reply(false, "ARGS"); return; }
+  if (!strcmp(cmd, "BYE")) {                           // HMI düzgün ayrılıyor: dur, watchdog'u bırak
+    if (!latched()) stopAll(false);
+    hbSeen = false; tlmPeriodMs = 0; reply(true, "BYE"); return;
+  }
   if (!strcmp(cmd, "STOP")) { stopAll(false); reply(true, "STOP"); return; }
   if (!strcmp(cmd, "CLEAR")) {
     if (HW_ESTOP_ENABLED && digitalRead(ESTOP_PIN) == HIGH) { reply(false, "HW_ESTOP_PRESSED"); return; }
@@ -165,44 +345,71 @@ static void handleLine(char* line) {
     reply(true, "SPEED"); return;
   }
 
+  // Gücü kesmek alarmda da serbest
+  if (!strcmp(cmd, "EN") && n >= 1 && arg[0] == 0) { setEnable(false); reply(true, "EN"); return; }
+
+  if (trajPhase == TR_LOADING && strcmp(cmd, "TP") && strcmp(cmd, "TRUN")) trajPhase = TR_IDLE;   // araya giren komut yüklemeyi iptal eder
+
   // Aşağıdakiler kilitli alarmda bloklanır
   if (latched()) { reply(false, "LATCHED"); return; }
 
-  if (!strcmp(cmd, "EN") && n >= 1) { setEnable(arg[0] != 0); reply(true, "EN"); return; }
+  if (!strcmp(cmd, "EN") && n >= 1) { setEnable(true); reply(true, "EN"); return; }
   if (!strcmp(cmd, "ZERO")) {
-    for (int i = 0; i < 3; i++) st[i]->setCurrentPosition(0);
+    if (!motorsEnabled) { reply(false, "DISABLED"); return; }
+    if (anyRunning()) { reply(false, "BUSY"); return; }
+    if (n != 0 && n != 3) { reply(false, "ARGS"); return; }
+    // ZERO: kol dik sıfır pozunda. ZERO j1 j2 j3: kol şu an bu açılarda (ör. kayıtlı home pozu).
+    for (int i = 0; i < 3; i++)
+      if (n == 3 && (arg[i] < MIN_DEG[i] || arg[i] > MAX_DEG[i])) { reply(false, "SOFT_LIMIT"); return; }
+    for (int i = 0; i < 3; i++) st[i]->setCurrentPosition(n == 3 ? degToSteps(i, arg[i]) : 0);
     homed = true; state = ST_READY; reply(true, "ZERO"); return;
   }
   if (!strcmp(cmd, "JOG") && n >= 2) {
     int j = (int)arg[0] - 1;
     if (j < 0 || j > 2) { reply(false, "JOINT"); return; }
     if (!motorsEnabled) { reply(false, "DISABLED"); return; }
-    setJog(j, arg[1], n >= 3 ? (uint32_t)arg[2] : JOG_TTL_DEFAULT, now);
+    if (moveActive || trajActive()) { reply(false, "BUSY"); return; }
+    setJog(j, arg[1], n >= 3 ? (uint32_t)constrain(arg[2], 0.0f, (float)JOG_TTL_MAX_MS) : JOG_TTL_DEFAULT, now);
     return;                                                              // jog tick'e yanıt verilmez
   }
+  if (!strcmp(cmd, "JOGV") && n >= 3) {
+    if (!homed) { reply(false, "NOT_HOMED"); return; }
+    if (!motorsEnabled) { reply(false, "DISABLED"); return; }
+    if (moveActive || trajActive()) { reply(false, "BUSY"); return; }
+    setJogV(arg, n >= 4 ? (uint32_t)constrain(arg[3], 0.0f, (float)JOG_TTL_MAX_MS) : JOG_TTL_DEFAULT, now);
+    return;
+  }
   if (!strcmp(cmd, "MOVEJ")) { doMoveJ(arg, n); return; }
+  if (!strcmp(cmd, "TRAJ")) { trajBegin(arg, n); return; }
+  if (!strcmp(cmd, "TP")) { trajPoint(arg, n); return; }
+  if (!strcmp(cmd, "TRUN")) { trajRun(); return; }
   reply(false, "UNKNOWN");
 }
 
 static void readSerial() {
-  static char buf[96]; static uint8_t len = 0;
+  static char buf[96]; static uint8_t len = 0; static bool overflow = false;
   while (Serial.available()) {
     char c = Serial.read();
-    if (c == '\n') { buf[len] = 0; handleLine(buf); len = 0; }
+    if (c == '\n') {
+      buf[len] = 0;
+      if (overflow) reply(false, "LINE_TOO_LONG"); else handleLine(buf);
+      len = 0; overflow = false;
+    }
     else if (len < sizeof(buf) - 1) buf[len++] = c;
-    else len = 0;                                                        // taşma: satırı at
+    else overflow = true;                                                // taşan satırın tamamı atılır
   }
 }
 
-// T,ms,durum,j1,j2,j3,en,homed
+// T,ms,durum,j1,j2,j3,en,homed,speed
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
-  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d\n", (unsigned long)now, STATE_NAME[state],
-                stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed);
+  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u\n", (unsigned long)now, STATE_NAME[state],
+                stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
 }
 
 void setup() {
+  Serial.setRxBufferSize(2048);                                          // TP satırları peş peşe gelir
   Serial.begin(115200);
   pinMode(EN_PIN, OUTPUT); digitalWrite(EN_PIN, HIGH);                   // sürücüler kapalı başlar
   pinMode(JOY_SW, INPUT_PULLUP);
@@ -213,11 +420,14 @@ void setup() {
   engine.init();
   for (int i = 0; i < 3; i++) {
     st[i] = engine.stepperConnectToPin(STEP_PIN[i]);
+    if (!st[i]) {                                                        // sürücüler kapalı kalır
+      for (;;) { Serial.printf("ALARM STEPPER_INIT J%d\n", i + 1); delay(1000); }
+    }
     st[i]->setDirectionPin(DIR_PIN[i], !DIR_INVERT[i]);
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
     applySpeed(i, MAX_VEL_DEG_S[i] * 0.5f, MAX_ACC_DEG_S2[i]);
   }
-  Serial.println("BOOT robot-kol fw0.2 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.5 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
 }
 
 void loop() {
@@ -230,11 +440,14 @@ void loop() {
 
   if (!latched()) joystickService(now);
   jogService(now);
+  trajService();
 
   if (!latched()) {
-    bool moving = jogActive(now);
-    for (int i = 0; i < 3; i++) moving |= st[i]->isRunning();
-    state = !homed && !moving ? ST_NEEDS_HOME : (moving ? ST_MOVING : ST_READY);
+    bool running = anyRunning();
+    if (!running) moveActive = false;
+    if (moveActive) state = ST_MOVING;
+    else if (running || jogActive(now)) state = ST_JOGGING;
+    else state = homed ? ST_READY : ST_NEEDS_HOME;
   }
   telemetry(now);
 }

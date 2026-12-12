@@ -1,67 +1,106 @@
-import math, random
+import json
+import os
+import random
+
 import numpy as np
-from robot_hmi.kinematics import KinematicModel, JointMap
+import pytest
+
 from robot_hmi.config import JOINTS
+from robot_hmi.kinematics import JointMap, KinematicModel, load_model, save_model
 
 
 def test_fk_zero_pose():
     m = KinematicModel()
     r = m.fk([0, 0, 0])
-    # q=0: omuz dik yukarı, kol tamamen dikey -> TCP tam tepede
-    assert np.allclose(r.base, [0, 0, 0])
-    assert abs(r.shoulder[2] - m.h1) < 1e-6
+    assert np.allclose(r.base, [0, 0, 0]) and abs(r.shoulder[2] - m.h1) < 1e-6
     assert abs(r.tcp[0]) < 1e-6 and abs(r.tcp[1]) < 1e-6
     assert abs(r.tcp[2] - (m.h1 + m.l2 + m.l3)) < 1e-6
 
 
 def test_fk_shoulder_horizontal():
     m = KinematicModel()
-    # q2=90 -> üst kol ileri yatay (+X)
     r = m.fk([0, 90, 0])
     assert abs(r.elbow[0] - m.l2) < 1e-6 and abs(r.elbow[2] - m.h1) < 1e-6
 
 
 def test_ik_fk_roundtrip_random():
-    m = KinematicModel()
+    m = KinematicModel(clearance=-1e9)            # zemin denetimi kapalı: saf matematik
     rng = random.Random(42)
-    tested = ok = 0
     for _ in range(2000):
         q = [rng.uniform(j.min_deg, j.max_deg) for j in JOINTS]
         tcp = m.tcp(q)
-        tested += 1
         sol = m.ik(tcp, q_init_motor=q)
         assert sol is not None, f"çözüm yok q={q}"
-        err = np.linalg.norm(m.tcp(sol) - tcp)
-        assert err < 0.5, f"IK residual {err:.3f} mm > 0.5"
-        ok += 1
-    assert ok == tested
+        assert np.linalg.norm(m.tcp(sol) - tcp) < 0.5
 
 
-def test_ik_unreachable():
+def test_ik_with_offset_and_sign_roundtrip():
+    m = KinematicModel(a1=20, clearance=-1e9,
+                       maps=(JointMap(-1, 5), JointMap(1, -10), JointMap(-1, 3)))
+    rng = random.Random(7)
+    for _ in range(300):
+        q = [rng.uniform(j.min_deg + 15, j.max_deg - 15) for j in JOINTS]
+        sol = m.ik(m.tcp(q), q)
+        assert sol is not None and np.linalg.norm(m.tcp(sol) - m.tcp(q)) < 0.5
+
+
+def test_elbow_up_down_labels_are_geometric():
     m = KinematicModel()
-    far = m.max_reach() + m.h1 + 100
-    assert m.ik([far, 0, 0], [0, 0, 0]) is None
+    target = [200.0, 0.0, 450.0]
+    up = m.ik_solve(target, [0, 0, 0], "up")
+    down = m.ik_solve(target, [0, 0, 0], "down")
+    assert up.solution and down.solution
+    for r in (up, down):
+        assert np.linalg.norm(m.tcp(r.solution) - target) < 0.5
+    # "yukarı" çözümde dirsek, "aşağı" çözümdekinden yüksekte
+    assert m.fk(up.solution).elbow[2] > m.fk(down.solution).elbow[2]
+    assert up.elbow == "up" and down.elbow == "down"
+
+
+def test_elbow_unavailable_reports_instead_of_silently_switching():
+    m = KinematicModel()
+    target = [300.0, 0.0, 163.0]                  # yalnızca bir dirsek çözümü limitler içinde
+    r_up, r_down = m.ik_solve(target, [0, 0, 0], "up"), m.ik_solve(target, [0, 0, 0], "down")
+    assert (r_up.solution is None) != (r_down.solution is None)
+    bad = r_up if r_up.solution is None else r_down
+    assert "deneyin" in bad.reason
+
+
+def test_ik_unreachable_and_floor_reasons():
+    m = KinematicModel()
+    far = m.ik_solve([m.max_reach() + m.h1 + 100, 0, 0], [0, 0, 0])
+    assert far.solution is None and "Erişim" in far.reason
+    low = m.ik_solve([250, 0, 5], [0, 0, 0])
+    assert low.solution is None and "Zemin" in low.reason
 
 
 def test_ik_nearest_solution():
     m = KinematicModel()
-    tcp = m.tcp([30, 40, -50])
-    sol = m.ik(tcp, q_init_motor=[30, 40, -50])
-    assert sol is not None
-    assert np.linalg.norm(m.tcp(sol) - tcp) < 0.5
+    q = [30, 40, -50]
+    sol = m.ik(m.tcp(q), q_init_motor=q)
+    assert sol is not None and np.allclose(sol, q, atol=1e-6)
 
 
 def test_jointmap_sign_offset_roundtrip():
-    m = KinematicModel(maps=(JointMap(sign=-1, offset_deg=10),
-                             JointMap(sign=1, offset_deg=-5),
-                             JointMap(sign=-1, offset_deg=0)))
+    m = KinematicModel(maps=(JointMap(-1, 10), JointMap(1, -5), JointMap(-1, 0)))
     for deg in ([0, 0, 0], [15, -20, 33]):
-        back = m.to_motor(list(m.to_model(deg)))
-        assert np.allclose(back, deg, atol=1e-9)
+        assert np.allclose(m.to_motor(list(m.to_model(deg))), deg, atol=1e-9)
 
 
-def test_config_json_roundtrip():
-    import json
-    m = KinematicModel(h1=160, l2=240, l3=185)
+def test_config_json_roundtrip_and_validation():
+    m = KinematicModel(h1=160, l2=240, l3=185, floor_z=-5, clearance=10)
     m2 = KinematicModel.from_dict(json.loads(m.to_json()))
-    assert (m2.h1, m2.l2, m2.l3) == (160, 240, 185)
+    assert (m2.h1, m2.l2, m2.l3, m2.floor_z, m2.clearance) == (160, 240, 185, -5, 10)
+    for bad in ({"l2": -1}, {"h1": "nan"}, {"maps": [{"sign": 2}, {}, {}]}, {"maps": [{}]}, {"home": [0, 95, 0]}, {"home": [0]}):
+        with pytest.raises(ValueError):
+            KinematicModel.from_dict(bad)
+
+
+def test_save_load_user_config_and_fallback(tmp_path):
+    p = str(tmp_path / "robot_config.json")
+    save_model(KinematicModel(l3=175), p)
+    assert load_model(p).l3 == 175
+    assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]        # atomik: artık dosya yok
+    with open(p, "w") as f:
+        f.write('{"l2": -5}')
+    assert load_model(p).l2 == 246.0                                          # bozuk dosya: varsayılan
