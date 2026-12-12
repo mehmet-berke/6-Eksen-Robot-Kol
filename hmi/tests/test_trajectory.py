@@ -165,8 +165,8 @@ def test_old_firmware_is_reported_once(rig):
     orig = m.write
     m.write = lambda t: orig("XX" if t.split()[0] in ("TRAJ", "JOGV") else t)
     assert c.move_l(c.model.tcp(START) + [10, 0, 0]).ok
-    assert w(lambda: any("fw0.5" in e.text for e in ev.history())) and not st.snapshot().loading
-    assert "fw0.5" in c.jog_xyz(0, 1).reason and c.move_j([0, 20, 55]).ok
+    assert w(lambda: any("fw0.6" in e.text for e in ev.history())) and not st.snapshot().loading
+    assert "fw0.6" in c.jog_xyz(0, 1).reason and c.move_j([0, 20, 55]).ok
 
 
 def test_program_with_move_l(rig, tmp_path):

@@ -145,7 +145,7 @@ class _SimJoint:
 
 
 class MockRobotTransport(ITransport):
-    """Firmware fw0.5 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
+    """Firmware fw0.6 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
 
     Fault injection: drop_heartbeat, pull_cable(), reboot().
     """
@@ -164,7 +164,7 @@ class MockRobotTransport(ITransport):
         self._reset()
         self._open = True
         self._cable_pulled = False
-        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.6 NEEDS_HOME")
 
     def close(self) -> None:
         self._open = False
@@ -191,7 +191,7 @@ class MockRobotTransport(ITransport):
     def reboot(self) -> None:
         """ESP32 yeniden başlaması (brown-out, reset butonu)."""
         self._reset()
-        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.6 NEEDS_HOME")
 
     # -- iç durum --------------------------------------------------------
     def _check(self):

@@ -13,14 +13,17 @@ constexpr uint8_t JOY_Y        = 35;             // joystick (elle jog / homing)
 constexpr uint8_t JOY_SW       = 23;             // eklem seçimi
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
-// Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır)
-// Masaüstü testi derlerken -DHW_ESTOP_ENABLED=true verir.
+// Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
+// Buton bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-estop -t upload`.
 #ifndef HW_ESTOP_ENABLED
 #define HW_ESTOP_ENABLED false
 #endif
 
 // Joystick takılı DEĞİLSE false kalmalı: GPIO35 boşta yüzer, rastgele okuma motoru döndürür.
-constexpr bool JOYSTICK_ENABLED = false;
+// Joystick bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-joystick -t upload`.
+#ifndef JOYSTICK_ENABLED
+#define JOYSTICK_ENABLED false
+#endif
 
 // ---------------------------------------------------------------
 // MEKANİK

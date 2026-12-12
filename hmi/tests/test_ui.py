@@ -48,17 +48,30 @@ def pump(app, secs=0.1, until=None):
     return until() if until else True
 
 
+def click_until(app, btn, until, secs=4.0, msg=""):
+    """Butona, istenen durum oluşana dek basar.
+
+    Rehber butonları yalnızca Safety Gate izin verdiğinde etkinleşir; yavaş makinede ilk tık
+    buton henüz etkin değilken düşebilir ve sessizce kaybolur (yük altında kararsız testin sebebi).
+    """
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if btn.isEnabled():
+            QTest.mouseClick(btn, Qt.LeftButton)
+        if pump(app, 0.3, until):
+            return True
+    assert False, msg or f"{btn.text()!r} butonu beklenen durumu üretmedi"
+
+
 def bring_up(app, w):
     s = w.store.snapshot
     w.port_combo.setCurrentIndex(w.port_combo.findData("MOCK"))
     QTest.mouseClick(w.btn_connect, Qt.LeftButton)
-    assert pump(app, 3, lambda: s().has_tlm and not s().tlm_stale)
+    assert pump(app, 5, lambda: s().has_tlm and not s().tlm_stale), "MOCK telemetrisi gelmedi"
     assert w.control.steps[1].btn.isVisible()
-    QTest.mouseClick(w.control.steps[1].btn, Qt.LeftButton)            # Motorları aç
-    assert pump(app, 2, lambda: s().enabled)
+    click_until(app, w.control.steps[1].btn, lambda: s().enabled, msg="Motorları aç")
     pump(app, 0.1)
-    QTest.mouseClick(w.control.steps[2].btn, Qt.LeftButton)            # Kol home'da
-    assert pump(app, 2, lambda: s().homed)
+    click_until(app, w.control.steps[2].btn, lambda: s().homed, msg="Kol home'da")
     pump(app, 0.1)
     assert not w.control.setup.isVisible()                             # rehber tamamlandı
 
@@ -157,8 +170,7 @@ def test_program_teach_and_run(app, win):
     QTest.mouseClick(w.control.btn_teach, Qt.LeftButton)
     assert len(w.program.program.steps) == 2 and w.program.dirty
     pump(app, 0.1)
-    QTest.mouseClick(w.program.b_run, Qt.LeftButton)
-    assert pump(app, 1, lambda: w.ctl.runner.active)
+    click_until(app, w.program.b_run, lambda: w.ctl.runner.active, msg="Çalıştır")
     assert pump(app, 10, lambda: not w.ctl.runner.active)
     assert w.ctl.runner.cycles == 1 and all(abs(a - b) < 0.2 for a, b in zip(s().angles, (8, 4, 4)))
     path = os.path.join(os.environ["ROBOT_HMI_DATA"], "prog_test.json")

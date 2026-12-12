@@ -73,7 +73,7 @@ class TxQueue:
             return sum(len(q) for q in self._q)
 
 
-OLD_FW = "Cihaz yazılımı MoveL / XYZ jog desteklemiyor: fw0.5 yükleyin"
+OLD_FW = "Cihaz yazılımı MoveL / XYZ jog desteklemiyor: fw0.6 yükleyin"
 
 ALARM_TEXT = {
     "ESTOP": "ACİL DURUM (E-STOP) aktif",
@@ -510,7 +510,7 @@ class RobotController:
         self._zero_verify = False
         if self._zero_pose and any(abs(a - b) > 0.5 for a, b in zip(t.angles, self._zero_pose)):
             self.events.add("error", "Cihaz home pozunu uygulamadı (eski firmware). Ekrandaki poz yanlış: "
-                                     "fw0.5 yükleyip referansı yeniden alın")
+                                     "fw0.6 yükleyip referansı yeniden alın")
 
     def _on_tlm(self, t: pr.Telemetry):
         now = time.monotonic()

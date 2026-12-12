@@ -4,57 +4,33 @@ Derleyici: `ziglang` paketi (requirements-dev.txt) veya CXX ortam değişkeni. Y
 """
 import os
 import re
-import shutil
 import subprocess
 import sys
 
 import pytest
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-FW = os.path.join(ROOT, "firmware")
+from .fwsim import FW, ROOT, build
+
 SPD = 200 * 16 * 38.4 / 360.0      # adım/derece
-
-
-def _compiler():
-    if os.environ.get("CXX"):
-        return [os.environ["CXX"]]
-    try:
-        import ziglang  # noqa: F401
-        return [sys.executable, "-m", "ziglang", "c++"]
-    except ImportError:
-        pass
-    for c in ("g++", "clang++"):
-        if shutil.which(c):
-            return [c]
-    return None
 
 
 @pytest.fixture(scope="module")
 def sim(tmp_path_factory):
-    return _build(tmp_path_factory)
+    return _runner(tmp_path_factory)
 
 
 @pytest.fixture(scope="module")
 def sim_hw(tmp_path_factory):
     """Fiziksel E-STOP butonu takılı derleme."""
-    return _build(tmp_path_factory, "-DHW_ESTOP_ENABLED=true")
+    return _runner(tmp_path_factory, "-DHW_ESTOP_ENABLED=true")
 
 
-def _build(tmp_path_factory, *flags):
-    cxx = _compiler()
-    if not cxx:
-        pytest.skip("C++ derleyici yok (pip install ziglang)")
-    exe = str(tmp_path_factory.mktemp("fw") / ("fwsim.exe" if os.name == "nt" else "fwsim"))
-    r = subprocess.run(cxx + [*flags, "-std=c++17", "-O1", "-Wall", "-Werror", "-o", exe,
-                              os.path.join(FW, "test", "host", "sim_main.cpp"),
-                              "-I", os.path.join(FW, "test", "host")],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
+def _runner(tmp_path_factory, *flags):
+    exe = build(tmp_path_factory.mktemp("fw"), *flags)
 
     def run(script: str):
         out = subprocess.run([exe], input=script, capture_output=True, text=True, timeout=60).stdout
-        lines = out.splitlines()
-        return Run(lines)
+        return Run(out.splitlines())
     return run
 
 

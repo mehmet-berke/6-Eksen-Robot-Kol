@@ -1,32 +1,99 @@
 // Firmware'i (src/main.cpp) masaüstünde değiştirmeden çalıştırır.
-// stdin: her satır "<ms> <komut>" (komut boşsa yalnızca zaman ilerler). "<ms> !PIN <gpio> <değer>" pin seviyesi.
-// stdout: "<ms> <firmware satırı>" ve sonunda "END <ms> EN=<pin> <j1 adım> <j2> <j3>".
+//
+// Toplu (varsayılan) kip - senaryo testleri:
+//   stdin: her satır "<ms> <komut>" (komut boşsa yalnızca zaman ilerler). "<ms> !PIN <gpio> <değer>" pin seviyesi.
+//   stdout: "<ms> <firmware satırı>" ve sonunda "END <ms> EN=<pin> <j1 adım> <j2> <j3>".
+//
+// Etkileşimli kip ("-i") - gerçek HMI ile uçtan uca test:
+//   Simülasyon zamanı duvar saatini takip eder; stdin bloklamadan okunur, stdout satır satır akıtılır.
+//   Yani seri port gibi davranır: HMI'ın SerialTransport yerine bu süreç konulabilir (hmi/tests/fwsim.py).
+//   "!PIN <gpio> <değer>" satırı burada da çalışır (fiziksel E-STOP butonunu taklit etmek için).
 #include "Arduino.h"
 #include "FastAccelStepper.h"
 #include <iostream>
 #include <sstream>
 #include <vector>
+#include <cstring>
+#include <string>
+#ifndef _WIN32
+#include <poll.h>
+#include <unistd.h>
+#include <time.h>
+#endif
 
 namespace sim {
 uint32_t now_ms = 0;
 int pin_level[64] = {0};
 int analog_level[64] = {0};
 std::string rx, tx;
+bool raw_out = false;          // etkileşimli kip: zaman öneki yok, hemen akıtılır
 void emit(const std::string& s) {
   tx += s;
   size_t p;
   while ((p = tx.find('\n')) != std::string::npos) {
-    std::cout << now_ms << " " << tx.substr(0, p) << "\n";
+    if (raw_out) std::cout << tx.substr(0, p) << "\n" << std::flush;
+    else std::cout << now_ms << " " << tx.substr(0, p) << "\n";
     tx.erase(0, p + 1);
   }
+}
+
+// "!PIN <gpio> <değer>" -> pin seviyesi; başka satır -> firmware'in seri tamponuna
+bool feed(const std::string& c) {
+  if (c.empty()) return false;
+  if (c.rfind("!PIN", 0) == 0) { int pin, v; if (sscanf(c.c_str() + 4, "%d %d", &pin, &v) == 2) pin_level[pin] = v; return true; }
+  rx += c + "\n";
+  return false;
 }
 }
 FakeSerial Serial;
 
 #include "../../src/main.cpp"
 
-int main() {
+#ifndef _WIN32
+// Duvar saatini takip ederek 1 ms'lik adımlarla firmware'i sürer; stdin'i bloklamadan okur.
+static int interactive() {
+  sim::raw_out = true;
+  std::ios::sync_with_stdio(false);
+  setup();
+  auto wall_ms = []() -> uint64_t {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+  };
+  const uint64_t t0 = wall_ms();
+  std::string pending;
+  for (;;) {
+    struct pollfd pf = {0, POLLIN, 0};
+    if (poll(&pf, 1, 1) > 0 && (pf.revents & (POLLIN | POLLHUP))) {
+      char buf[512];
+      ssize_t n = read(0, buf, sizeof buf);
+      if (n <= 0) return 0;                                  // HMI portu kapattı
+      pending.append(buf, (size_t)n);
+      size_t p;
+      while ((p = pending.find('\n')) != std::string::npos) {
+        std::string line = pending.substr(0, p);
+        pending.erase(0, p + 1);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        sim::feed(line);
+      }
+    }
+    uint64_t target = wall_ms() - t0;
+    if (target - sim::now_ms > 500) sim::now_ms = (uint32_t)target;   // uzun duraklama: zamanı atla
+    while (sim::now_ms < target) {
+      sim::now_ms++;
+      for (auto* s : FastAccelStepperEngine::all()) s->step(0.001);
+      loop();
+    }
+  }
+}
+#endif
+
+int main(int argc, char** argv) {
   for (int& a : sim::analog_level) a = 4095;   // joystick takılı değil: pin rayda/yüzüyor
+#ifndef _WIN32
+  if (argc > 1 && !strcmp(argv[1], "-i")) return interactive();
+#else
+  (void)argc; (void)argv;
+#endif
   std::vector<std::pair<uint32_t, std::string>> ev;
   std::string line;
   while (std::getline(std::cin, line)) {
@@ -42,11 +109,7 @@ int main() {
   uint32_t end = ev.empty() ? 0 : ev.back().first;
   for (uint32_t t = 0; t <= end; t++) {
     sim::now_ms = t;
-    for (; k < ev.size() && ev[k].first <= t; k++) {
-      const std::string& c = ev[k].second;
-      if (c.rfind("!PIN", 0) == 0) { int pin, v; sscanf(c.c_str() + 4, "%d %d", &pin, &v); sim::pin_level[pin] = v; }
-      else if (!c.empty()) sim::rx += c + "\n";
-    }
+    for (; k < ev.size() && ev[k].first <= t; k++) sim::feed(ev[k].second);
     for (auto* s : FastAccelStepperEngine::all()) s->step(0.001);
     loop();
   }

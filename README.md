@@ -6,8 +6,8 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 | Bölüm | Sürüm / durum |
 |---|---|
-| Windows HMI | v1.2.1: jog, MoveJ, MoveL, program kaydet/oynat, 3B görünüm |
-| Firmware (ESP32) | fw0.6: 3 step eksen, yörünge yürütme, E-STOP |
+| Windows HMI | v1.2.2: jog, MoveJ, MoveL, program kaydet/oynat, 3B görünüm |
+| Firmware (ESP32) | fw0.6: 3 step eksen, yörünge yürütme, E-STOP; arayüzle uçtan uca test edildi |
 | Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır |
 | Mekanik | J1–J3 tasarımı son onay bekliyor; 38.4:1 redüktör |
 
@@ -25,7 +25,8 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 ```bash
 cd firmware
-pio run -t upload
+pio run -t upload                        # varsayılan: E-STOP butonu ve joystick bağlı değil
+pio run -e esp32dev-estop -t upload      # fiziksel E-STOP butonu bağlandıktan sonra
 ```
 
 Robotu ilk kez çalıştırmadan önce [bağlantı tablosunu](CLAUDE.md#bağlantı-tablosu-prototip-1-öneri) ve plandaki test sırasını izle.

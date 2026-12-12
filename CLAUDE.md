@@ -6,7 +6,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.2.1, firmware fw0.6, 113 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.2.2, firmware fw0.6, 133 test geçiyor.
+
+Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
 - **Şu anki aşama:** Aşama 0 (ölçü ve MOCK) ve Aşama 2 (parça temini) paralel.
 - **Kullanıcıdan beklenen:**
@@ -36,6 +38,13 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 - [x] fw0.5: yörünge yürütme (`TRAJ/TP/TRUN`) ve üç eklemli jog (`JOGV`).
 - [x] fw0.6: fiziksel E-STOP basılınca sürücüler kapanır, referans silinir.
 - [x] Firmware'in masaüstü simülasyonu ve otomatik testleri.
+
+**12 Aralık 2026: Uçtan uca doğrulama (HMI v1.2.2)**
+- [x] Firmware masaüstü simülasyonuna "gerçek seri port" kipi (`fwsim -i`): simülasyon saati duvar saatini takip eder, stdin/stdout seri hattı yerine geçer.
+- [x] Gerçek `RobotController` ile gerçek `src/main.cpp` arasında 20 test: bağlan/motor/home, MoveJ, MoveL (TRAJ/TP/TRUN yükleme), XYZ jog, dead-man jog, yazılım ve fiziksel E-STOP, kablo çekme, heartbeat kaybı, program oynatma.
+- [x] MOCK ile firmware sözleşme testi: aynı 22 komuta satır satır aynı yanıt (taklit kayarsa test kırılır).
+- [x] Derleme profilleri: fiziksel E-STOP ve joystick artık kaynak dosya düzenlemeden, profil seçerek açılıyor.
+- [x] Yük altında kararsız olan arayüz testi düzeltildi (buton etkinleşene dek basılır).
 
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
@@ -109,10 +118,10 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.6'yı yükle: `cd firmware && pio run -t upload`. Seri ekranda `BOOT robot-kol fw0.6` görünmeli.
+- [ ] (K) fw0.6'yı yükle: `cd firmware && pio run -t upload` (buton henüz bağlı değil: varsayılan `esp32dev` profili). Seri ekranda `BOOT robot-kol fw0.6` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
-- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, `HW_ESTOP_ENABLED` değerini `true` yapıp yeniden yükle (buton takılı değilken `true` sürekli alarm verir).
+- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `pio run -e esp32dev-estop -t upload` ile yeniden yükle (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
 - [ ] (K) Buton testi: bas → alarm, EN ~3.3 V; bırak → motorlar kendiliğinden açılmaz; CLEAR FAULT → Motorları aç → home ile geri gelir.
 - [ ] (K) Üç sürücünün Vref'ini ~1.1 V'a ayarla (0.11 Ω sense dirençli modül; kendi modülünü kontrol et).
 - **Bitti ölçütü:** yazılım ve fiziksel E-STOP ile USB çekme denemelerinin hepsi alarm veriyor.
@@ -165,7 +174,7 @@ flowchart LR
 - [ ] (C) Windows kurulum paketi.
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
-- [ ] (K) Joystick kullanılacak mı? Takılırsa `JOYSTICK_ENABLED = true`.
+- [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
 - [ ] (K) Lisans seç.
 
 ## Mekanik
@@ -362,15 +371,30 @@ Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick 
 
 ## Firmware (ESP32)
 
-PlatformIO, Arduino framework, FastAccelStepper. **Durum: derleniyor (RAM %13, Flash %23), masaüstü simülasyon testleri geçiyor, donanımda test edilmedi.** Pinler ve limitler öneri.
+PlatformIO, Arduino framework, FastAccelStepper. **Durum: derleniyor (RAM %13, Flash %23), masaüstü simülasyon ve uçtan uca testler geçiyor, donanımda test edilmedi.** Pinler ve limitler öneri.
 
-Masaüstü simülasyon: `firmware/test/host/` sahte Arduino + step modeliyle `src/main.cpp`'yi değiştirmeden derler; senaryolar `hmi/tests/test_firmware_sim.py` içinde (derleyici: `pip install ziglang`).
+### Derleme profilleri (`platformio.ini`)
 
-```bash
-cd firmware
-pio run -t upload
-pio device monitor        # 115200
-```
+Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **kaynak dosyada değer değiştirmek gerekmez**.
+
+| Komut | Ne zaman |
+|---|---|
+| `pio run -t upload` | Varsayılan (`esp32dev`): fiziksel E-STOP butonu ve joystick bağlı değil |
+| `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
+| `pio run -e esp32dev-joystick -t upload` | Joystick GPIO35/23'e bağlandıktan sonra |
+| `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
+| `pio device monitor` | Seri ekran, 115200 |
+
+Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler dört profilin de uyarısız derlendiğini denetler.
+
+### Masaüstü simülasyon ve uçtan uca test
+
+`firmware/test/host/` sahte bir Arduino + FastAccelStepper modeliyle `src/main.cpp`'yi **değiştirmeden** derler. İki kipi var:
+
+- **Toplu kip** — zaman etiketli senaryo dosyası çalıştırır; senaryolar `hmi/tests/test_firmware_sim.py` içinde.
+- **Etkileşimli kip (`-i`)** — simülasyon saati duvar saatini takip eder, stdin/stdout seri hat yerine geçer. `hmi/tests/fwsim.py` bunu bir `ITransport` olarak sarar, böylece **gerçek HMI gerçek firmware koduna** bağlanır (`hmi/tests/test_endtoend.py`): MoveJ, MoveL nokta yükleme, XYZ jog, dead-man jog, yazılım ve fiziksel E-STOP, kablo çekme, heartbeat kaybı ve program oynatma gerçek zamanlı sınanır.
+
+Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmware ile aynı komutlara **satır satır aynı yanıtı** verdiğini denetler: MOCK firmware'den kayarsa test kırılır. Derleyici: `pip install ziglang` (veya `CXX`). Etkileşimli kip POSIX ister; Windows'ta o testler atlanır, toplu kip çalışır.
 
 ### Davranış
 
@@ -513,7 +537,8 @@ hmi/robot_hmi/
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (113): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız), firmware simülasyonu
+hmi/tests/        pytest (133): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+                  firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
 
@@ -526,7 +551,7 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 3. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
 4. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
 5. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
-6. **Donanım E-Stop:** `HW_ESTOP_ENABLED = false`; acil durdurma şu an USB + yazılıma bağlı. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
+6. **Donanım E-Stop:** varsayılan profilde kapalı; acil durdurma şu an USB + yazılıma bağlı. Buton bağlanınca `esp32dev-estop` profili yüklenir. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
 7. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
 
 ## Eski plan (geçersiz)
