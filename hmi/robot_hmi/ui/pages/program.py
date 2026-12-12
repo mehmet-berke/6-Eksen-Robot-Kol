@@ -1,0 +1,431 @@
+"""Program sayfası: Teach & Playback (nokta kaydet, düzenle, kaydet/yükle, çalıştır)."""
+from __future__ import annotations
+
+import copy
+import os
+from typing import Optional
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
+                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QSplitter, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from ...config import JOINTS, data_dir
+from ...program import MOVE_TYPES, Program, Step
+from .. import icons, theme
+from ..viewer3d import Viewer3D
+from ..widgets import Card, label
+from .base import Ctx, Page
+
+MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
+
+
+def _btn(text, icon=None, obj="", tip=""):
+    b = QPushButton(text)
+    if icon:
+        b.setIcon(icons.icon(icon, theme.TEXT_DIM))
+    if obj:
+        b.setObjectName(obj)
+    if tip:
+        b.setToolTip(tip)
+    b.setFocusPolicy(Qt.NoFocus)
+    return b
+
+
+class ProgramPage(Page):
+    def __init__(self, ctx: Ctx):
+        super().__init__(ctx)
+        self.program = Program()
+        self.path: Optional[str] = None
+        self.dirty = False
+        self._last_run_key = None
+
+        h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT).")
+        for text, ic, fn in (("Yeni", "file", self.new), ("Aç…", "folder", self.open),
+                             ("Kaydet", "save", self.save), ("Farklı kaydet…", None, self.save_as)):
+            b = _btn(text, ic)
+            b.clicked.connect(fn)
+            h.addWidget(b)
+
+        split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(14)
+        split.setChildrenCollapsible(False)
+        self.root.addWidget(split, 1)
+
+        # ---- sol: adım listesi
+        left = Card("Adımlar")
+        self.name_edit = QLineEdit(self.program.name)
+        self.name_edit.setPlaceholderText("Program adı")
+        self.name_edit.textEdited.connect(self._rename)
+        left.add_header_widget(self.name_edit)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["#", "TİP", "AD", "DETAY"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Interactive)
+        hh.setSectionResizeMode(3, QHeaderView.Stretch)
+        self.table.setColumnWidth(2, 130)
+        self.table.itemSelectionChanged.connect(self._on_select)
+        left.body.addWidget(self.table, 1)
+        tb = QHBoxLayout()
+        self.b_teach = _btn("Mevcut pozu ekle", "teach", "primary", "Kolun şu anki eklem açılarını MOVE_J olarak ekler")
+        self.b_teach.clicked.connect(self.add_current_pose)
+        self.b_wait = _btn("Bekleme", "plus")
+        self.b_wait.clicked.connect(lambda: self._insert(Step("WAIT", "Bekle", seconds=1.0)))
+        self.b_up = _btn("", "up", tip="Yukarı taşı")
+        self.b_up.clicked.connect(lambda: self._move_sel(-1))
+        self.b_down = _btn("", "down", tip="Aşağı taşı")
+        self.b_down.clicked.connect(lambda: self._move_sel(+1))
+        self.b_del = _btn("", "trash", tip="Sil")
+        self.b_del.clicked.connect(self._delete_sel)
+        for b in (self.b_teach, self.b_wait):
+            tb.addWidget(b)
+        tb.addStretch(1)
+        for b in (self.b_up, self.b_down, self.b_del):
+            tb.addWidget(b)
+        left.body.addLayout(tb)
+        split.addWidget(left)
+
+        # ---- sağ: düzenleyici + önizleme + çalıştırma
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(12)
+
+        run = Card("Çalıştır")
+        r1 = QHBoxLayout()
+        self.mode = QComboBox()
+        for _, t in MODES:
+            self.mode.addItem(t)
+        r1.addWidget(label("Mod", "dim"))
+        r1.addWidget(self.mode)
+        r1.addStretch(1)
+        self.b_run = _btn("Başlat", "play", "primary")
+        self.b_run.clicked.connect(self._run)
+        self.b_pause = _btn("Duraklat", "pause")
+        self.b_pause.clicked.connect(self._pause_resume)
+        self.b_abort = _btn("Durdur", "stop")
+        self.b_abort.clicked.connect(lambda: self.ctx.ctl.stop())
+        for b in (self.b_run, self.b_pause, self.b_abort):
+            r1.addWidget(b)
+        run.body.addLayout(r1)
+        self.run_status = label("Hazır değil", "dim", wrap=True)
+        run.body.addWidget(self.run_status)
+        rl.addWidget(run)
+
+        ed = Card("Seçili adım")
+        self.editor = QStackedWidget()
+        self.editor.addWidget(label("Düzenlemek için listeden bir adım seçin.", "faint"))
+        # MOVE_J düzenleyici
+        mj = QWidget()
+        g = QGridLayout(mj)
+        g.setContentsMargins(0, 0, 0, 0)
+        self.e_name = QLineEdit()
+        g.addWidget(label("Ad", "dim"), 0, 0)
+        g.addWidget(self.e_name, 0, 1, 1, 2)
+        self.e_ang = []
+        for i, j in enumerate(JOINTS):
+            sp = QDoubleSpinBox()
+            sp.setRange(j.min_deg, j.max_deg)
+            sp.setDecimals(2)
+            sp.setSuffix(" °")
+            sp.setKeyboardTracking(False)
+            g.addWidget(label(f"{j.key} {j.name}", "dim"), i + 1, 0)
+            g.addWidget(sp, i + 1, 1, 1, 2)
+            self.e_ang.append(sp)
+        b_apply = _btn("Uygula", None, "primary")
+        b_apply.clicked.connect(self._apply_edit)
+        self.b_retouch = _btn("Mevcut pozla güncelle", "teach")
+        self.b_retouch.clicked.connect(self._retouch)
+        self.b_goto = _btn("Bu noktaya git", "target")
+        self.b_goto.clicked.connect(self._goto_sel)
+        self.e_type = QComboBox()
+        self.e_type.addItems(["MoveJ · hızlı, yay çizer", "MoveL · uç düz çizgide"])
+        g.addWidget(label("Hareket", "dim"), 4, 0)
+        g.addWidget(self.e_type, 4, 1, 1, 2)
+        g.addWidget(self.b_retouch, 5, 0, 1, 2)
+        g.addWidget(b_apply, 5, 2)
+        g.addWidget(self.b_goto, 6, 0, 1, 3)
+        for row in range(7):
+            g.setRowMinimumHeight(row, 34)
+        g.setColumnStretch(1, 1)
+        self.editor.addWidget(mj)
+        # WAIT düzenleyici
+        wt = QWidget()
+        g2 = QGridLayout(wt)
+        g2.setContentsMargins(0, 0, 0, 0)
+        self.w_name = QLineEdit()
+        self.w_sec = QDoubleSpinBox()
+        self.w_sec.setRange(0, 3600)
+        self.w_sec.setDecimals(1)
+        self.w_sec.setSuffix(" sn")
+        b_apply2 = _btn("Uygula", None, "primary")
+        b_apply2.clicked.connect(self._apply_edit)
+        g2.addWidget(label("Ad", "dim"), 0, 0)
+        g2.addWidget(self.w_name, 0, 1)
+        g2.addWidget(label("Süre", "dim"), 1, 0)
+        g2.addWidget(self.w_sec, 1, 1)
+        g2.addWidget(b_apply2, 2, 1)
+        self.editor.addWidget(wt)
+        ed.body.addWidget(self.editor)
+        rl.addWidget(ed)
+
+        pv = Card("Önizleme")
+        self.viewer = Viewer3D(ctx.ctl.model, show_buttons=False)
+        self.viewer.setMinimumHeight(130)
+        pv.body.addWidget(self.viewer, 1)
+        rl.addWidget(pv, 1)
+        split.addWidget(right)
+        split.setSizes([620, 460])
+        self._refresh_table()
+
+    # ------------------------------------------------------------ dosya
+    def _title(self) -> str:
+        return os.path.basename(self.path) if self.path else "kaydedilmedi"
+
+    def _confirm_discard(self) -> bool:
+        return not self.dirty or self.ctx.confirm("Kaydedilmemiş değişiklik",
+                                                  "Programdaki değişiklikler kaydedilmedi. Yine de devam edilsin mi?",
+                                                  "Değişiklikleri at", danger=True)
+
+    def new(self):
+        if self.ctx.ctl.runner.active or not self._confirm_discard():
+            return
+        self.program, self.path, self.dirty = Program(), None, False
+        self.name_edit.setText(self.program.name)
+        self._refresh_table()
+
+    def _dir(self):
+        d = os.path.join(data_dir(), "programs")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def open(self):
+        if self.ctx.ctl.runner.active or not self._confirm_discard():
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Program aç", self._dir(), "Robot programı (*.json)")
+        if not path:
+            return
+        try:
+            self.program = Program.load(path)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.ctx.notify("error", f"Program açılamadı: {e}")
+            return
+        self.path, self.dirty = path, False
+        self.name_edit.setText(self.program.name)
+        self._refresh_table()
+        self.ctx.notify("ok", f"Program açıldı: {os.path.basename(path)} ({len(self.program.steps)} adım)")
+
+    def save(self) -> bool:
+        if not self.path:
+            return self.save_as()
+        try:
+            self.program.save(self.path)
+        except (OSError, ValueError) as e:
+            self.ctx.notify("error", f"Kaydedilemedi: {e}")
+            return False
+        self.dirty = False
+        self.ctx.notify("ok", f"Kaydedildi: {os.path.basename(self.path)}")
+        return True
+
+    def save_as(self) -> bool:
+        name = "".join(c for c in self.program.name if c.isalnum() or c in " -_").strip() or "program"
+        path, _ = QFileDialog.getSaveFileName(self, "Programı kaydet", os.path.join(self._dir(), name + ".json"),
+                                              "Robot programı (*.json)")
+        if not path:
+            return False
+        self.path = path if path.lower().endswith(".json") else path + ".json"
+        return self.save()
+
+    # ------------------------------------------------------------ düzenleme
+    def _rename(self, text):
+        self.program.name = text.strip() or "Program"
+        self.dirty = True
+
+    def _sel(self) -> int:
+        rows = self.table.selectionModel().selectedRows()
+        return rows[0].row() if rows else -1
+
+    def _insert(self, step: Step):
+        if self.ctx.ctl.runner.active:
+            return
+        i = self._sel()
+        i = len(self.program.steps) if i < 0 else i + 1
+        self.program.steps.insert(i, step)
+        self.dirty = True
+        self._refresh_table(select=i)
+
+    def add_current_pose(self):
+        s = self.ctx.store.snapshot()
+        if not (s.connected and s.homed and not s.tlm_stale):
+            self.ctx.notify("warn", "Nokta kaydı için bağlı ve referanslı (ZERO) olmalı")
+            return
+        n = sum(1 for st in self.program.steps if st.type in MOVE_TYPES) + 1
+        self._insert(Step("MOVE_J", f"P{n}", angles=[round(a, 2) for a in s.angles]))
+        self.ctx.notify("ok", f"P{n} eklendi")
+
+    def _move_sel(self, d: int):
+        i = self._sel()
+        j = i + d
+        if i < 0 or not 0 <= j < len(self.program.steps) or self.ctx.ctl.runner.active:
+            return
+        st = self.program.steps
+        st[i], st[j] = st[j], st[i]
+        self.dirty = True
+        self._refresh_table(select=j)
+
+    def _delete_sel(self):
+        i = self._sel()
+        if i < 0 or self.ctx.ctl.runner.active:
+            return
+        del self.program.steps[i]
+        self.dirty = True
+        self._refresh_table(select=min(i, len(self.program.steps) - 1))
+
+    def _apply_edit(self):
+        i = self._sel()
+        if i < 0 or self.ctx.ctl.runner.active:
+            return
+        st = copy.deepcopy(self.program.steps[i])
+        if st.type in MOVE_TYPES:
+            st.type = MOVE_TYPES[self.e_type.currentIndex()]
+            st.name = self.e_name.text().strip() or st.name
+            st.angles = [round(sp.value(), 3) for sp in self.e_ang]
+        else:
+            st.name = self.w_name.text().strip() or st.name
+            st.seconds = self.w_sec.value()
+        try:
+            st.validate()
+        except ValueError as e:
+            self.ctx.notify("warn", str(e))
+            return
+        self.program.steps[i] = st
+        self.dirty = True
+        self._refresh_table(select=i)
+
+    def _retouch(self):
+        s = self.ctx.store.snapshot()
+        if not (s.connected and s.homed):
+            self.ctx.notify("warn", "Bağlı ve referanslı olmalı")
+            return
+        for sp, a in zip(self.e_ang, s.angles):
+            sp.setValue(a)
+        self._apply_edit()
+
+    def _goto_sel(self):
+        i = self._sel()
+        if i >= 0 and self.program.steps[i].type in MOVE_TYPES:
+            self.ctx.report(self.ctx.ctl.move_j(self.program.steps[i].angles), "Noktaya gidiliyor")
+
+    def _refresh_table(self, select: int = -1):
+        st = self.program.steps
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(st))
+        for r, s in enumerate(st):
+            vals = (str(r + 1), s.type, s.name, s.describe())
+            for c, v in enumerate(vals):
+                it = QTableWidgetItem(v)
+                if c == 3:
+                    it.setForeground(Qt.gray)
+                self.table.setItem(r, c, it)
+        self.table.blockSignals(False)
+        if 0 <= select < len(st):
+            self.table.selectRow(select)
+        self._on_select()
+        self._last_run_key = None
+
+    def _on_select(self):
+        i = self._sel()
+        if i < 0:
+            self.editor.setCurrentIndex(0)
+            self.viewer.set_ghost(None)
+            return
+        s = self.program.steps[i]
+        if s.type in MOVE_TYPES:
+            self.e_type.setCurrentIndex(MOVE_TYPES.index(s.type))
+            self.editor.setCurrentIndex(1)
+            self.e_name.setText(s.name)
+            for sp, a in zip(self.e_ang, s.angles):
+                sp.setValue(a)
+            self.viewer.set_ghost(s.angles)
+        else:
+            self.editor.setCurrentIndex(2)
+            self.w_name.setText(s.name)
+            self.w_sec.setValue(s.seconds)
+            self.viewer.set_ghost(None)
+
+    # ------------------------------------------------------------ çalıştırma
+    def _run(self):
+        r = self.ctx.ctl.runner
+        if r.active:
+            return
+        s = self.ctx.store.snapshot()
+        chk = self.ctx.ctl.validator.check_move(s, s.angles)
+        if not chk.ok:
+            self.ctx.notify("warn", f"Program başlatılamaz: {chk.reason}")
+            return
+        mode = MODES[self.mode.currentIndex()][0]
+        start = max(0, self._sel()) if mode == "step" else 0
+        err = r.start(self.program, mode, start)
+        if err:
+            self.ctx.notify("warn", f"Program başlatılamaz: {err}")
+
+    def _pause_resume(self):
+        r = self.ctx.ctl.runner
+        state = r.status()[0]
+        if state == "RUNNING":
+            r.pause()
+        elif state == "PAUSED":
+            r.resume()
+
+    def on_shown(self, visible: bool):
+        self.viewer.set_active(visible)
+
+    def set_model(self, model):
+        self.viewer.set_model(model)
+
+    def refresh(self, s):
+        r = self.ctx.ctl.runner
+        state, idx, cycles, mode = r.status()
+        active = state != "IDLE"
+        can_move = self.ctx.ctl.validator.check_move(s, s.angles).ok
+        self.b_run.setEnabled(not active and can_move and bool(self.program.steps))
+        self.b_pause.setEnabled(active)
+        self.b_pause.setText("Devam" if state == "PAUSED" else "Duraklat")
+        self.b_pause.setIcon(icons.icon("play" if state == "PAUSED" else "pause", theme.TEXT_DIM))
+        self.b_abort.setEnabled(active)
+        for b in (self.b_wait, self.b_up, self.b_down, self.b_del):
+            b.setEnabled(not active)
+        self.b_teach.setEnabled(not active and s.connected and s.homed and not s.tlm_stale)
+        self.b_retouch.setEnabled(not active and s.connected and s.homed)
+        self.b_goto.setEnabled(not active and can_move)
+        self.mode.setEnabled(not active)
+
+        key = (state, idx, cycles)
+        if key != self._last_run_key:
+            self._last_run_key = key
+            n = len(self.program.steps)
+            if state == "IDLE":
+                txt = f"{n} adım · {self._title()}" + (" · kaydedilmedi*" if self.dirty and self.path else "")
+            else:
+                st = self.program.steps[idx] if idx < n else None
+                lbl = {"RUNNING": "Çalışıyor", "PAUSED": "Duraklatıldı"}[state]
+                txt = (f"<b style='color:{theme.ACCENT if state == 'RUNNING' else theme.WARN}'>{lbl}</b> · "
+                       f"adım {idx + 1}/{n}" + (f" · {st.name}" if st else "") +
+                       (f" · tur {cycles + 1}" if mode == "loop" else ""))
+            self.run_status.setText(txt)
+            for row in range(self.table.rowCount()):
+                for c in range(4):
+                    it = self.table.item(row, c)
+                    if it:
+                        f = it.font()
+                        f.setBold(active and row == idx)
+                        it.setFont(f)
+        self.viewer.set_angles(s.angles, s.connected, s.homed)

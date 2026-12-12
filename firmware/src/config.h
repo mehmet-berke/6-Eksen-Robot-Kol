@@ -16,13 +16,18 @@ constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLU
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır)
 constexpr bool HW_ESTOP_ENABLED = false;
 
+// Joystick takılı DEĞİLSE false kalmalı: GPIO35 boşta yüzer, rastgele okuma motoru döndürür.
+constexpr bool JOYSTICK_ENABLED = false;
+
 // ---------------------------------------------------------------
 // MEKANİK
 // ---------------------------------------------------------------
 constexpr float STEPS_PER_REV  = 200.0f;
 constexpr float MICROSTEP      = 16.0f;          // MS1=MS2=VIO
-constexpr float GEAR_RATIO     = 38.4f;          // J1..J3 toplam oran
-constexpr float STEPS_PER_DEG  = STEPS_PER_REV * MICROSTEP * GEAR_RATIO / 360.0f; // 341.333
+// MakerWorld 95265, en büyük boy (20 hatveli helisel dişli, NEMA17): 38.4:1.
+// Bir ekleme ek dişli kademesi konursa yalnızca o eklemin değerini çarp (ör. J1: 38.4 * 45 / 14).
+constexpr float GEAR_RATIO[3]  = {38.4f, 38.4f, 38.4f};
+constexpr float stepsPerDeg(int i) { return STEPS_PER_REV * MICROSTEP * GEAR_RATIO[i] / 360.0f; } // 341.333
 
 // Dönüş yönü ters ise true yap
 constexpr bool DIR_INVERT[3] = {false, false, false};
@@ -44,6 +49,14 @@ constexpr uint32_t JOG_TTL_MAX_MS  = 300;   // gelen ttl bu değere kırpılır
 constexpr uint32_t JOG_TTL_DEFAULT = 150;
 constexpr uint8_t  SPEED_MIN_PCT   = 10;
 constexpr uint8_t  SPEED_MAX_PCT   = 100;
+
+// ---------------------------------------------------------------
+// YÖRÜNGE (MoveL: HMI noktaları önce yükler, TRUN ile başlar)
+// ---------------------------------------------------------------
+constexpr int      TRAJ_MAX        = 1200;  // nokta (14.4 KB RAM)
+constexpr uint32_t TRAJ_SLICE_MS   = 20;    // motor kuyruğuna verilen dilim
+constexpr uint32_t TRAJ_AHEAD_MS   = 60;    // kuyrukta tutulan ileri plan
+constexpr float    TRAJ_HOLD_RATE  = 2.0f;  // STOP: zaman çarpanı 1→0, 0.5 s (azami ivmeyi aşmaz)
 
 // Joystick
 constexpr int JOY_DEADZONE = 300;           // 12 bit ADC (0..4095)

@@ -1,0 +1,2 @@
+ziglang>=0.11   # firmware masaüstü simülasyon testleri için C++ derleyici
+pyinstaller>=6.0

@@ -16,5 +16,7 @@
       "sign": 1.0,
       "offset_deg": 0.0
     }
-  ]
+  ],
+  "floor_z": 0.0,
+  "clearance": 20.0
 }

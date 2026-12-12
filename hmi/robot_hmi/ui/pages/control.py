@@ -1,0 +1,539 @@
+"""Kontrol sayfası: 3B ikiz + hazırlık rehberi + jog + MoveJ / Kartezyen hedef."""
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Optional
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+                               QPushButton, QScrollArea, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+
+from ...config import JOINTS, N_JOINTS
+from ...kinematics import save_model
+from ...program import ARRIVE_TOL_DEG
+from .. import icons, theme
+from ..viewer3d import Viewer3D
+from ..widgets import Card, CartRow, JointRow, Segmented, label
+from .base import Ctx, Page
+
+STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
+XYZ_STEPS = (None, 1.0, 5.0, 20.0)           # mm
+
+
+class SetupStep(QWidget):
+    def __init__(self, num: int, title: str, hint: str, action: str, action2: str = ""):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 2, 0, 2)
+        lay.setSpacing(10)
+        self.badge = QLabel(str(num))
+        self.badge.setFixedSize(24, 24)
+        self.badge.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.badge)
+        v = QVBoxLayout()
+        v.setSpacing(0)
+        self.title = label(title)
+        self.hint = label(hint, "faint", wrap=True)
+        v.addWidget(self.title)
+        v.addWidget(self.hint)
+        lay.addLayout(v, 1)
+        self.btn = QPushButton(action)
+        self.btn.setObjectName("primary")
+        self.btn.setFocusPolicy(Qt.NoFocus)
+        col = QVBoxLayout()
+        col.setSpacing(6)
+        col.addWidget(self.btn)
+        self.btn2 = None
+        if action2:
+            self.btn2 = QPushButton(action2)
+            self.btn2.setFocusPolicy(Qt.NoFocus)
+            col.addWidget(self.btn2)
+        lay.addLayout(col)
+        self._state = None
+        self.num = num
+
+    def set_state(self, done: bool, current: bool):
+        st = (done, current)
+        if st == self._state:
+            return
+        self._state = st
+        if done:
+            self.badge.setPixmap(icons.pixmap("check", theme.OK_LED, 14, 2.6))
+            self.badge.setStyleSheet(f"background:rgba(63,179,127,40);border:1px solid {theme.OK_LED};"
+                                     "border-radius:12px;")
+        else:
+            self.badge.setPixmap(icons.pixmap("check", "transparent", 1))
+            self.badge.setText(str(self.num))
+            col = theme.ACCENT if current else theme.BORDER_HI
+            self.badge.setStyleSheet(f"border:1px solid {col};border-radius:12px;font-weight:700;"
+                                     f"color:{theme.TEXT if current else theme.TEXT_FAINT};")
+        self.title.setStyleSheet(f"color:{theme.TEXT_DIM if done else theme.TEXT};font-weight:600;")
+        self.btn.setVisible(current and not done)
+        if self.btn2:
+            self.btn2.setVisible(current and not done)
+
+
+class ControlPage(Page):
+    teach_requested = Signal()
+    model_changed = Signal(object)
+
+    def __init__(self, ctx: Ctx, connect_cb):
+        super().__init__(ctx)
+        self.root.setContentsMargins(16, 14, 16, 14)
+        self._connect_cb = connect_cb
+        self._ghost_goal: Optional[list] = None
+        self._goal_moving_seen = False
+
+        split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(14)
+        split.setChildrenCollapsible(False)
+        self.root.addWidget(split, 1)
+
+        # ---- 3B
+        vcard = Card("3B dijital ikiz")
+        self.viewer = Viewer3D(ctx.ctl.model)
+        vcard.body.addWidget(self.viewer, 1)
+        vcard.body.addWidget(label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
+                                   "çift tık: sıfırla", "faint"))
+        split.addWidget(vcard)
+
+        # ---- sağ sütun
+        col = QWidget()
+        col.setObjectName("page")
+        cl = QVBoxLayout(col)
+        cl.setContentsMargins(0, 0, 6, 0)
+        cl.setSpacing(12)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(col)
+        scroll.setMinimumWidth(480)
+        split.addWidget(scroll)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([860, 500])
+
+        # hazırlık rehberi
+        self.setup = Card("Hazırlık")
+        self.steps = [
+            SetupStep(1, "Bağlan", "Port seçip bağlanın (donanımsız deneme: MOCK).", "Bağlan"),
+            SetupStep(2, "Motorları aç", "Sürücülere enerji verilir, eklemler tork tutar.", "Motorları aç"),
+SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Burayı home yap"),
+        ]
+        for st in self.steps:
+            self.setup.body.addWidget(st)
+        self.steps[0].btn.clicked.connect(self._connect_cb)
+        self.steps[1].btn.clicked.connect(lambda: self._set_enable(True))
+        self.steps[2].btn.clicked.connect(self._at_home)
+        self.steps[2].btn2.clicked.connect(self._set_home)
+        cl.addWidget(self.setup)
+
+        # jog
+        jog = Card("Jog")
+        self.jog_frame = Segmented(["Eklem", "XYZ"])
+        self.jog_frame.changed.connect(self._jog_frame_changed)
+        jog.add_header_widget(self.jog_frame)
+        self.jog_mode = Segmented(["Basılı tut", "0.1°", "1°", "5°"])
+        self.jog_mode.changed.connect(self._jog_mode_changed)
+        jog.add_header_widget(self.jog_mode)
+        self.rows = []
+        for i, j in enumerate(JOINTS):
+            row = JointRow(j)
+            self.rows.append(row)
+            for btn, d in ((row.minus, -1), (row.plus, +1)):
+                btn.tick.connect(lambda i=i, d=d, b=btn: self._jog_tick(i, d, b))
+                btn.released_hold.connect(ctx.ctl.jog_release)
+                btn.step.connect(lambda i=i, d=d: self._jog_step(i, d))
+            jog.body.addWidget(row)
+        self.cart_rows = []
+        for i, (k, n) in enumerate((("X", "İleri"), ("Y", "Sol"), ("Z", "Yukarı"))):
+            row = CartRow(k, n)
+            self.cart_rows.append(row)
+            for btn, d in ((row.minus, -1), (row.plus, +1)):
+                btn.tick.connect(lambda i=i, d=d, b=btn: self._xyz_tick(i, d, b))
+                btn.released_hold.connect(ctx.ctl.jog_release)
+                btn.step.connect(lambda i=i, d=d: self._xyz_step(i, d))
+            row.hide()
+            jog.body.addWidget(row)
+        self.jog_hint = label("", "faint", wrap=True)
+        jog.body.addWidget(self.jog_hint)
+        cl.addWidget(jog)
+
+        # eksen ve referans işlemleri
+        act = Card("Sürücü")
+        ag = QGridLayout()
+        ag.setSpacing(8)
+        self.btn_enable = QPushButton("Motorları aç")
+        self.btn_enable.setIcon(icons.icon("power", theme.TEXT_DIM))
+        self.btn_enable.clicked.connect(lambda: self._set_enable(not ctx.store.snapshot().enabled))
+        self.btn_zero = QPushButton("Burayı home yap")
+        self.btn_zero.setIcon(icons.icon("home", theme.TEXT_DIM))
+        self.btn_zero.clicked.connect(self._set_home)
+        self.btn_home = QPushButton("Home'a git")
+        self.btn_home.setIcon(icons.icon("play", theme.TEXT_DIM))
+        self.btn_home.clicked.connect(self._go_home)
+        self.btn_teach = QPushButton("Programa ekle")
+        self.btn_teach.setIcon(icons.icon("teach", theme.TEXT_DIM))
+        self.btn_teach.setToolTip("Mevcut pozu Program sayfasındaki listeye MOVE_J adımı olarak ekler")
+        self.btn_teach.clicked.connect(self.teach_requested)
+        for b in (self.btn_enable, self.btn_zero, self.btn_home, self.btn_teach):
+            b.setFocusPolicy(Qt.NoFocus)
+        ag.addWidget(self.btn_enable, 0, 0)
+        ag.addWidget(self.btn_zero, 0, 1)
+        ag.addWidget(self.btn_home, 1, 0)
+        ag.addWidget(self.btn_teach, 1, 1)
+        act.body.addLayout(ag)
+        cl.addWidget(act)
+
+        # hedef sekmeleri
+        mv = Card("Hedefe git")
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_joint_tab(), "Eklem · MoveJ")
+        self.tabs.addTab(self._build_cart_tab(), "Kartezyen · IK")
+        self.tabs.currentChanged.connect(lambda _: self._update_preview())
+        mv.body.addWidget(self.tabs)
+        self.chk_ghost = QCheckBox("Hedefi 3B'de önizle")
+        self.chk_ghost.setChecked(True)
+        self.chk_ghost.toggled.connect(lambda _: self._update_preview())
+        mv.body.addWidget(self.chk_ghost)
+        cl.addWidget(mv)
+        cl.addStretch(1)
+
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.setInterval(120)
+        self._preview_timer.timeout.connect(self._update_preview)
+
+    # ------------------------------------------------------------ hedef sekmeleri
+    def _spin(self, lo, hi, dec, suffix, step):
+        sp = QDoubleSpinBox()
+        sp.setRange(lo, hi)
+        sp.setDecimals(dec)
+        sp.setSuffix(suffix)
+        sp.setSingleStep(step)
+        sp.setKeyboardTracking(False)
+        sp.setMinimumWidth(120)
+        sp.valueChanged.connect(lambda _: self._preview_timer.start())
+        return sp
+
+    def _build_joint_tab(self) -> QWidget:
+        w = QWidget()
+        g = QGridLayout(w)
+        g.setContentsMargins(0, 10, 0, 0)
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(8)
+        self.spins = []
+        for i, j in enumerate(JOINTS):
+            g.addWidget(label(f"{j.key}  {j.name}", "dim"), i, 0)
+            sp = self._spin(j.min_deg, j.max_deg, 1, " °", 1.0)
+            self.spins.append(sp)
+            g.addWidget(sp, i, 1)
+            g.addWidget(label(f"{j.min_deg:+.0f}…{j.max_deg:+.0f}°", "faint"), i, 2)
+        g.setColumnStretch(1, 1)
+        b1 = QPushButton("Mevcut konumu al")
+        b1.clicked.connect(self._copy_current)
+        self.btn_go = QPushButton("Git")
+        self.btn_go.setObjectName("primary")
+        self.btn_go.setIcon(icons.icon("play", theme.TEXT))
+        self.btn_go.clicked.connect(self._do_move)
+        g.addWidget(b1, N_JOINTS, 0, 1, 2)
+        g.addWidget(self.btn_go, N_JOINTS, 2)
+        self.lbl_move = label("", "faint", wrap=True)
+        g.addWidget(self.lbl_move, N_JOINTS + 1, 0, 1, 3)
+        return w
+
+    def _build_cart_tab(self) -> QWidget:
+        w = QWidget()
+        g = QGridLayout(w)
+        g.setContentsMargins(0, 10, 0, 0)
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(8)
+        m = self.ctx.ctl.model
+        reach = m.max_reach() + abs(m.a1) + m.h1
+        self.xyz = []
+        for i, ax in enumerate("XYZ"):
+            g.addWidget(label(ax, "dim"), i, 0)
+            sp = self._spin(-reach, reach, 0, " mm", 5.0)
+            self.xyz.append(sp)
+            g.addWidget(sp, i, 1, 1, 2)
+        g.setColumnStretch(1, 1)
+        g.addWidget(label("Dirsek", "dim"), 3, 0)
+        self.elbow = QComboBox()
+        self.elbow.addItems(["En yakın", "Yukarı", "Aşağı"])
+        self.elbow.currentIndexChanged.connect(lambda _: self._preview_timer.start())
+        g.addWidget(self.elbow, 3, 1, 1, 2)
+        g.addWidget(label("Hareket", "dim"), 4, 0)
+        self.motion = QComboBox()
+        self.motion.addItems(["MoveJ · hızlı, yay çizer", "MoveL · düz çizgi"])
+        self.motion.currentIndexChanged.connect(self._motion_changed)
+        g.addWidget(self.motion, 4, 1, 1, 2)
+        bt = QPushButton("Mevcut TCP'yi al")
+        bt.clicked.connect(self._copy_tcp)
+        self.btn_ik = QPushButton("Git")
+        self.btn_ik.setObjectName("primary")
+        self.btn_ik.setIcon(icons.icon("play", theme.TEXT))
+        self.btn_ik.clicked.connect(self._do_ik)
+        g.addWidget(bt, 5, 0, 1, 2)
+        g.addWidget(self.btn_ik, 5, 2)
+        self.lbl_ik = label("", "faint", wrap=True)
+        g.addWidget(self.lbl_ik, 6, 0, 1, 3)
+        return w
+
+    def _ik_mode(self) -> str:
+        return {0: "nearest", 1: "up", 2: "down"}[self.elbow.currentIndex()]
+
+    def _solve_ik(self):
+        s = self.ctx.store.snapshot()
+        return self.ctx.ctl.model.ik_solve([sp.value() for sp in self.xyz], s.angles, self._ik_mode())
+
+    def _update_preview(self):
+        if self._ghost_goal is not None:
+            return                                  # hareket sürüyor: hedef ghost'u korunur
+        ghost = None
+        if self.chk_ghost.isChecked():
+            if self.tabs.currentIndex() == 0:
+                ghost = [sp.value() for sp in self.spins]
+            elif self.motion.currentIndex() == 1:
+                p = self._plan_l()
+                ghost = list(p.points[-1]) if p.ok else None
+                self.lbl_ik.setText(f"Düz çizgi: {p.length:.0f} mm, ~{p.duration:.1f} sn" if p.ok else
+                                    f"<span style='color:{theme.WARN}'>⚠ {p.reason}</span>")
+            else:
+                r = self._solve_ik()
+                ghost = r.solution
+                self.lbl_ik.setText(self._ik_text(r))
+        self.viewer.set_ghost(ghost)
+
+    def _ik_text(self, r) -> str:
+        if r.solution is None:
+            return f"<span style='color:{theme.WARN}'>⚠ {r.reason}</span>"
+        e = {"up": "dirsek yukarı", "down": "dirsek aşağı"}.get(r.elbow, "")
+        return "Çözüm: " + "   ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, r.solution)) + f"   ({e})"
+
+    def _copy_current(self):
+        for sp, a in zip(self.spins, self.ctx.store.snapshot().angles):
+            sp.setValue(a)
+
+    def _copy_tcp(self):
+        t = self.ctx.ctl.model.tcp(self.ctx.store.snapshot().angles)
+        for sp, val in zip(self.xyz, t):
+            sp.setValue(round(float(val)))
+
+    def _go(self, targets):
+        if self.ctx.report(self.ctx.ctl.move_j(targets), "MoveJ gönderildi"):
+            self._track_goal(list(targets))
+
+    def _track_goal(self, targets):
+        self._ghost_goal = targets
+        self._goal_moving_seen = False
+        self.viewer.set_ghost(targets if self.chk_ghost.isChecked() else None)
+
+    def _do_move(self):
+        self._go([sp.value() for sp in self.spins])
+
+    def _motion_changed(self, idx: int):
+        self.elbow.setEnabled(idx == 0)             # MoveL mevcut dirsek duruşunu korur
+        self._preview_timer.start()
+
+    def _plan_l(self):
+        return self.ctx.ctl.validator.check_move_l(self.ctx.store.snapshot(), [sp.value() for sp in self.xyz])
+
+    def _do_ik(self):
+        if self.motion.currentIndex() == 1:
+            p = self._plan_l()
+            if self.ctx.report(self.ctx.ctl.move_l([sp.value() for sp in self.xyz]), "MoveL gönderildi") and p.ok:
+                self._track_goal(list(p.points[-1]))
+            return
+        r = self._solve_ik()
+        self.lbl_ik.setText(self._ik_text(r))
+        if r.solution is None:
+            self.ctx.notify("warn", f"IK: {r.reason}")
+            return
+        self._go(r.solution)
+
+    # ------------------------------------------------------------ jog / sürücü
+    def _jog_mode_changed(self, idx: int):
+        for r in self.rows + self.cart_rows:
+            r.set_hold_mode(STEP_SIZES[idx] is None)
+
+    def _jog_frame_changed(self, idx: int):
+        self.release_all()
+        for r in self.rows:
+            r.setVisible(idx == 0)
+        for r in self.cart_rows:
+            r.setVisible(idx == 1)
+        for i, (a, b) in enumerate(zip(STEP_SIZES, XYZ_STEPS)):
+            if a is not None:
+                self.jog_mode.group.button(i).setText(f"{a:g}°" if idx == 0 else f"{b:g} mm")
+
+    def _xyz_tick(self, i: int, d: int, btn):
+        res = self.ctx.ctl.jog_xyz(i, d)
+        if not res.ok:
+            self.ctx.notify("warn", f"XYZ jog durdu: {res.reason}")
+            btn.force_release()
+
+    def _xyz_step(self, i: int, d: int):
+        p = self.ctx.ctl.model.tcp(self.ctx.store.snapshot().angles)
+        p[i] += d * XYZ_STEPS[self.jog_mode.index()]
+        self.ctx.report(self.ctx.ctl.move_l(p))
+
+    def _jog_tick(self, i: int, d: int, btn):
+        res = self.ctx.ctl.jog(i, d)
+        if not res.ok:
+            self.ctx.notify("warn", f"Jog engellendi: {res.reason}")
+            btn.force_release()
+
+    def _jog_step(self, i: int, d: int):
+        s = self.ctx.store.snapshot()
+        if not s.homed:
+            self.ctx.notify("warn", "Adım jog referans ister: önce 'Basılı tut' moduyla homing yapın")
+            return
+        j = JOINTS[i]
+        tgt = list(s.angles)
+        tgt[i] = max(j.min_deg, min(j.max_deg, tgt[i] + d * STEP_SIZES[self.jog_mode.index()]))
+        self.ctx.report(self.ctx.ctl.move_j(tgt))
+
+    def release_all(self):
+        for r in self.rows + self.cart_rows:
+            r.minus.force_release()
+            r.plus.force_release()
+
+    def _set_enable(self, on: bool):
+        s = self.ctx.store.snapshot()
+        if not on and s.homed and not self.ctx.confirm(
+                "Motorları kapat", "Motorlar kapanınca eklemler tork tutmaz ve kol kayabilir.\n"
+                "Enkoder olmadığı için referans silinir; yeniden almanız gerekir.\n\nKapatılsın mı?",
+                "Kapat", danger=True):
+            return
+        self.ctx.report(self.ctx.ctl.set_enable(on))
+
+    @staticmethod
+    def _pose_text(pose) -> str:
+        return "  ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, pose))
+
+    def _at_home(self):
+        """Kol fiziksel olarak kayıtlı home pozunda: referansı oradan al."""
+        home = tuple(self.ctx.ctl.model.home)
+        if self.ctx.report(self.ctx.ctl.zero(home), f"Referans alındı: kol home'da ({self._pose_text(home)})"):
+            self._set_targets(home)
+
+    def _set_home(self):
+        """Ekrandaki pozu home olarak kaydet; referans yoksa aynı anda referansı da al."""
+        s, ctl = self.ctx.store.snapshot(), self.ctx.ctl
+        pose = tuple(round(a, 3) for a in s.angles)
+        res = ctl.validator.check_zero(s, pose) if s.homed else ctl.zero(pose)
+        if not self.ctx.report(res, f"Home kaydedildi: {self._pose_text(pose)}"):
+            return
+        self._set_targets(pose)
+        model = replace(ctl.model, home=pose)
+        try:
+            save_model(model)
+        except OSError as e:
+            self.ctx.notify("error", f"Home dosyaya kaydedilemedi, yalnızca bu oturumda geçerli: {e}")
+        self.model_changed.emit(model)
+
+    def _set_targets(self, pose):
+        for sp, a in zip(self.spins, pose):                 # hedef gölgesi eski pozda kalmasın
+            sp.setValue(a)
+
+    def _go_home(self):
+        self._go(list(self.ctx.ctl.model.home))
+
+    # ------------------------------------------------------------ yenileme
+    def on_shown(self, visible: bool):
+        self.viewer.set_active(visible)
+        if not visible:
+            self.release_all()
+
+    def set_model(self, model):
+        self.viewer.set_model(model)
+        self._update_preview()
+
+    def refresh(self, s):
+        v = self.ctx.ctl.validator
+        busy = self.ctx.ctl.runner.active
+        # rehber
+        done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
+        cur = next((i for i, d in enumerate(done) if not d), None)
+        self.setup.setVisible(cur is not None)
+        for i, st in enumerate(self.steps):
+            st.set_state(done[i], i == cur)
+        self.steps[0].btn.setEnabled(not s.connected)
+        self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
+        zero_ok = v.check_zero(s).ok
+        self.steps[2].btn.setEnabled(zero_ok)
+        self.steps[2].btn2.setEnabled(zero_ok)
+        upright = all(abs(a) < 0.05 for a in self.ctx.ctl.model.home)
+        self.steps[2].hint.setText("Home: " + ("dik duruş" if upright else self._pose_text(self.ctx.ctl.model.home))
+                                   + ". Kolu jog ile getirin.")
+
+        # jog
+        hold = self.jog_mode.index() == 0
+        for i, row in enumerate(self.rows):
+            row.set_angle(s.angles[i] if s.connected else None, s.homed,
+                          self._ghost_goal[i] if self._ghost_goal else None)
+            if busy:
+                okm = okp = False
+            elif hold:
+                okm, okp = v.check_jog(s, i, -1).ok, v.check_jog(s, i, +1).ok
+            else:
+                base = v.check_move(s, s.angles).ok
+                okm = okp = base
+            row.minus.setEnabled(okm)
+            row.plus.setEnabled(okp)
+        xyz = self.jog_frame.index() == 1
+        sing = self.ctx.ctl.model.singularity(s.angles) if s.homed else ""
+        if xyz:
+            ready = s.fsm != "MOVING" and not s.loading if hold else not s.moving
+            ok = (not busy and s.connected and s.homed and s.enabled and not s.latched and not s.tlm_stale
+                  and ready and not sing)
+            tcp = self.ctx.ctl.model.tcp(s.angles) if s.connected else (None,) * 3
+            for row, val in zip(self.cart_rows, tcp):
+                row.set_value(val)
+                row.minus.setEnabled(ok)
+                row.plus.setEnabled(ok)
+        if busy:
+            hint = "Program çalışıyor: manuel hareket kapalı."
+        elif not s.connected:
+            hint = "Bağlantı yok."
+        elif not s.enabled:
+            hint = "Jog için motorları açın."
+        elif not s.homed:
+            hint = "XYZ jog için önce home alın." if xyz else "Referans yok: limit ve zemin koruması kapalı. Yavaş hızda, dikkatle sürün."
+        elif xyz and sing:
+            hint = sing + "."
+        else:
+            hint = "Bırakınca durur. Limit ve zemin koruması etkin."
+        self.jog_hint.setText(hint)
+        self.jog_hint.setStyleSheet(f"color:{theme.WARN};" if s.connected and s.enabled and (not s.homed or (xyz and sing)) else "")
+
+        # sürücü
+        self.btn_enable.setText("Motorları kapat" if s.enabled else "Motorları aç")
+        self.btn_enable.setEnabled(v.check_enable(s, not s.enabled).ok and not busy)
+        self.btn_zero.setEnabled(s.homed and zero_ok and not busy)      # referans yokken rehberdeki düğmeler kullanılır
+        home = self.ctx.ctl.model.home
+        at_home = s.homed and all(abs(a - b) <= ARRIVE_TOL_DEG for a, b in zip(s.angles, home))
+        self.btn_home.setEnabled(not busy and not at_home and v.check_move(s, home).ok)
+        self.btn_home.setText("Home'da" if at_home else "Home'a git")
+        self.btn_home.setToolTip(f"Kayıtlı home: {self._pose_text(home)}")
+        self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale)
+
+        # hedef
+        chk = v.check_move(s, [sp.value() for sp in self.spins])
+        self.btn_go.setEnabled(chk.ok and not busy)
+        self.lbl_move.setText("" if chk.ok else f"⚠ {chk.reason}")
+        base = v.check_move(s, s.angles)
+        self.btn_ik.setEnabled(base.ok and not busy)
+
+        if self._ghost_goal is not None:
+            if s.fsm == "MOVING":
+                self._goal_moving_seen = True
+            arrived = s.fsm == "READY" and all(abs(a - b) <= ARRIVE_TOL_DEG
+                                               for a, b in zip(s.angles, self._ghost_goal))
+            ended = self._goal_moving_seen and s.fsm != "MOVING"        # vardı veya STOP ile kesildi
+            if arrived or ended or s.latched or not s.connected:
+                self._ghost_goal = None
+                self._update_preview()
+
+        self.viewer.set_angles(s.angles, s.connected, s.homed)

@@ -1,5 +1,14 @@
-"""Domain: eklem tanımları ve zamanlama sabitleri (firmware/src/config.h ile aynı tutulmalı)."""
+"""Domain: eklem tanımları ve zamanlama sabitleri.
+
+Limit/hız/ivme değerleri firmware/src/config.h ile aynı olmalı; tests/test_firmware_sim.py bunu denetler.
+"""
+from __future__ import annotations
+
+import os
 from dataclasses import dataclass
+
+APP_NAME = "Robot Kol HMI"
+APP_VERSION = "1.2.0"
 
 
 @dataclass(frozen=True)
@@ -20,14 +29,36 @@ JOINTS = (
 )
 N_JOINTS = len(JOINTS)
 
+# Redüktör: MakerWorld 95265 "Robot Actuators", büyük boy (20 hatveli helisel dişli), 38.4:1
+GEAR_RATIO = 38.4
+STEPS_PER_DEG = 200 * 16 * GEAR_RATIO / 360.0
+
 BAUD = 115200
 HB_PERIOD_S = 0.200          # PC -> MCU heartbeat
 HB_TIMEOUT_S = 0.600         # MCU tarafı
 JOG_PERIOD_S = 0.075         # basılı tutulan butonda JOG tick aralığı (50-100 ms)
 JOG_TTL_MS = 150
 TLM_PERIOD_MS = 20           # 50 Hz telemetri
-UI_FPS = 30                  # arayüz yenileme
+TLM_STALE_S = 0.5            # bu süre telemetri gelmezse durum bilinmiyor sayılır
+UI_FPS = 30
 RING_CAPACITY = 50 * 30      # 30 sn @ 50 Hz
 TX_QUEUE_LIMIT = 64
+LINEAR_MAX_MM_S = 100.0      # MoveL TCP hızı, %100 çarpanda
+XYZ_JOG_MAX_MM_S = 60.0      # XYZ jog TCP hızı, %100 çarpanda
+TRAJ_DT_MS = 50              # MoveL nokta aralığı
+TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı
+DEFAULT_SPEED_PCT = 25       # açılışta güvenli hız
+SPEED_MIN_PCT, SPEED_MAX_PCT = 10, 100
 
 LATCHED_STATES = ("ESTOP", "FAULT_COMM")
+MOTION_STATES = ("MOVING", "JOGGING")
+
+
+def data_dir() -> str:
+    """Kullanıcı verisi: %APPDATA%\\RobotHMI (testlerde ROBOT_HMI_DATA ile değiştirilir)."""
+    base = os.environ.get("ROBOT_HMI_DATA")
+    if not base:
+        root = os.environ.get("APPDATA") or os.path.expanduser("~/.local/share")
+        base = os.path.join(root, "RobotHMI")
+    os.makedirs(base, exist_ok=True)
+    return base

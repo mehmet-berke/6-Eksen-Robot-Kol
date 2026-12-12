@@ -1,8 +1,18 @@
-"""SafetyValidator: ITransport'a inen her hareket komutu önce buradan geçer."""
-from __future__ import annotations
-from typing import NamedTuple, Sequence
+"""SafetyValidator: ITransport'a inen her hareket komutu önce buradan geçer.
 
-from .config import JOINTS, LATCHED_STATES
+Kontroller: bağlantı, taze telemetri, kilitli alarm, enable, homing, hareket sürüyor mu,
+yazılım limitleri, zemin çarpışması (yol boyunca).
+"""
+from __future__ import annotations
+
+import math
+from typing import NamedTuple, Optional, Sequence
+
+import numpy as np
+
+from .config import JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS
+from .kinematics import KinematicModel
+from .trajectory import JogPlan, LinearPlan, plan_linear, plan_xyz_jog
 from .store import RobotSnapshot
 
 
@@ -15,24 +25,74 @@ OK = Result(True)
 
 
 class SafetyValidator:
-    def _common(self, s: RobotSnapshot) -> Result:
+    def __init__(self, model: Optional[KinematicModel] = None):
+        self.model = model or KinematicModel()
+
+    # ---- ortak önkoşullar ----
+    def _link(self, s: RobotSnapshot) -> Result:
         if not s.connected:
             return Result(False, "Bağlı değil")
-        if s.alarms or s.fsm in LATCHED_STATES:
+        if s.tlm_stale:
+            return Result(False, "Cihazdan telemetri gelmiyor")
+        if s.latched:
             return Result(False, "Kilitli alarm var, önce CLEAR FAULT")
+        return OK
+
+    def _common(self, s: RobotSnapshot) -> Result:
+        r = self._link(s)
+        if not r.ok:
+            return r
         if not s.enabled:
             return Result(False, "Motorlar kapalı")
         return OK
+
+    # ---- komut bazlı ----
+    def check_enable(self, s: RobotSnapshot, on: bool) -> Result:
+        if not s.connected:
+            return Result(False, "Bağlı değil")
+        if on:
+            return self._link(s)
+        return OK                                  # gücü kesmek her zaman serbest
+
+    def check_zero(self, s: RobotSnapshot, pose: Optional[Sequence[float]] = None) -> Result:
+        r = self._common(s)
+        if not r.ok:
+            return r
+        if s.moving:
+            return Result(False, "Hareket sürüyor")
+        if pose is not None:
+            if len(pose) != N_JOINTS or not all(math.isfinite(a) for a in pose):
+                return Result(False, "Geçersiz referans pozu")
+            for j, a in zip(JOINTS, pose):
+                if not j.min_deg <= a <= j.max_deg:
+                    return Result(False, f"{j.key} {a:+.1f}° limit dışı ({j.min_deg:.0f}..{j.max_deg:.0f}°)")
+        return OK
+
+    def stop_distance(self, joint_idx: int, speed_pct: int) -> float:
+        """Jog bırakıldığında eklemin kat edeceği en fazla açı (derece): gecikme + yavaşlama."""
+        j = JOINTS[joint_idx]
+        p = max(0.1, speed_pct / 100.0)
+        v, a = j.max_vel * p, j.max_acc                    # firmware: jog ivmesi ölçeklenmez
+        return v * (JOG_TTL_MS / 1000.0 + JOG_PERIOD_S) + v * v / (2 * a)
 
     def check_jog(self, s: RobotSnapshot, joint_idx: int, direction: int) -> Result:
         r = self._common(s)
         if not r.ok:
             return r
-        if s.homed:
-            j = JOINTS[joint_idx]
-            a = s.angles[joint_idx]
-            if (direction > 0 and a >= j.max_deg) or (direction < 0 and a <= j.min_deg):
-                return Result(False, f"{j.key} yazılım limitinde")
+        if s.fsm == "MOVING" or s.loading:
+            return Result(False, "Hareket sürüyor, bitmesini bekleyin veya STOP")
+        if not s.homed:
+            return OK                              # konum bilinmiyor: limit/çarpışma denetlenemez
+        j = JOINTS[joint_idx]
+        a = s.angles[joint_idx]
+        if (direction > 0 and a >= j.max_deg) or (direction < 0 and a <= j.min_deg):
+            return Result(False, f"{j.key} yazılım limitinde")
+        ahead = list(s.angles)
+        ahead[joint_idx] = a + direction * self.stop_distance(joint_idx, s.speed_pct)
+        ahead[joint_idx] = max(j.min_deg, min(j.max_deg, ahead[joint_idx]))
+        m = self.model
+        if m.hits_floor(ahead) and m.min_height(ahead) < m.min_height(s.angles) - 1e-6:
+            return Result(False, "Zemine yaklaşıyor (çarpışma koruması)")
         return OK
 
     def check_move(self, s: RobotSnapshot, targets: Sequence[float]) -> Result:
@@ -40,8 +100,43 @@ class SafetyValidator:
         if not r.ok:
             return r
         if not s.homed:
-            return Result(False, "Önce homing yap ve ZERO ver")
+            return Result(False, "Önce referans alın (Home yap)")
+        if s.moving:
+            return Result(False, "Hareket sürüyor, bitmesini bekleyin veya STOP")
+        if len(targets) != N_JOINTS or not all(math.isfinite(t) for t in targets):
+            return Result(False, "Geçersiz hedef")
         for j, t in zip(JOINTS, targets):
             if not (j.min_deg <= t <= j.max_deg):
                 return Result(False, f"{j.key} hedefi limit dışı ({j.min_deg:.0f}..{j.max_deg:.0f}°)")
+        return self.check_path(s.angles, targets)
+
+    def check_move_l(self, s: RobotSnapshot, xyz: Sequence[float]) -> LinearPlan:
+        """Düz çizgi planı; erişim, limit, tekillik ve zemin denetimi planlayıcının içinde."""
+        r = self.check_move(s, s.angles)
+        if not r.ok:
+            return LinearPlan(False, r.reason)
+        return plan_linear(self.model, s.angles, xyz, s.speed_pct)
+
+    def check_jog_xyz(self, s: RobotSnapshot, direction: np.ndarray, origin: np.ndarray) -> JogPlan:
+        r = self._common(s)
+        if not r.ok:
+            return JogPlan(False, r.reason)
+        if not s.homed:
+            return JogPlan(False, "XYZ jog referans ister: önce home alın")
+        if s.fsm == "MOVING" or s.loading:
+            return JogPlan(False, "Hareket sürüyor, bitmesini bekleyin veya STOP")
+        return plan_xyz_jog(self.model, s.angles, direction, origin, s.speed_pct)
+
+    def check_path(self, start: Sequence[float], end: Sequence[float]) -> Result:
+        """MoveJ eklem uzayında doğrusal (tüm eklemler aynı anda varır): yolu 1°'lik adımlarla tara."""
+        a, b = np.asarray(start, float), np.asarray(end, float)
+        n = int(max(2, np.max(np.abs(b - a)) // 1.0 + 2))
+        m = self.model
+        start_h = m.min_height(a)
+        for k in range(1, n + 1):
+            q = a + (b - a) * (k / n)
+            h = m.min_height(q)
+            # zaten zemine yakın bir pozdan uzaklaşmaya izin ver, yaklaşmaya verme
+            if h < m.floor_z + m.clearance and h < start_h - 1e-6:
+                return Result(False, f"Yol zemine çarpar (en düşük nokta {h:.0f} mm)")
         return OK

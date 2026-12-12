@@ -3,7 +3,7 @@
 UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elektroniği, firmware ve Windows HMI paralel ilerliyor.
 
 > **Bu dosya projenin tek dokümanıdır.** Başka `.md` veya README açılmaz; her bilgi buraya yazılır.
-> **Durum:** Tasarım aşaması. Firmware derlenmedi ve donanımda denenmedi. HMI Linux'ta test edildi (pytest 21/21), gerçek Windows ve gerçek robot testi yapılmadı.
+> **Durum:** Tasarım aşaması. Firmware ESP32 için derleniyor ve masaüstü simülasyonda test edildi; gerçek donanımda denenmedi. HMI v1.2 Windows'ta test edildi (pytest 107/107, firmware simülasyonu dahil) ve tek dosya exe olarak derlendi. Gerçek robot testi yapılmadı.
 
 ## Çalışma kuralları
 
@@ -39,9 +39,9 @@ flowchart LR
 | Alan | Durum |
 |---|---|
 | Mekanik J1–J3 tasarımı | Hazır (kullanıcı), bitiş onayı bekleniyor |
-| Firmware iskeleti (J1–J3) | Yazıldı, derlenmedi |
-| HMI: jog, MoveJ, güvenlik, MOCK, ters kinematik, 3B ikiz | Yazıldı, Linux'ta test edildi |
-| Windows exe | `hmi/build_exe.bat` ile kullanıcı derler |
+| Firmware (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
+| HMI v1.2: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
+| Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
 | Elektronik şema / BOM | Yapılmadı |
 | Gerçek donanım testi, homing, kalibrasyon | Yapılmadı |
 
@@ -53,10 +53,10 @@ flowchart LR
 | Eksen sayısı (hedef) | 6 |
 | Gövde | Silindirik eklem muhafazaları, boru linkler, delikli taban |
 | CAD | SolidWorks (ayrı parçalar + Mate), Fusion 360, CadQuery |
-| Redüktör | [MakerWorld 95265 "robot-actuators"](https://makerworld.com/tr/models/95265-robot-actuators), compound planetary, 38.4:1, NEMA17 |
+| Redüktör | [MakerWorld 95265 "robot-actuators"](https://makerworld.com/tr/models/95265-robot-actuators), **büyük boy (20 hatve helisel dişli, ~86 mm çap, yüksek torklu NEMA17 için)**, compound planetary, 38.4:1, entegre BB (6 mm) dönme yatağı |
 | Redüktör pimi | M4x14 (M4x16 yerine) |
 | Yağlama | Dikiş makinesi yağı |
-| Eklem toplam oranı | 38.4:1 (redüktörün kendi oranı) |
+| Eklem toplam oranı | 38.4:1 (üç boyun oranı da aynı; kaynak: MakerWorld açıklaması) |
 | Omuz | ~44:1 değerlendiriliyor |
 
 Eski redüktör notu (MakerWorld 2965474, sikloidal 15:1) geçersiz; 95265 kullanılıyor.
@@ -151,7 +151,9 @@ Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick 
 
 ## Firmware (ESP32)
 
-PlatformIO, Arduino framework, FastAccelStepper. **Durum: iskelet, derlenmedi, donanımda test edilmedi.** Pinler ve limitler öneri.
+PlatformIO, Arduino framework, FastAccelStepper. **Durum: derleniyor (RAM %13, Flash %23), masaüstü simülasyon testleri geçiyor, donanımda test edilmedi.** Pinler ve limitler öneri.
+
+Masaüstü simülasyon: `firmware/test/host/` sahte Arduino + step modeliyle `src/main.cpp`'yi değiştirmeden derler; senaryolar `hmi/tests/test_firmware_sim.py` içinde (derleyici: `pip install ziglang`).
 
 ```bash
 cd firmware
@@ -161,36 +163,51 @@ pio device monitor        # 115200
 
 ### Davranış
 
-- Açılışta sürücüler kapalı (EN = HIGH), durum `NEEDS_HOME`. Durumlar: `NEEDS_HOME / READY / MOVING / FAULT_COMM / ESTOP`.
-- Enkoder ve limit switch olmadığı için homing elle: `EN 1` → joystick veya `JOG` ile sıfır poza getir → `ZERO`. Dişli sistemi elle çevrilemiyor.
-- `ZERO` öncesi soft limit ve `MOVEJ` devre dışı (konum bilinmiyor).
-- Joystick: Y ekseni seçili eklemi sürer, buton eklemi seçer (J1 → J3 döngüsü). Bırakılınca 150 ms içinde durur.
+- Açılışta sürücüler kapalı (EN = HIGH), durum `NEEDS_HOME`. Durumlar: `NEEDS_HOME / READY / MOVING (MOVEJ) / JOGGING / FAULT_COMM / ESTOP`.
+- Enkoder ve limit switch olmadığı için homing elle: `EN 1` → joystick veya `JOG` ile bilinen bir poza getir → `ZERO` (dik poz) veya `ZERO j1 j2 j3` (kol şu an bu açılarda, ör. kayıtlı home). Dişli sistemi elle çevrilemiyor.
+- `ZERO` öncesi soft limit ve `MOVEJ` devre dışı (konum bilinmiyor). `ZERO` motorlar açık ve kol dururken kabul edilir.
+- **Referans kaybı:** `EN 0` (tork yok, kol kayabilir) ve hareket sırasında `ESTOP` (rampasız duruş, adım kaçabilir) referansı siler: `WARN HOME_LOST <sebep>`, yeniden `ZERO` gerekir. Dururken `ESTOP` referansı korur.
+- **Soft limit:** referanslı jog, limite giden konum hareketidir; rampa limitte tam durur, aşmaz (eski sürüm %100 hızda ~7.5° taşıyordu).
+- Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~0.5° içinde durur. MoveJ hız ve ivmesi çarpanla ölçeklenir.
+- `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
+- Joystick: `JOYSTICK_ENABLED = false` (takılı değilken GPIO35 yüzer ve motoru döndürürdü). Takılınca true: Y ekseni seçili eklemi sürer, buton eklemi seçer.
 - Jog dead-man: her `JOG` bir TTL verir (varsayılan 150 ms, en fazla 300 ms), yenilenmezse durur.
-- Heartbeat: ilk `HB`'den sonra 600 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur).
-- `ESTOP` anında durdurur, alarm kilitli. `CLEAR` olmadan hareket reddedilir.
-- Limitler (öneri): J1 ±170°, J2 ±90°, J3 ±135°. Azami hız 30/15/20 °/s, ivme 60/30/40 °/s².
+- Heartbeat: ilk `HB`'den sonra 600 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur). `BYE` ile düzgün ayrılınca watchdog bırakılır.
+- `ESTOP` anında durdurur, alarm kilitli. `CLEAR` olmadan hareket reddedilir. `EN 0` (güç kesme) alarmda da kabul edilir.
+- **Yörünge (MoveL, fw0.5):** HMI yolu planlar, noktaların tamamını yükler (`TRAJ` → `TP`… → `TRUN`); firmware başlangıç noktası, limit, hız ve ivmeyi denetleyip öyle başlar. Noktalar arası Hermite, motora `moveTimed` ile 20 ms'lik dilimler (60 ms ileri plan). `STOP` / heartbeat kaybında yol üstünde kalarak 0.5 sn'de durur, referans korunur; `ESTOP` anında keser. Yüklerken gelen başka komut yüklemeyi iptal eder.
+- **Kütüphane tuzağı:** FastAccelStepper, `forceStop` sonrası rampa çalışana dek `moveTimed` komutlarını sessizce yok sayar. `TRUN` bu durumda önce 1 mikro adım ileri-geri yapar (`needPrime`).
+- XYZ jog (`JOGV`): üç eklem birlikte, ivme hızla orantılı (birlikte durur); biri limitteyse hepsi durur. Referans ister.
+- Sayısal olmayan argümanlar (`1O`, `nan`, `inf`) `ERR ARGS`; 95 karakterden uzun satır tamamen atılır (`ERR LINE_TOO_LONG`).
+- Limitler (öneri): J1 ±170°, J2 ±90°, J3 ±135°. Azami hız 30/15/20 °/s, ivme 60/30/40 °/s². HMI `config.py` ile aynı olmalı (test denetler).
 
 ### Seri komutlar (satır sonu `\n`)
 
 | Komut | Açıklama |
 |---|---|
 | `HB` | Heartbeat (yanıt yok), 200 ms'de bir |
+| `BYE` | Düzgün ayrılış: kontrollü dur, watchdog ve telemetri kapanır |
 | `ESTOP` | Acil durdur, kilitler |
 | `STOP` | Kontrollü dur |
 | `CLEAR` | Kilitli alarmı temizle |
-| `EN 0/1` | Sürücüleri kapat/aç |
-| `ZERO` | Mevcut konumu 0° yap, homing tamam |
+| `EN 0/1` | Sürücüleri kapat/aç (`EN 0` referansı siler) |
+| `ZERO` | Kol dik sıfır pozunda: mevcut konum 0°, referans tamam |
+| `ZERO j1 j2 j3` | Kol şu an bu açılarda, referans tamam (fw0.4; limit dışı değer `ERR SOFT_LIMIT`) |
 | `SPEED p` | Hız çarpanı %10–%100 |
 | `JOG j v [ttl]` | j = 1..3, v = -1..1, ttl ms (yanıt yok) |
+| `JOGV v1 v2 v3 [ttl]` | Üç eklem birlikte jog (XYZ jog için; yanıt yok) |
+| `TRAJ n dt` | Yörünge yüklemeye başla: n = 2..1200 nokta, dt = 20..200 ms |
+| `TP i a1 a2 a3` | i. nokta (0'dan sırayla; yanıt yalnızca hatada) |
+| `TRUN` | Yüklenen yörüngeyi denetle ve başlat |
 | `MOVEJ a1 a2 a3` | Derece hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
-| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed` |
+| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed` |
 
-Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `JOINT`, `ARGS`, `UNKNOWN`). Alarmlar `ALARM ...` satırı.
+Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
 
 ### Firmware yapılacaklar
 
-- [ ] Derleme ve ilk donanım testi (önce motorsuz, sonra tek eksen).
+- [x] Derleme ve masaüstü simülasyon testleri.
+- [ ] İlk donanım testi (önce motorsuz, sonra tek eksen). EN hattına 10 kΩ pull-up (3V3) önerilir: ESP32 açılırken sürücüler kapalı kalsın.
 - [ ] TMC2209 Vref ayarı, dönüş yönleri (`DIR_INVERT`).
 - [ ] Gerçek eklem limitleri ve hız/ivme değerleri.
 - [ ] Binary ICD/CRC16 (şu an satır tabanlı ASCII).
@@ -223,87 +240,95 @@ Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requiremen
 
 ### Tek dosya .exe (Windows)
 
-`hmi/build_exe.bat` çift tıkla. Sanal ortam, bağımlılıklar ve PyInstaller kurulur, `dist\RobotHMI.exe` üretilir (birkaç dakika, ~90 MB, Python gerektirmez). Exe yalnızca Windows'ta derlenir ve repoda tutulmaz.
+`hmi/build_exe.bat` çift tıkla. Sanal ortam, bağımlılıklar ve PyInstaller kurulur, **testler çalışır (geçmezse exe üretilmez)**, `dist\RobotHMI.exe` üretilir (birkaç dakika, ~64 MB, Python gerektirmez, simgeli ve sürüm bilgili). Exe yalnızca Windows'ta derlenir ve repoda tutulmaz.
 
 ### Gerçek robota bağlanma
 
 1. ESP32'de `firmware/` yüklü olmalı (115200 baud).
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
-3. **Motorlar** ile sürücüleri aç.
-4. Homing: jog ile (veya joystick ile) sıfır poza getir, **ZERO**.
-5. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (simülasyonda J1 %100 hızda jog bırakılınca ~7° kayıyor, yavaşlayarak duruyor).
+3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
+4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
+5. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz
+### Arayüz (v1.2)
+
+Sol gezinme çubuğu ile beş sayfa (`Ctrl+1..5`). Üst bar ve alarm bandı her sayfada görünür.
 
 | Bölüm | İşlev |
 |---|---|
-| Üst bar | Port, bağlantı, durum LED'leri, FSM durumu, telemetri Hz, hız çarpanı (%10–100), **E-STOP** |
-| Eklem Jog | J1–J3 basılı-tut butonları, açı, limit çubuğu |
-| Kontrol | Motor aç/kapa, ZERO, STOP, CLEAR FAULT |
-| Eklem Hedefi | MoveJ, SafetyValidator engel sebebini gösterir |
-| Kartezyen Hedef | X,Y,Z → ters kinematik → MoveJ; dirsek yukarı/aşağı/en yakın; ghost önizleme |
-| 3B Dijital İkiz | Motorlarla 1:1 hareket, ghost, TCP izi, TCP ekseni; fare ile döndür/yakınlaş/kaydır |
-| Açı Grafiği | Son 10 sn eklem açıları |
-| Alarmlar | Kilitli alarmlar, CLEAR FAULT'a kadar hareket bloke |
-| Seri konsol | Ham trafik, komut girişi (hareket komutları Safety Gate'ten geçer) |
-| Simülasyon menüsü | MOCK'ta heartbeat düşürme, kablo çekme |
+| Üst bar | Port (açıklamalı) + Bağlan, FSM durum hapı, Motor/Referans/Telemetri LED'leri, hız çarpanı (açılışta **%25**, cihaz onayı gösterilir), **STOP**, **E-STOP** |
+| Alarm bandı | Kilitli alarm varken kırmızı şerit + **CLEAR FAULT** |
+| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
+| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
+| İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
+| Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer) |
+| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), tahrik bilgisi, dosya konumları |
+
+Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `programs\`, `recordings\`, `logs\hmi.log`, `hmi.ini`).
 
 ### Güvenlik davranışları (uygulanan)
 
-- **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında. Görev durdur → TX kuyruğu temizle → 3x `ESTOP` (P0).
-- **Dead-man jog:** Basılıyken 75 ms'de bir `JOG` (TTL 150 ms). Bırakınca, odak kaybında, limit/alarmda `STOP`.
-- **Heartbeat:** 200 ms'de bir `HB`; firmware 600 ms alamazsa `FAULT_COMM`.
-- **Kilitli alarm:** `ESTOP`, `FAULT_COMM`, bağlantı kopması. `CLEAR FAULT` olmadan hareket yok.
-- **Kablo kopması:** Algılanır, alarm verilir, port listesi 2 sn'de bir yenilenir.
-- Yakalanmayan hatalar `%APPDATA%\RobotHMI\logs\hmi.log` dosyasına yazılır ve acil duruş denenir.
+- **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında; buton basıldığı anda (bırakmayı beklemez). Program durur → TX kuyruğu temizlenir → 3x `ESTOP` (P0).
+- **STOP:** kuyruktaki JOG/MOVEJ'ler iptal edilir, sonra P0 `STOP`; program da durur.
+- **Dead-man jog:** Basılıyken 75 ms'de bir `JOG` (TTL 150 ms). Bırakınca, pencere/sayfa odağı kaybında, limit/alarmda `STOP`.
+- **Safety Gate:** bağlantı, taze telemetri (0.5 sn), kilitli alarm, motor, referans, hareket sürüyor mu, yazılım limiti, **zemin çarpışması** (MoveJ yolu 1°'lik adımlarla; jog'da duruş mesafesi öngörülür).
+- **Heartbeat:** 200 ms'de bir `HB`. Bağlantı kesilirken `STOP` + `BYE` gönderilir, firmware alarma düşmez.
+- **Kilitli alarm:** `ESTOP`, `FAULT_COMM`, bağlantı kopması, cihaz yeniden başlaması, arayüz iç hatası. Yeniden bağlanmak alarmı silmez; `CLEAR FAULT` gerekir.
+- **Hız:** bağlanınca, cihaz yeniden başlayınca ve telemetrideki hız farklıysa istenen hız yeniden gönderilir.
+- **Referans:** `WARN HOME_LOST` ve `BOOT` referansı siler; arayüz yeniden homing ister.
+- Yakalanmayan hatalar (UI ve thread'ler) `logs\hmi.log`'a yazılır ve acil duruş gönderilir.
 
 ### Kinematik ve 3B ikiz
 
-- Model: 3R kol (`kinematics.py`, saf numpy). FK ve analitik IK (dirsek yukarı/aşağı, mevcut açıya en yakın). z yukarı, q2 dikeyden ölçülür.
-- Parametreler `hmi/robot_hmi/assets/robot_config.json`: `h1` 163 (taban→omuz), `a1` 0, `l2` 246 (J2→J3), `l3` 190 (J3→TCP, **öneri**), eklem başına `sign` / `offset_deg` (şu an 1 / 0). Başlangıç değerleri STEP'ten.
-- IK sonucu gönderilmeden önce `SafetyValidator`'dan geçer (limit, enable, homing).
-- 3B ikiz OpenGL'siz, Qt çizicisiyle yazılımsal çizilir (sürücü derdi yok), 60 FPS, yumuşatmalı.
-- Doğru örtüşme için kullanıcıdan gereken: J3→TCP gerçek mesafesi, ZERO pozunda kolun duruşu, J2/J3 + yönü, gerçek eklem limitleri.
+- Model: 3R kol (`kinematics.py`, saf numpy). FK ve analitik IK. z yukarı, q2 dikeyden ölçülür.
+- **Yanal ofset** (`lateral`, mm, + = kol ileri bakarken sol): kol düzleminin taban ekseninden kaçıklığı; FK, IK ve Jacobian'da var. Varsayılan 0, **ölçülüp Ayarlar'a girilmeli** (STEP'te J2→J3 arasında ~50 mm görünüyor, net değeri ölçülmeli).
+- **Tekillik:** det J = -L2·L3·sin(q3)·r. |q3| < 5° (kol düz, dik duruş dahil) veya uç taban eksenine < 20 mm iken MoveL ve XYZ jog reddedilir; MoveJ ve eklem jog serbest.
+- **MoveL** (`trajectory.py`): mevcut dirsek duruşunu korur, 1 mm'de bir IK + limit + tekillik + zemin denetimi, eklem hız/ivmesine göre hız profili; uç hızı en fazla 100 mm/s (hız çarpanıyla ölçeklenir).
+- **XYZ jog:** Jacobian ile eklem hızları, çizgiden sapma geri beslemeli; en fazla 60 mm/s.
+- Dirsek "yukarı/aşağı" geometrik: dirsek omuz→TCP doğrusunun üstündeyse "yukarı". Seçilen duruş mümkün değilse sessizce diğerine geçmez, sebebini söyler.
+- Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 190 (**öneri**), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
+- 3B ikiz OpenGL'siz (QPainter), yalnızca değişiklikte yeniden çizer.
+- Doğru örtüşme için gereken: J3→TCP gerçek mesafesi, ZERO pozunda kolun duruşu, J2/J3 + yönü, gerçek eklem limitleri.
 
 ### Gerçek tasarımı 3B ikize giydirme (STL; henüz devrede değil)
 
-Şu an ikiz parametrik. SolidWorks parçalarını giydirmek için tasarım ve ZERO duruşu kesinleşince:
-
-1. Tasarımı **ZERO pozunda** sabitle.
-2. Her hareketli segmenti ayrı STL, **mm** biriminde, taban ekseni orijinde olacak şekilde dışa aktar: `base.stl` (sabit taban), `link1.stl` (J1 ile dönen gövde), `link2.stl` (J2 ile dönen üst kol), `link3.stl` (J3 ile dönen ön kol).
-3. Dosyaları `hmi/robot_hmi/assets/meshes/` içine koy. Parça çoksa STL'yi ~%20'ye indirgemek (decimate) akıcılığı korur.
-4. `robot_config.json` değerleri birlikte güncellenir. STL yükleyici (`scene3d.load_stl`) var, overlay henüz yok.
+Şu an ikiz parametrik. Tasarım ve ZERO duruşu kesinleşince her hareketli segment ayrı STL (mm, ZERO pozunda) olarak `hmi/robot_hmi/assets/meshes/` içine konur: `base.stl`, `link1.stl`, `link2.stl`, `link3.stl`. STL yükleyici (`scene3d.load_stl`) var, overlay henüz yok.
 
 ### Katmanlar
 
 ```
 hmi/robot_hmi/
-  config.py       Domain: eklem limitleri, zamanlamalar
-  kinematics.py   FK / analitik IK (3R), robot_config yükleme
-  protocol.py     ASCII protokol (ileride binary ICD + CRC16)
-  safety.py       SafetyValidator (soft limit, kilit, enable)
-  store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer
-  transport.py    ITransport, SerialTransport, MockRobotTransport
-  controller.py   I/O worker thread, öncelikli TX kuyruğu, heartbeat, alarm
-  ui/             PySide6 arayüz, scene3d/viewer3d (yazılımsal 3B)
-  assets/         robot_config.json, meshes/
-hmi/tests/        pytest: protokol, kuyruk, mock FSM, safety, IK, 3B (21 test)
+  config.py       Domain: eklem limitleri, oran, zamanlamalar, veri klasörü
+  kinematics.py   FK / analitik IK (3R), zemin kontrolü, şema doğrulamalı config, atomik kayıt
+  trajectory.py   MoveL planlayıcı, XYZ jog hızları (saf numpy)
+  protocol.py     ASCII protokol + hata açıklamaları (ileride binary ICD + CRC16)
+  safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol)
+  store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
+  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.5 ile aynı davranış)
+  controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme
+  program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner
+  recorder.py     Asenkron CSV kaydı
+  ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
+hmi/tests/        pytest (107): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız), firmware simülasyonu
+firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
 
-Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests`.
+Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (geliştirme bağımlılıkları: `requirements-dev.txt`).
 
 ### HMI kapsam dışı / sonraki fazlar
 
-Binary ICD/CRC16, MoveL, Teach & Playback ve nokta kaydı (1/2/3), CSV oturum kaydı, gerçek STL giydirme, installer, soak test. Servo/gripper prototip 1'de yok.
+Binary ICD/CRC16, kinematik kalibrasyon, dişli boşluğu telafisi, gripper adımları (nokta tipleri 1 = tut / 3 = bırak), undo/redo, gerçek STL giydirme, installer, soak test. Servo/gripper prototip 1'de yok.
 
 ## Açık konular
 
 1. **Merkez mesafesi:** m1.5 ile 14/45 diş 44.25 mm eder, hedef 39 mm değil. 39 mm için toplam diş 52 olmalı.
-2. **Oran:** 38.4:1, 95265 redüktörünün oranı. Taban 14/45 (3.21:1) ek kademe ise J1 toplam oranı farklıdır ve firmware'deki 341.333 adım/derece J1 için yanlış olur. Netleştirilmeli.
+2. **Oran:** 38.4:1 doğrulandı (95265, 20 hatveli büyük boy). Taban 14/45 (3.21:1) ek kademe olarak kullanılırsa J1 toplamı 123.4:1 olur: `firmware/src/config.h` içinde `GEAR_RATIO[0] = 38.4f * 45 / 14` yapılmalı, yoksa J1 komut verilenin ~1/3'ü kadar döner.
 3. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
 4. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
-5. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor.
-6. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlanacak.
+5. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
+6. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
+8. **Donanım E-Stop:** `HW_ESTOP_ENABLED = false`; acil durdurma şu an USB + yazılıma bağlı. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
+9. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
 7. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 
 ## Eski plan (geçersiz)

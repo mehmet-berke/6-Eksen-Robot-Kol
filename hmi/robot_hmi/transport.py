@@ -1,11 +1,12 @@
 """Infrastructure: ITransport soyutlaması, SerialTransport ve fault-injection destekli MockRobotTransport."""
 from __future__ import annotations
+
 import abc
 import math
 import time
-from typing import Callable, List
+from typing import Callable, List, Optional
 
-from .config import JOINTS, N_JOINTS, HB_TIMEOUT_S, BAUD
+from .config import BAUD, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS
 
 
 class TransportError(Exception):
@@ -30,6 +31,8 @@ class ITransport(abc.ABC):
 
 # ---------------------------------------------------------------------------
 class SerialTransport(ITransport):
+    MAX_RX = 8192
+
     def __init__(self, port: str, baud: int = BAUD):
         self.name = port
         self._port, self._baud = port, baud
@@ -40,16 +43,16 @@ class SerialTransport(ITransport):
         import serial
         try:
             self._ser = serial.Serial(self._port, self._baud, timeout=0, write_timeout=0.2)
-        except (serial.SerialException, OSError) as e:
-            raise TransportError(str(e))
+        except (serial.SerialException, OSError, ValueError) as e:
+            raise TransportError(str(e)) from e
 
     def close(self) -> None:
-        if self._ser:
+        ser, self._ser = self._ser, None
+        if ser:
             try:
-                self._ser.close()
+                ser.close()
             except Exception:
                 pass
-        self._ser = None
 
     @property
     def is_open(self) -> bool:
@@ -57,44 +60,97 @@ class SerialTransport(ITransport):
 
     def write(self, text: str) -> None:
         import serial
+        ser = self._ser
+        if ser is None:
+            raise TransportError("Port kapalı")
         try:
-            self._ser.write((text + "\n").encode("ascii", "ignore"))
-        except (serial.SerialException, OSError, AttributeError) as e:
-            raise TransportError(str(e))
+            ser.write((text + "\n").encode("ascii", "replace"))
+        except (serial.SerialException, OSError) as e:
+            raise TransportError(str(e)) from e
 
     def read_lines(self) -> List[str]:
         import serial
+        ser = self._ser
+        if ser is None:
+            raise TransportError("Port kapalı")
         try:
-            n = self._ser.in_waiting
+            n = ser.in_waiting
             if n:
-                self._rx += self._ser.read(n)
-        except (serial.SerialException, OSError, AttributeError) as e:
-            raise TransportError(str(e))
+                self._rx += ser.read(n)
+        except (serial.SerialException, OSError) as e:
+            raise TransportError(str(e)) from e
         out = []
         while b"\n" in self._rx:
             line, self._rx = self._rx.split(b"\n", 1)
-            out.append(line.decode("ascii", "ignore").rstrip("\r"))
-        if len(self._rx) > 4096:          # çöp veri: tamponu at
+            out.append(line.decode("ascii", "replace").rstrip("\r"))
+        if len(self._rx) > self.MAX_RX:          # satır sonu gelmeyen çöp veri
             self._rx = b""
         return out
 
 
-def list_serial_ports() -> List[str]:
+def list_serial_ports() -> List[tuple]:
+    """[(cihaz, açıklama)] — ör. ('COM5', 'Silicon Labs CP210x USB to UART Bridge')."""
     try:
         from serial.tools import list_ports
-        return [p.device for p in list_ports.comports()]
+        return [(p.device, p.description or p.device) for p in sorted(list_ports.comports(), key=lambda p: p.device)]
     except Exception:
         return []
 
 
 # ---------------------------------------------------------------------------
-class MockRobotTransport(ITransport):
-    """Firmware davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
+class _SimJoint:
+    """FastAccelStepper davranış modeli (derece cinsinden): firmware ile aynı rampa mantığı."""
 
-    Fault injection: drop_heartbeat, pull_cable().
+    def __init__(self):
+        self.pos = 0.0
+        self.vel = 0.0
+        self.mode = "idle"      # idle | run | target | stopping
+        self.dir = 1
+        self.target = 0.0
+        self.v = 1.0
+        self.a = 1.0
+
+    @property
+    def running(self) -> bool:
+        return self.mode != "idle"
+
+    def start(self, mode: str, v: float, a: float, target: float = 0.0, direction: int = 1):
+        self.mode, self.v, self.a, self.target, self.dir = mode, max(v, 1e-3), max(a, 1e-3), target, direction
+
+    def stop(self):
+        if self.mode != "idle":
+            self.mode = "stopping"
+
+    def force_stop(self):
+        self.mode, self.vel = "idle", 0.0
+
+    def step(self, dt: float):
+        vd = 0.0
+        if self.mode == "run":
+            vd = self.dir * self.v
+        elif self.mode == "target":
+            rem = self.target - self.pos
+            vd = math.copysign(min(self.v, math.sqrt(2 * self.a * abs(rem))), rem)
+        lim = self.a * dt
+        self.vel += max(-lim, min(lim, vd - self.vel))
+        before = self.target - self.pos
+        self.pos += self.vel * dt
+        if self.mode == "target" and before * (self.target - self.pos) < 0:     # hedefi geçmez
+            self.pos, self.vel, self.mode = self.target, 0.0, "idle"
+            return
+        if self.mode == "target" and abs(self.target - self.pos) < 0.01 and abs(self.vel) < lim * 4 + 0.15:
+            self.pos, self.vel, self.mode = self.target, 0.0, "idle"
+        if self.mode == "stopping" and self.vel == 0.0:
+            self.mode = "idle"
+
+
+class MockRobotTransport(ITransport):
+    """Firmware fw0.5 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
+
+    Fault injection: drop_heartbeat, pull_cable(), reboot().
     """
     name = "MOCK"
-    DT = 0.01
+    DT = 0.005
 
     def __init__(self, clock: Callable[[], float] = time.monotonic):
         self._clock = clock
@@ -108,8 +164,7 @@ class MockRobotTransport(ITransport):
         self._reset()
         self._open = True
         self._cable_pulled = False
-        self._t0 = self._clock()
-        self._lines.append("BOOT mock fw0.2 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
 
     def close(self) -> None:
         self._open = False
@@ -133,6 +188,11 @@ class MockRobotTransport(ITransport):
     def pull_cable(self) -> None:
         self._cable_pulled = True
 
+    def reboot(self) -> None:
+        """ESP32 yeniden başlaması (brown-out, reset butonu)."""
+        self._reset()
+        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
+
     # -- iç durum --------------------------------------------------------
     def _check(self):
         if not self._open or self._cable_pulled:
@@ -142,24 +202,34 @@ class MockRobotTransport(ITransport):
         self._lines: List[str] = []
         self._t0 = self._clock()
         self._sim_t = 0.0
-        self._pos = [0.0] * N_JOINTS
-        self._vel = [0.0] * N_JOINTS
-        self._tgt = [None] * N_JOINTS
-        self._vcap = [j.max_vel for j in JOINTS]
-        self._acap = [j.max_acc for j in JOINTS]
+        self.joints = [_SimJoint() for _ in range(N_JOINTS)]
         self._jog_v = [0.0] * N_JOINTS
         self._jog_end = [0.0] * N_JOINTS
+        self._move_active = False
         self._enabled = False
         self._homed = False
         self._speed = 100
         self._state = "NEEDS_HOME"
+        self._tr = None                        # yörünge: None | 'load' | 'run'
+        self._tr_pts, self._tr_n, self._tr_dt = [], 0, 0.05
+        self._tr_t, self._tr_rate, self._tr_hold = 0.0, 1.0, False
         self._hb_seen = False
         self._last_hb = 0.0
         self._tlm_period = 0.0
         self._next_tlm = 0.0
 
+    @property
+    def positions(self) -> List[float]:
+        return [j.pos for j in self.joints]
+
     def _latched(self):
         return self._state in ("ESTOP", "FAULT_COMM")
+
+    def _any_running(self):
+        return self._tr == "run" or any(j.running for j in self.joints)
+
+    def _jog_active(self):
+        return any(v != 0 and e > self._sim_t for v, e in zip(self._jog_v, self._jog_end))
 
     def _advance(self):
         now = self._clock() - self._t0
@@ -167,8 +237,20 @@ class MockRobotTransport(ITransport):
             self._sim_t += self.DT
             self._step(self.DT)
 
-    def _jog_active(self, i):
-        return self._jog_v[i] != 0 and self._jog_end[i] > self._sim_t
+    def _stop_all(self, hard: bool):
+        for j in self.joints:
+            j.force_stop() if hard else j.stop()
+        self._jog_v = [0.0] * N_JOINTS
+        self._move_active = False
+        if self._tr == "run" and not hard:
+            self._tr_hold = True               # yol üstünde kalarak 0.5 sn'de yavaşla
+        else:
+            self._tr = None
+
+    def _lose_ref(self, why: str):
+        if self._homed:
+            self._homed = False
+            self._lines.append(f"WARN HOME_LOST {why}")
 
     def _step(self, dt: float):
         t = self._sim_t
@@ -176,45 +258,28 @@ class MockRobotTransport(ITransport):
             self._stop_all(hard=False)
             self._state = "FAULT_COMM"
             self._lines.append("ALARM FAULT_COMM_TIMEOUT")
-        pct = self._speed / 100.0
-        moving = False
-        for i, j in enumerate(JOINTS):
-            if self._jog_active(i):
-                vd = self._jog_v[i] * j.max_vel * pct
-                self._tgt[i] = None
-            elif self._tgt[i] is not None:
-                rem = self._tgt[i] - self._pos[i]
-                vd = math.copysign(min(self._vcap[i], math.sqrt(2 * self._acap[i] * abs(rem))), rem)
-                if abs(rem) < 0.02 and abs(self._vel[i]) < 0.5:
-                    self._pos[i], self._vel[i], self._tgt[i] = self._tgt[i], 0.0, None
-                    vd = 0.0
-            else:
-                vd = 0.0
-                self._jog_v[i] = 0.0 if not self._jog_active(i) else self._jog_v[i]
-            a = self._acap[i]
-            self._vel[i] += max(-a * dt, min(a * dt, vd - self._vel[i]))
-            self._pos[i] += self._vel[i] * dt
-            if self._homed and not self._latched():          # soft limit
-                if self._pos[i] > j.max_deg or self._pos[i] < j.min_deg:
-                    self._pos[i] = max(j.min_deg, min(j.max_deg, self._pos[i]))
-                    self._vel[i] = 0.0
-                    self._tgt[i] = None
-            if abs(self._vel[i]) > 0.01 or self._tgt[i] is not None or self._jog_active(i):
-                moving = True
+        for i in range(N_JOINTS):
+            if self._jog_v[i] != 0 and self._jog_end[i] <= t:
+                self.joints[i].stop()
+                self._jog_v[i] = 0.0
+        for j in self.joints:
+            j.step(dt)
+        self._traj_step(dt)
         if not self._latched():
-            self._state = "NEEDS_HOME" if (not self._homed and not moving) else ("MOVING" if moving else "READY")
+            running = self._any_running()
+            if not running:
+                self._move_active = False
+            if self._move_active:
+                self._state = "MOVING"
+            elif running or self._jog_active():
+                self._state = "JOGGING"
+            else:
+                self._state = "READY" if self._homed else "NEEDS_HOME"
         if self._tlm_period > 0 and t >= self._next_tlm:
             self._next_tlm = t + self._tlm_period
-            p = self._pos
+            p = self.positions
             self._lines.append(f"T,{int(t * 1000)},{self._state},{p[0]:.2f},{p[1]:.2f},{p[2]:.2f},"
-                               f"{int(self._enabled)},{int(self._homed)}")
-
-    def _stop_all(self, hard: bool):
-        for i in range(N_JOINTS):
-            self._tgt[i] = None
-            self._jog_v[i] = 0.0
-            if hard:
-                self._vel[i] = 0.0
+                               f"{int(self._enabled)},{int(self._homed)},{self._speed}")
 
     def _reply(self, ok: bool, msg: str):
         self._lines.append(f"{'OK' if ok else 'ERR'} {msg}")
@@ -227,6 +292,8 @@ class MockRobotTransport(ITransport):
         t = self._sim_t
         try:
             f = [float(a) for a in args]
+            if not all(math.isfinite(x) for x in f):
+                raise ValueError
         except ValueError:
             self._reply(False, "ARGS")
             return
@@ -235,54 +302,182 @@ class MockRobotTransport(ITransport):
                 self._last_hb, self._hb_seen = t, True
             return
         if cmd == "ESTOP":
+            was = self._any_running()
             self._stop_all(hard=True)
             self._state = "ESTOP"
             self._lines.append("ALARM ESTOP CMD")
+            if was:
+                self._lose_ref("ESTOP")
             return
+        if cmd == "BYE":
+            if not self._latched():
+                self._stop_all(hard=False)
+            self._hb_seen, self._tlm_period = False, 0.0
+            return self._reply(True, "BYE")
         if cmd == "STOP":
             self._stop_all(hard=False)
-            self._reply(True, "STOP")
-            return
+            return self._reply(True, "STOP")
         if cmd == "CLEAR":
             if self._latched():
                 self._state = "READY" if self._homed else "NEEDS_HOME"
                 self._hb_seen = False
-            self._reply(True, "CLEAR")
+            return self._reply(True, "CLEAR")
+        if cmd == "STAT":
+            self._lines.append(f"STAT {self._state} homed={int(self._homed)} en={int(self._enabled)} "
+                               f"speed={self._speed}")
             return
         if cmd == "TLM" and f:
             self._tlm_period = max(0.0, f[0]) / 1000.0
             self._next_tlm = t
-            self._reply(True, "TLM")
-            return
+            return self._reply(True, "TLM")
         if cmd == "SPEED" and f:
             self._speed = max(10, min(100, int(f[0])))
-            self._reply(True, "SPEED")
-            return
+            return self._reply(True, "SPEED")
+        if cmd == "EN" and f and f[0] == 0:
+            was_on = self._enabled
+            self._stop_all(hard=True)
+            self._enabled = False
+            if was_on:
+                self._lose_ref("DISABLED")
+            return self._reply(True, "EN")
         if self._latched():
-            self._reply(False, "LATCHED")
-            return
+            return self._reply(False, "LATCHED")
+        if self._tr == "load" and cmd not in ("TP", "TRUN"):
+            self._tr = None
         if cmd == "EN" and f:
-            self._enabled = f[0] != 0
+            self._enabled = True
             self._reply(True, "EN")
         elif cmd == "ZERO":
-            self._pos = [0.0] * N_JOINTS
+            if not self._enabled:
+                return self._reply(False, "DISABLED")
+            if self._any_running():
+                return self._reply(False, "BUSY")
+            if len(f) not in (0, N_JOINTS):
+                return self._reply(False, "ARGS")
+            pose = f or [0.0] * N_JOINTS
+            if any(not jd.min_deg <= v <= jd.max_deg for jd, v in zip(JOINTS, pose)):
+                return self._reply(False, "SOFT_LIMIT")
+            for j, v in zip(self.joints, pose):
+                j.pos = v
             self._homed = True
             self._state = "READY"
             self._reply(True, "ZERO")
         elif cmd == "JOG" and len(f) >= 2:
-            j = int(f[0]) - 1
-            if not 0 <= j < N_JOINTS:
-                self._reply(False, "JOINT")
-            elif not self._enabled:
-                self._reply(False, "DISABLED")
-            else:
-                ttl = min(f[2] if len(f) > 2 else 150.0, 300.0) / 1000.0
-                self._jog_v[j] = max(-1.0, min(1.0, f[1]))
-                self._jog_end[j] = t + ttl
+            self._jog(f)
+        elif cmd == "JOGV" and len(f) >= 3:
+            self._jogv(f)
         elif cmd == "MOVEJ":
             self._movej(f)
+        elif cmd == "TRAJ":
+            self._traj_begin(f)
+        elif cmd == "TP":
+            self._traj_point(f)
+        elif cmd == "TRUN":
+            self._traj_run()
         else:
             self._reply(False, "UNKNOWN")
+
+    # -- yörünge (MoveL) ---------------------------------------------------
+    def _traj_begin(self, f):
+        if not self._homed:
+            return self._reply(False, "NOT_HOMED")
+        if not self._enabled:
+            return self._reply(False, "DISABLED")
+        if self._any_running():
+            return self._reply(False, "BUSY")
+        if len(f) != 2 or not 2 <= f[0] <= TRAJ_MAX_POINTS or not 20 <= f[1] <= 200:
+            return self._reply(False, "ARGS")
+        self._tr, self._tr_pts, self._tr_n, self._tr_dt = "load", [], int(f[0]), f[1] / 1000.0
+        self._reply(True, "TRAJ")
+
+    def _traj_fail(self, code):
+        self._tr = None
+        self._reply(False, code)
+
+    def _traj_point(self, f):
+        if self._tr != "load":
+            return
+        if len(f) != 4 or int(f[0]) != len(self._tr_pts) or len(self._tr_pts) >= self._tr_n:
+            return self._traj_fail("TRAJ_DATA")
+        if any(not j.min_deg <= a <= j.max_deg for j, a in zip(JOINTS, f[1:])):
+            return self._traj_fail("SOFT_LIMIT")
+        self._tr_pts.append(f[1:])
+
+    def _traj_run(self):
+        if self._tr != "load" or len(self._tr_pts) != self._tr_n:
+            return self._traj_fail("TRAJ_DATA")
+        if any(abs(a - j.pos) > 0.1 for a, j in zip(self._tr_pts[0], self.joints)):
+            return self._traj_fail("TRAJ_START")
+        dt = self._tr_dt
+        for i, j in enumerate(JOINTS):
+            prev = 0.0
+            for k in range(1, self._tr_n + 1):
+                d = self._tr_pts[k][i] - self._tr_pts[k - 1][i] if k < self._tr_n else 0.0
+                if abs(d) / dt > j.max_vel * 1.05 or abs(d - prev) / dt ** 2 > j.max_acc * 1.25 + 2.0:
+                    return self._traj_fail("TRAJ_SPEED")
+                prev = d
+        self._tr, self._tr_t, self._tr_rate, self._tr_hold = "run", 0.0, 1.0, False
+        self._move_active = True
+        self._state = "MOVING"
+        self._reply(True, "TRUN")
+
+    def _traj_step(self, dt: float):
+        if self._tr != "run":
+            return
+        if self._tr_hold:
+            self._tr_rate = max(0.0, self._tr_rate - 2.0 * dt)
+        P, n, end = self._tr_pts, self._tr_n, (self._tr_n - 1) * self._tr_dt
+        self._tr_t = min(end, self._tr_t + self._tr_rate * dt)
+        k = min(int(self._tr_t / self._tr_dt), n - 2)
+        u = min(1.0, self._tr_t / self._tr_dt - k)
+        for i, j in enumerate(self.joints):
+            p0, p1 = P[k][i], P[k + 1][i]
+            m0 = (p1 - P[k - 1][i]) / 2 if k > 0 else 0.0
+            m1 = (P[k + 2][i] - p0) / 2 if k + 2 < n else 0.0
+            j.pos = ((2 * u ** 3 - 3 * u * u + 1) * p0 + (u ** 3 - 2 * u * u + u) * m0
+                     + (3 * u * u - 2 * u ** 3) * p1 + (u ** 3 - u * u) * m1)
+        if self._tr_t >= end or self._tr_rate <= 0:
+            self._tr = None
+
+    def _jogv(self, f):
+        if not self._homed:
+            return self._reply(False, "NOT_HOMED")
+        if not self._enabled:
+            return self._reply(False, "DISABLED")
+        if self._move_active or self._tr == "run":
+            return self._reply(False, "BUSY")
+        if any((v > 0 and jt.pos >= jd.max_deg) or (v < 0 and jt.pos <= jd.min_deg)
+               for v, jt, jd in zip(f, self.joints, JOINTS)):
+            return self._stop_all(hard=False)
+        peak = max(abs(v) for v in f[:3])
+        ttl = f[3] if len(f) > 3 else 150.0
+        for i in range(N_JOINTS):
+            self._jog([i + 1, f[i], ttl], max(0.02, abs(f[i]) / peak) if peak > 0 else 1.0)
+
+    def _jog(self, f, acc_scale: float = 1.0):
+        i = int(f[0]) - 1
+        if not 0 <= i < N_JOINTS:
+            return self._reply(False, "JOINT")
+        if not self._enabled:
+            return self._reply(False, "DISABLED")
+        if self._move_active or self._tr == "run":
+            return self._reply(False, "BUSY")
+        jd, jt = JOINTS[i], self.joints[i]
+        v = max(-1.0, min(1.0, f[1]))
+        if self._homed and ((v > 0 and jt.pos >= jd.max_deg) or (v < 0 and jt.pos <= jd.min_deg)):
+            jt.stop(); self._jog_v[i] = 0.0
+            return
+        ttl = max(0.0, min(f[2] if len(f) > 2 else 150.0, 300.0)) / 1000.0
+        self._jog_v[i] = v
+        self._jog_end[i] = self._sim_t + ttl
+        if v == 0:
+            jt.stop(); return
+        pct = self._speed / 100.0
+        vel, acc = abs(v) * jd.max_vel * pct, jd.max_acc * acc_scale          # firmware: jog ivmesi ölçeklenmez
+        if self._homed:                       # limite giden konum hareketi: limitte tam durur
+            jt.start("target", vel, acc, target=jd.max_deg if v > 0 else jd.min_deg)
+        else:
+            jt.start("run", vel, acc, direction=1 if v > 0 else -1)
 
     def _movej(self, a):
         if not self._homed:
@@ -291,17 +486,22 @@ class MockRobotTransport(ITransport):
             return self._reply(False, "DISABLED")
         if len(a) != N_JOINTS:
             return self._reply(False, "ARGS")
+        if self._any_running():
+            return self._reply(False, "BUSY")
         for j, v in zip(JOINTS, a):
             if not j.min_deg <= v <= j.max_deg:
                 return self._reply(False, "SOFT_LIMIT")
         pct = self._speed / 100.0
-        dist = [abs(v - p) for v, p in zip(a, self._pos)]
+        dist = [abs(v - jt.pos) for v, jt in zip(a, self.joints)]
         tmax = max(d / (j.max_vel * pct) for d, j in zip(dist, JOINTS))
         for i, j in enumerate(JOINTS):
-            if dist[i] < 0.01:
+            if dist[i] < 0.005:
                 continue
             v = dist[i] / tmax if tmax > 0 else j.max_vel * pct
-            self._vcap[i] = v
-            self._acap[i] = j.max_acc * pct * (v / (j.max_vel * pct))
-            self._tgt[i] = a[i]
+            self.joints[i].start("target", v, j.max_acc * pct * (v / (j.max_vel * pct)), target=a[i])
+            self._move_active = True
         self._reply(True, "MOVEJ")
+
+
+def make_transport(port: str, mock_label: Optional[str] = None) -> ITransport:
+    return MockRobotTransport() if port == (mock_label or "MOCK") else SerialTransport(port)

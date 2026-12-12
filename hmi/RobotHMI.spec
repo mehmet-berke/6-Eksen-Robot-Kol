@@ -2,15 +2,15 @@
 # PyInstaller spec: tek dosya Windows .exe  ->  dist\RobotHMI.exe
 # pyqtgraph kendi PyInstaller kancasını sağlar; elle submodule toplamaya gerek yok.
 
-hiddenimports = ["serial.tools.list_ports"]
+hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg"]
 
 excludes = [
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.Qt3DCore",
-    "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtMultimedia",
-    "PySide6.QtNetwork", "PySide6.QtBluetooth", "PySide6.QtPositioning",
-    "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtSql", "PySide6.QtPdf",
+    "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebChannel", "PySide6.QtMultimedia",
+    "PySide6.QtNetwork", "PySide6.QtBluetooth", "PySide6.QtPositioning", "PySide6.QtPdf",
+    "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtSql", "PySide6.QtDesigner",
     "pyqtgraph.opengl", "pyqtgraph.examples", "OpenGL",
-    "tkinter", "PyQt5", "PyQt6", "matplotlib", "IPython", "pytest", "scipy",
+    "tkinter", "PyQt5", "PyQt6", "matplotlib", "IPython", "pytest", "scipy", "ziglang",
 ]
 
 a = Analysis(
@@ -31,8 +31,9 @@ exe = EXE(
     name="RobotHMI",
     debug=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
-    icon=None,
+    icon="robot_hmi/assets/app.ico",
+    version="version_info.txt",
 )
