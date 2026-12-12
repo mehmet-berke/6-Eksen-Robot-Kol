@@ -2,8 +2,43 @@
 
 UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elektroniği, firmware ve Windows HMI paralel ilerliyor.
 
-> **Bu dosya projenin tek dokümanıdır.** Başka `.md` veya README açılmaz; her bilgi buraya yazılır.
-> **Durum:** Tasarım aşaması. Firmware ESP32 için derleniyor ve masaüstü simülasyonda test edildi; gerçek donanımda denenmedi. HMI v1.2 Windows'ta test edildi (pytest 113/113, firmware simülasyonu dahil) ve tek dosya exe olarak derlendi. Gerçek robot testi yapılmadı.
+> **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
+
+## Kaldığımız yer (12 Aralık 2026)
+
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.2.1, firmware fw0.6, 113 test geçiyor.
+
+- **Şu anki aşama:** Aşama 0 (ölçü ve MOCK) ve Aşama 2 (parça temini) paralel.
+- **Kullanıcıdan beklenen:**
+  1. J3 ekseni → uç (TCP) mesafesi ve yanal ofset. Tasarımın son STEP dosyası gelirse ikisi de dosyadan çıkarılır.
+  2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
+  3. BOM'daki zorunlu parçaların alınması.
+  4. "Tasarım bitti" onayı ve yeni STEP.
+- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Beklerken Aşama 8'den ilk madde (uzun süreli MOCK testi) yapılabilir.
+- **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
+
+## Yapılanlar
+
+**11 Aralık 2026**
+- [x] Repo yapısı, montaj STEP dosyası ve STEP analizi (eksenler, link boyları, tork tahmini).
+- [x] Firmware iskeleti (ESP32, PlatformIO), 3 eksen.
+- [x] İlk HMI (PySide6), MOCK simülatör, ters kinematik, 3B dijital ikiz, exe derleme.
+
+**12 Aralık 2026: HMI v1.2.1**
+- [x] Beş sayfalı yeni arayüz: Kontrol, Program, İzleme, Olaylar, Ayarlar.
+- [x] Kalıcı home pozu: istenen açıda "Burayı home yap"; dik duruşa atlama hatası giderildi.
+- [x] Program kaydetme ve oynatma (MoveJ, MoveL, bekleme), CSV kaydı.
+- [x] Kinematik: yanal ofset, tekillik kontrolü, MoveL (düz çizgi), XYZ jog, zemin koruması.
+- [x] Güvenlik: kilitli alarm, dead-man jog, heartbeat, Safety Gate, öncelikli komut kuyruğu.
+
+**12 Aralık 2026: Firmware**
+- [x] fw0.4: home pozuyla referans (`ZERO j1 j2 j3`), soft limit aşımı ve boşta yüzen joystick hatası giderildi.
+- [x] fw0.5: yörünge yürütme (`TRAJ/TP/TRUN`) ve üç eklemli jog (`JOGV`).
+- [x] fw0.6: fiziksel E-STOP basılınca sürücüler kapanır, referans silinir.
+- [x] Firmware'in masaüstü simülasyonu ve otomatik testleri.
+
+**12 Aralık 2026: Elektronik**
+- [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
 
 ## Çalışma kuralları
 
@@ -13,8 +48,8 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 - "Öneri" etiketli bilgiler henüz onaylanmadı.
 - Mekanik bölümü kullanıcı "tasarım bitti" diyene kadar değişmez. O zaman STEP yeniden yüklenir ve eksenler, link boyları, kütle ve tork yeniden doğrulanır.
 - Kullanıcıya ekran görüntüsü gönderme; gerçek uygulamayı ver. Testleri sen yap, kullanıcı yalnızca kurup kullanır.
-- Yeni doküman dosyası açma; bu dosyayı güncelle.
-- İş bitince "Yapılacaklar planı"ndaki maddeyi işaretle; başka yerde ayrı yapılacak listesi tutma.
+- Yeni doküman dosyası açma; bu dosyayı güncelle. Sürüm veya durum değişirse `README.md` tablosunu da güncelle.
+- İş bitince "Yapılacaklar planı"ndaki maddeyi işaretle, "Yapılanlar"a ekle ve "Kaldığımız yer"i tarihiyle güncelle; başka yerde ayrı yapılacak listesi tutma.
 
 ## Prototip 1 kapsamı
 
@@ -25,22 +60,13 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 | Yol | İçerik |
 |---|---|
 | `CLAUDE.md` | Tüm dokümantasyon (bu dosya) |
+| `README.md` | GitHub ana sayfası: kısa tanıtım ve bağlantılar |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
 ## Yol haritası
-
-| Alan | Durum |
-|---|---|
-| Mekanik J1–J3 tasarımı | Hazır (kullanıcı), bitiş onayı bekleniyor |
-| Firmware fw0.6 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
-| HMI v1.2.1: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
-| Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
-| Elektronik blok diyagramı | Hazır (öneri), donanımda denenmedi |
-| BOM ve bağlantı tablosu | Hazır (öneri), donanımda denenmedi |
-| Gerçek donanım testi, homing, kalibrasyon | Yapılmadı |
 
 ### Yapılacaklar planı
 
@@ -64,9 +90,9 @@ flowchart LR
 
 **Aşama 1: Mekanik kararlar ve baskı**
 
-- [ ] (K) Tabanda 14/45 ek kademe olacak mı? Olacaksa (C): `GEAR_RATIO[0]`, HMI oranı ve J1 azami hızı (~30 → ~10 °/s, motor devri aynı kalsın) birlikte değişir.
-- [ ] (K) Ek kademe kalırsa merkez mesafesini çöz (Açık konular 1).
-- [ ] (K) Omuzdaki iki 348 cm³ parçayı hafiflet, J3 motorunu omuza yaklaştır (Açık konular 4).
+- [x] (K) Taban tahriki: yalnızca redüktör (38.4:1), 14/45 ek dişli yok. Firmware ve HMI zaten buna göre.
+- [ ] (K) CAD'de 14/45 taban dişlileri varsa kaldır; redüktör çıkışı tabana doğrudan bağlanır.
+- [ ] (K) Omuzdaki iki 348 cm³ parçayı hafiflet, J3 motorunu omuza yaklaştır (Açık konular 2).
 - [ ] (K) "Tasarım bitti" de ve yeni STEP'i yükle. (C) Eksenler, link boyları, yanal ofset, kütle ve torku yeniden hesapla.
 - [ ] (K) Parçaları bas, üç redüktörü topla, pimleri (M4x14) ve yağlamayı yap.
 - **Bitti ölçütü:** her redüktör boşta takılmadan dönüyor; J2 tork payı gerçek kütlelerle en az 1.5x.
@@ -95,7 +121,7 @@ flowchart LR
 
 - [ ] (K) Enerjisizken bobin çiftlerini ölçüp motoru tak.
 - [ ] (K) Hız %10, eklem jog 1°: yönü kontrol et. Ters ise (C) `DIR_INVERT`.
-- [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım). J1 yaklaşık 28° dönüyorsa ek kademe oranı eksik.
+- [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım).
 - [ ] (K) Hızı %10 → %25 → %50 → %100 artır, her kademede 10 kez git-gel yap; adım kaçırma ve ses kontrolü.
 - [ ] (K) 15 dakika tutma testi: motor ve sürücü sıcaklığını not et. Motor 80 °C'yi veya baskı parçanın yumuşama sınırını (PLA ~55 °C) aşmamalı; aşarsa Vref düşür veya soğut.
 - [ ] (K) Dead-man: jog basılıyken USB'yi çek, motor durmalı.
@@ -124,7 +150,7 @@ flowchart LR
 
 **Aşama 7: Bilek ve gripper** (prototip 2)
 
-- [ ] (K) Eksen sayısını kesinleştir (Açık konular 3) ve bilek mekaniğini tasarla.
+- [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
 - [ ] (C) Firmware: servo çıkışları (GPIO18/19/21), hız sınırlı hareket, E-STOP'ta güvenli duruş.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
@@ -141,8 +167,6 @@ flowchart LR
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `JOYSTICK_ENABLED = true`.
 - [ ] (K) Lisans seç.
-
-**Sıradaki üç iş:** (K) Aşama 0 ölçüleri, (K) taban ek kademe kararı, (K) BOM'daki zorunlu parçaların alınması.
 
 ## Mekanik
 
@@ -174,16 +198,9 @@ flowchart BT
     J5 -.-> G["Gripper<br/>MG90S (sonra)"]
 ```
 
-### Dişli parametreleri (SolidWorks Toolbox)
+### Taban dişlisi (geçersiz)
 
-| Parametre | Değer |
-|---|---|
-| Modül | 1.5 |
-| Basınç açısı | 20° |
-| Yüz genişliği | 9–10 mm |
-| Pinyon / ana dişli (taban) | 14 / 45 diş |
-| Rulman | 6902 (15 x 28 x 7 mm) |
-| Merkez mesafesi kısıtı | ~39 mm (bkz. Açık konular 1) |
+m1.5, 14/45 dişli ek taban kademesi **kullanılmıyor**: J1, J2 ve J3 doğrudan 38.4:1 redüktörle döner. Rulman: 6902 (15 x 28 x 7 mm).
 
 ### STEP analizi (montaj dosyası, tasarım bitince yeniden doğrulanacak)
 
@@ -504,15 +521,13 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 ## Açık konular
 
-1. **Merkez mesafesi:** m1.5 ile 14/45 diş 44.25 mm eder, hedef 39 mm değil. 39 mm için toplam diş 52 olmalı.
-2. **Oran:** 38.4:1 doğrulandı (95265, 20 hatveli büyük boy). Taban 14/45 (3.21:1) ek kademe olarak kullanılırsa J1 toplamı 123.4:1 olur: `firmware/src/config.h` içinde `GEAR_RATIO[0] = 38.4f * 45 / 14` yapılmalı, yoksa J1 komut verilenin ~1/3'ü kadar döner.
-3. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
-4. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
-5. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
-6. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
-7. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
-8. **Donanım E-Stop:** `HW_ESTOP_ENABLED = false`; acil durdurma şu an USB + yazılıma bağlı. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
-9. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
+1. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
+2. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
+3. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
+4. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
+5. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
+6. **Donanım E-Stop:** `HW_ESTOP_ENABLED = false`; acil durdurma şu an USB + yazılıma bağlı. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
+7. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
 
 ## Eski plan (geçersiz)
 

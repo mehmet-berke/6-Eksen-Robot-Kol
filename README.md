@@ -1,0 +1,40 @@
+# 6 Eksen Robot Kol
+
+Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP32 firmware ve Windows kontrol yazılımı.
+
+> **Durum:** Prototip 1 (J1–J3). Yazılım ve elektronik tasarımı hazır, **gerçek donanımda henüz denenmedi**.
+
+| Bölüm | Sürüm / durum |
+|---|---|
+| Windows HMI | v1.2.1: jog, MoveJ, MoveL, program kaydet/oynat, 3B görünüm |
+| Firmware (ESP32) | fw0.6: 3 step eksen, yörünge yürütme, E-STOP |
+| Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır |
+| Mekanik | J1–J3 tasarımı son onay bekliyor; 38.4:1 redüktör |
+
+## Bağlantı
+
+![Prototip 1 blok diyagramı](electronics/blok_diyagrami.svg)
+
+## Hızlı başlangıç
+
+**Robot olmadan dene (Windows):** [Python 3.10+](https://www.python.org/downloads/) kur, repoyu ZIP olarak indirip çıkar, `hmi/run_hmi.bat` dosyasına çift tıkla. Port listesinden **MOCK** seçip **Bağlan**.
+
+**Tek dosya exe üret:** `hmi/build_exe.bat`
+
+**Firmware yükle:** [PlatformIO](https://platformio.org/) ile
+
+```bash
+cd firmware
+pio run -t upload
+```
+
+Robotu ilk kez çalıştırmadan önce [bağlantı tablosunu](CLAUDE.md#bağlantı-tablosu-prototip-1-öneri) ve plandaki test sırasını izle.
+
+## Ayrıntılar
+
+Her şey [CLAUDE.md](CLAUDE.md) dosyasında:
+
+- [Kaldığımız yer](CLAUDE.md#kaldığımız-yer-12-aralık-2026)
+- [Yapılanlar](CLAUDE.md#yapılanlar)
+- [Yapılacaklar planı](CLAUDE.md#yapılacaklar-planı)
+- [Malzeme listesi](CLAUDE.md#malzeme-listesi-bom-prototip-1-öneri)
