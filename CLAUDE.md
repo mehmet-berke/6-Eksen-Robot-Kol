@@ -439,6 +439,11 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler dört profilin de uyarısız derlendiğini denetler.
 
+**Platform sürümü sabit:** `platform = espressif32@6.9.0` (Arduino core 2.0.17). Sürümsüz bırakılınca
+PlatformIO 9.0.0'ı (Arduino core 4.x) çekiyor ve FastAccelStepper 0.31.4 onunla derlenmiyor
+(`QUEUES_MCPWM_PCNT was not declared`). Platformu yükseltmek için önce kütüphaneyi yeni çekirdeği
+destekleyen bir sürüme almak gerekir. GitHub Actions dört profili her itmede derleyerek bunu yakalar.
+
 ### Masaüstü simülasyon ve uçtan uca test
 
 `firmware/test/host/` sahte bir Arduino + FastAccelStepper modeliyle `src/main.cpp`'yi **değiştirmeden** derler. İki kipi var:
