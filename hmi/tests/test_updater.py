@@ -1,0 +1,217 @@
+"""Otomatik güncelleme: sürüm karşılaştırma, SHA256 doğrulama, kanal seçimi, güvenlik engeli."""
+import hashlib
+import json
+import os
+
+import pytest
+
+from robot_hmi import updater
+from robot_hmi.config import APP_VERSION
+from tests.test_ui import app, bring_up, pump, win  # noqa: F401  (Qt olay döngüsü: sinyaller kuyruktan gelir)
+from robot_hmi.updater import (CHANNELS, UpdateError, UpdateInfo, UpdateService, check, download,
+                               install_mode, is_newer, parse_release, parse_version, release_url,
+                               swap_script)
+
+SETUP = "RobotHMI-Setup-1.9.0.exe"
+EXE = "RobotHMI.exe"
+PKG = b"paket icerigi" * 100
+PKG_SHA = hashlib.sha256(PKG).hexdigest()
+
+
+def release(version="1.9.0", tag="v1.9.0", with_manifest=True):
+    assets = [{"name": SETUP, "browser_download_url": f"https://x/{SETUP}"},
+              {"name": EXE, "browser_download_url": f"https://x/{EXE}"}]
+    if with_manifest:
+        assets.append({"name": "latest.json", "browser_download_url": "https://x/latest.json"})
+    return {"tag_name": tag, "body": "notlar", "published_at": "2026-12-12T10:00:00Z", "assets": assets}
+
+
+def fake_fetch(version="1.9.0", tag="v1.9.0", with_manifest=True, sha=None, calls=None):
+    man = {"schema_version": 1, "version": version,
+           "sha256": {SETUP: sha if sha is not None else PKG_SHA, EXE: PKG_SHA}}
+
+    def fetch(url, timeout=0):
+        if calls is not None:
+            calls.append(url)
+        if url.endswith("latest.json"):
+            return json.dumps(man).encode()
+        if url.startswith("https://api.github.com"):
+            return json.dumps(release(version, tag, with_manifest)).encode()
+        return PKG
+    return fetch
+
+
+# ------------------------------------------------------------------ sürüm
+@pytest.mark.parametrize("s,want", [("1.7.0", (1, 7, 0)), ("v1.7.0", (1, 7, 0)),
+                                    ("1.7", (1, 7, 0)), ("1.7.0.42", (1, 7, 0, 42)), ("", (0, 0, 0))])
+def test_parse_version(s, want):
+    assert parse_version(s) == want
+
+
+def test_is_newer_compares_fields_not_text():
+    assert is_newer("1.10.0", "1.9.0") and not is_newer("1.9.0", "1.10.0")
+    assert is_newer("1.7.0.5", "1.7.0") and not is_newer("1.7.0", "1.7.0")
+
+
+def test_release_url_per_channel():
+    assert release_url("stable").endswith("/releases/latest")
+    assert release_url("dev").endswith("/releases/tags/dev")
+
+
+def test_unknown_channel_refused():
+    with pytest.raises(UpdateError):
+        check("beta", APP_VERSION, fake_fetch())
+
+
+# ------------------------------------------------------------------ kontrol
+def test_check_finds_newer_and_reads_manifest():
+    calls = []
+    info = check("stable", "1.7.0", fake_fetch(calls=calls))
+    assert info is not None and info.version == "1.9.0" and info.channel == "stable"
+    assert info.setup_url.endswith(SETUP) and info.sha256[SETUP] == PKG_SHA
+    assert any("latest.json" in u for u in calls)
+
+
+def test_check_returns_none_when_same_or_older():
+    assert check("stable", "1.9.0", fake_fetch()) is None
+    assert check("stable", "2.0.0", fake_fetch()) is None
+
+
+def test_check_uses_tag_when_manifest_missing():
+    info = check("dev", "1.7.0", fake_fetch(with_manifest=False))
+    assert info.version == "1.9.0" and info.sha256 == {}
+
+
+def test_check_network_error_is_update_error():
+    def boom(url, timeout=0):
+        raise OSError("ağ yok")
+    with pytest.raises(UpdateError):
+        check("stable", "1.7.0", boom)
+
+
+def test_parse_release_without_assets():
+    info = parse_release({"tag_name": "v1.8.0"}, "stable")
+    assert info.setup_url == "" and info.exe_url == "" and info.version == "1.8.0"
+
+
+# ------------------------------------------------------------------ indirme
+def test_download_verifies_sha256(tmp_path):
+    info = check("stable", "1.7.0", fake_fetch())
+    path = download(info, "setup", str(tmp_path), fake_fetch())
+    assert os.path.basename(path) == SETUP
+    with open(path, "rb") as f:
+        assert f.read() == PKG
+
+
+def test_download_rejects_wrong_hash_and_deletes_file(tmp_path):
+    bad = "0" * 64
+    info = check("stable", "1.7.0", fake_fetch(sha=bad))
+    with pytest.raises(UpdateError, match="SHA256"):
+        download(info, "setup", str(tmp_path), fake_fetch(sha=bad))
+    assert os.listdir(tmp_path) == []
+
+
+def test_download_refused_without_hash(tmp_path):
+    info = check("dev", "1.7.0", fake_fetch(with_manifest=False))
+    with pytest.raises(UpdateError, match="SHA256"):
+        download(info, "setup", str(tmp_path), fake_fetch(with_manifest=False))
+
+
+def test_download_without_asset(tmp_path):
+    info = UpdateInfo(version="1.9.0", tag="v1.9.0", channel="stable")
+    with pytest.raises(UpdateError):
+        download(info, "setup", str(tmp_path), fake_fetch())
+
+
+# ------------------------------------------------------------------ kurulum
+def test_install_setup_is_silent_and_closes_app():
+    seen = {}
+
+    def run(args, **kw):
+        seen["args"] = args
+    updater.install_setup("C:\\tmp\\setup.exe", run=run)
+    a = seen["args"]
+    assert a[0].endswith("setup.exe")
+    for flag in ("/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"):
+        assert flag in a
+
+
+def test_swap_script_waits_then_replaces_and_restarts():
+    sc = swap_script("C:\\new\\RobotHMI.exe", "C:\\app\\RobotHMI.exe", 4242)
+    assert "4242" in sc and "move /y" in sc and "start" in sc
+    assert sc.endswith("\r\n") and "\n" in sc
+
+
+def test_install_mode_source_when_not_frozen():
+    assert install_mode() == "source"                      # testler Python'dan koşar
+
+
+# ------------------------------------------------------------------ servis
+def test_service_emits_found_then_ready(app, tmp_path):
+    svc = UpdateService("stable", "1.7.0", fake_fetch(), str(tmp_path))
+    got = []
+    svc.found.connect(lambda i: got.append(i))
+    svc.check_async()
+    svc.wait()
+    pump(app, 0.2)
+    assert len(got) == 1 and got[0].version == "1.9.0"
+    done = []
+    svc.ready.connect(lambda p: done.append(p))
+    svc.download_async("setup")
+    svc.wait()
+    pump(app, 0.2)
+    assert done and os.path.isfile(done[0])
+
+
+def test_service_reports_uptodate_and_failure(app, tmp_path):
+    svc = UpdateService("stable", "9.9.9", fake_fetch(), str(tmp_path))
+    ok = []
+    svc.uptodate.connect(lambda: ok.append(True))
+    svc.check_async()
+    svc.wait()
+    pump(app, 0.2)
+    assert ok and svc.info is None
+
+    def boom(url, timeout=0):
+        raise OSError("ağ yok")
+    svc2 = UpdateService("stable", "1.7.0", boom, str(tmp_path))
+    err = []
+    svc2.failed.connect(lambda m: err.append(m))
+    svc2.check_async()
+    svc2.wait()
+    pump(app, 0.2)
+    assert err and svc2.last_error
+
+
+def test_service_download_needs_check_first(tmp_path):
+    svc = UpdateService("stable", "1.7.0", fake_fetch(), str(tmp_path))
+    assert svc.download_async("setup") is False            # info yok
+
+
+def test_channels_are_two():
+    assert CHANNELS == ("stable", "dev")
+
+
+# ------------------------------------------------------- arayüz tarafı (MOCK)
+def test_update_button_hidden_until_package_ready(app, win):          # noqa: F811
+    w = win
+    assert w.btn_update.isHidden() and w.update_ready_path == ""
+    w.updates._fetch = fake_fetch()
+    w.updates.current = "1.7.0"
+    w.check_updates(manual=True)
+    w.updates.wait()
+    pump(app, 0.3)                                                     # found → indirme başlar
+    w.updates.wait()
+    pump(app, 0.3)
+    assert w.update_ready_path and not w.btn_update.isHidden()
+    assert "1.9.0" in w.btn_update.text()
+
+
+def test_install_blocked_while_connected_or_running(app, win):         # noqa: F811
+    w = win
+    assert w.update_blocker() == ""                                    # boşta kurulabilir
+    bring_up(app, w)                                                   # MOCK'a bağlan
+    assert "bağlı" in w.update_blocker()
+    w.update_ready_path = "C:\\tmp\\RobotHMI-Setup-1.9.0.exe"
+    w._update_clicked()                                                # kurulum denemesi
+    assert w.update_ready_path                                         # hâlâ kurulmadı

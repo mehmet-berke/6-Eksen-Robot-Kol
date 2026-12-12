@@ -12,7 +12,7 @@ from robot_hmi.config import GEAR_RATIO, JOINTS, data_dir
 from robot_hmi.kinematics import load_model, user_config_path
 from tests.test_ui import app, bring_up, pump, win  # noqa: F401  (fixture'lar yeniden kullanılıyor)
 
-CALIB_PAGE = 4          # Kontrol, Program, İzleme, Olaylar, Kalibrasyon, Ayarlar
+CALIB_PAGE = 5          # Kontrol, Program, İzleme, Kayıt, Olaylar, Kalibrasyon, Ayarlar
 
 
 def goto_calib(app, w):
@@ -21,12 +21,12 @@ def goto_calib(app, w):
     return w.calib
 
 
-def test_calibration_page_is_sixth_and_has_shortcut(app, win):
+def test_calibration_page_order_and_shortcut(app, win):
     w = win
     assert [k for k, _ in w.PAGES][CALIB_PAGE] == "calib"
-    assert len(w.pages) == 6 and w.pages[CALIB_PAGE] is w.calib
+    assert len(w.pages) == 7 and w.pages[CALIB_PAGE] is w.calib
     seqs = {s.key().toString() for s in w.findChildren(QShortcut)}
-    assert QKeySequence("Ctrl+6").toString() in seqs and QKeySequence("F1").toString() in seqs
+    assert QKeySequence("Ctrl+7").toString() in seqs and QKeySequence("F1").toString() in seqs
 
 
 def test_wizard_steps_navigate(app, win):

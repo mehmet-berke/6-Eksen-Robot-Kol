@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
                        JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
+from ...updater import CHANNELS, RELEASES_PAGE
 from ...workspace import section as workspace_section
 from .. import icons, theme
 from ..widgets import Card, label
@@ -145,6 +146,41 @@ class SettingsPage(Page):
         mv.body.addWidget(self.lbl_ws)
         grid.addWidget(mv, 1, 1)
 
+        # güncellemeler
+        up = Card("Güncellemeler")
+        up.body.addWidget(label("Uygulama GitHub yayınlarını kontrol eder, yeni paketi indirip SHA256 ile "
+                                "doğrular ve siz onaylayınca sessizce kurar. Programlar, ölçülmüş ayarlar ve "
+                                "kayıtlar korunur. Robot bağlıyken veya program çalışırken kurulum yapılmaz.",
+                                "faint", wrap=True))
+        gu = QGridLayout()
+        gu.setHorizontalSpacing(12)
+        gu.addWidget(label("Yüklü sürüm", "dim"), 0, 0)
+        gu.addWidget(label(f"v{APP_VERSION}", "mono"), 0, 1)
+        gu.addWidget(label("Kanal", "dim"), 1, 0)
+        self.cb_channel = QComboBox()
+        self.cb_channel.addItem("Kararlı (etiketli sürüm)", CHANNELS[0])
+        self.cb_channel.addItem("Geliştirme (main'deki son değişiklik)", CHANNELS[1])
+        self.cb_channel.setToolTip("Geliştirme kanalı, depoya her değişiklik girdiğinde tazelenen "
+                                   "'dev' yayınını kullanır: değişiklikler anında gelir, test edilmemiş olabilir.")
+        self.cb_channel.currentIndexChanged.connect(self._channel_changed)
+        gu.addWidget(self.cb_channel, 1, 1)
+        up.body.addLayout(gu)
+        self.chk_auto = QCheckBox("Otomatik kontrol (açılışta ve 5 dakikada bir)")
+        self.chk_auto.toggled.connect(self._auto_changed)
+        up.body.addWidget(self.chk_auto)
+        self.lbl_update = label("—", "faint", wrap=True)
+        up.body.addWidget(self.lbl_update)
+        ru = QHBoxLayout()
+        b_check = QPushButton("Şimdi kontrol et")
+        b_check.clicked.connect(self._check_now)
+        b_rel = QPushButton("Sürüm notları (GitHub)")
+        b_rel.clicked.connect(lambda: os.startfile(RELEASES_PAGE) if hasattr(os, "startfile") else None)
+        ru.addWidget(b_check)
+        ru.addWidget(b_rel)
+        ru.addStretch(1)
+        up.body.addLayout(ru)
+        grid.addWidget(up, 2, 0)
+
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
                            ("Günlük (log)", os.path.join(data_dir(), "logs"))):
@@ -165,6 +201,29 @@ class SettingsPage(Page):
         prefs = getattr(ctx.window, "prefs", None)
         if prefs is not None:
             self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
+            ch = str(prefs.value("update/channel", "stable"))
+            self.cb_channel.setCurrentIndex(1 if ch == "dev" else 0)
+            self.chk_auto.setChecked(str(prefs.value("update/auto", "true")).lower() == "true")
+
+    # ---------------------------------------------------------- güncellemeler
+    def update_status(self, text: str):
+        self.lbl_update.setText(text)
+
+    def _channel_changed(self, idx: int):
+        w = self.ctx.window
+        if hasattr(w, "set_update_channel"):
+            w.set_update_channel(self.cb_channel.itemData(idx))
+            self.update_status("Kanal değişti; 'Şimdi kontrol et' ile bakabilirsiniz.")
+
+    def _auto_changed(self, on: bool):
+        w = self.ctx.window
+        if hasattr(w, "set_auto_update"):
+            w.set_auto_update(bool(on))
+
+    def _check_now(self):
+        w = self.ctx.window
+        if hasattr(w, "check_updates") and not w.check_updates(manual=True):
+            self.update_status("Kontrol zaten sürüyor ya da güncelleme indirilmiş.")
 
     def _smooth_changed(self, on: bool):
         self.ctx.ctl.smooth_movej = bool(on)

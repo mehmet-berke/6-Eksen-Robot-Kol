@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
 from .. import faults
 from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
+from ..updater import CHECK_PERIOD_S, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import icons, theme
@@ -136,6 +137,113 @@ class MainWindow(QMainWindow):
         else:
             self.resize(1440, 880)
         self._show_msg("info", "Hazır. Port seçip Bağlan'a basın; donanımsız denemek için MOCK seçin.")
+        self._build_updates()
+
+    # ============================================================= güncelleme
+    def _build_updates(self):
+        """Otomatik güncelleme: açılışta ve belirli aralıkla kontrol; kurulum robot boştayken."""
+        self.update_ready_path = ""
+        self.updates = UpdateService(
+            channel=str(self.prefs.value("update/channel", "stable")),
+            dest_dir=os.path.join(data_dir(), "updates"), parent=self)
+        self.updates.found.connect(self._update_found)
+        self.updates.ready.connect(self._update_downloaded)
+        self.updates.failed.connect(self._update_failed)
+        self.updates.uptodate.connect(lambda: self.settings.update_status("Sürüm güncel."))
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(int(CHECK_PERIOD_S * 1000))
+        self._update_timer.timeout.connect(lambda: self.check_updates(manual=False))
+        self._update_first = QTimer(self)
+        self._update_first.setSingleShot(True)
+        self._update_first.setInterval(4000)
+        self._update_first.timeout.connect(lambda: self.check_updates(manual=False))
+        if self.auto_update_enabled():
+            self._update_timer.start()
+            self._update_first.start()
+
+    def auto_update_enabled(self) -> bool:
+        return str(self.prefs.value("update/auto", "true")).lower() == "true"
+
+    def set_auto_update(self, on: bool):
+        self.prefs.setValue("update/auto", bool(on))
+        if on:
+            self._update_timer.start()
+        else:
+            self._update_timer.stop()
+
+    def set_update_channel(self, channel: str):
+        self.prefs.setValue("update/channel", channel)
+        self.updates.channel = channel
+        self.update_ready_path = ""
+        self.btn_update.hide()
+
+    def check_updates(self, manual: bool = True) -> bool:
+        if self.update_ready_path:                       # paket zaten indirildi
+            self.settings.update_status("Güncelleme indirildi, kurulmayı bekliyor.")
+            return False
+        started = self.updates.check_async()
+        if started:
+            self.settings.update_status("Kontrol ediliyor…")
+        self._update_manual = manual
+        return started
+
+    def _update_found(self, info):
+        self.settings.update_status(f"Yeni sürüm bulundu: v{info.version} ({info.channel}), indiriliyor…")
+        self.updates.download_async()
+
+    def _update_downloaded(self, path: str):
+        self.update_ready_path = path
+        info = self.updates.info
+        ver = info.version if info else "?"
+        self.btn_update.setText(f"Güncelle · v{ver}")
+        self.btn_update.show()
+        self.settings.update_status(f"v{ver} indirildi ve doğrulandı. Kurmak için üst bardaki düğme.")
+        self.ctx.notify("info", f"Yeni sürüm indirildi: v{ver}. Robot boştayken kurabilirsiniz.")
+
+    def _update_failed(self, msg: str):
+        self.settings.update_status(f"Güncelleme kontrolü başarısız: {msg}")
+        if getattr(self, "_update_manual", False):
+            self.ctx.notify("warn", f"Güncelleme kontrolü başarısız: {msg}")
+        self._update_manual = False
+
+    def update_blocker(self) -> str:
+        """Kurulum neden yapılamaz? Boş metin = yapılabilir."""
+        s = self.store.snapshot()
+        if self.ctl.runner.active:
+            return "program çalışıyor"
+        if s.connected:
+            return "robot bağlı (önce bağlantıyı kesin)"
+        if self.program.dirty:
+            return "program kaydedilmedi"
+        return ""
+
+    def _update_clicked(self):
+        if not self.update_ready_path:
+            self.check_updates()
+            return
+        why = self.update_blocker()
+        if why:
+            self._show_msg("warn", f"Güncelleme şimdi kurulamaz: {why}.")
+            return
+        mode = install_mode()
+        if mode == "source":
+            self._show_msg("info", "Kaynaktan çalışıyorsunuz: güncelleme için depoyu güncelleyin "
+                                   "(git pull) ya da kurulum paketini kullanın.")
+            return
+        if not self.ctx.confirm("Güncelle", "Uygulama kapanıp güncellenecek ve yeniden açılacak. "
+                                            "Programlar ve ayarlar korunur.", "Güncelle"):
+            return
+        try:
+            if mode == "setup" and self.update_ready_path.lower().endswith(".exe") \
+                    and "setup" in os.path.basename(self.update_ready_path).lower():
+                install_setup(self.update_ready_path)
+            else:
+                install_portable(self.update_ready_path)
+        except OSError as e:
+            self._show_msg("error", f"Güncelleme başlatılamadı: {e}")
+            return
+        self._updating = True
+        self.close()
 
     # ================================================================= üst bar
     def _build_topbar(self) -> QFrame:
@@ -217,6 +325,14 @@ class MainWindow(QMainWindow):
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
+        self.btn_update = QPushButton("Güncelleme hazır")
+        self.btn_update.setObjectName("primary")
+        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
+                                   "yeniden açılır (programlar ve ayarlar korunur)")
+        self.btn_update.setFocusPolicy(Qt.NoFocus)
+        self.btn_update.clicked.connect(self._update_clicked)
+        self.btn_update.hide()
+        h.addWidget(self.btn_update)
         self.btn_help = QToolButton()
         self.btn_help.setObjectName("nav")
         self.btn_help.setText("Yardım")

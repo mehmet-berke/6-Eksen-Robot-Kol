@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 323 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -97,6 +97,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] GitHub Actions: her itmede testler (Linux + Windows) ve dört firmware profilinin derlenmesi; etiketle Windows exe ve kurulum paketi.
 - [x] 55 yeni test (toplam 211): kalibrasyon matematiği, rapor, yardım metninin firmware pin haritasıyla tutarlılığı, sihirbazın arayüz akışı.
 
+**12 Aralık 2026: Otomatik güncelleme (HMI v1.7.0)**
+- [x] Açık dalların hepsi tek dalda birleştirildi (yörünge/kinematik, güvenlik, kayıt-analiz, kalibrasyon, firmware düzeltmeleri). Arayüz yedi sayfa: `Ctrl+1..7`.
+- [x] `updater.py`: GitHub yayın kontrolü, indirme, **SHA256 doğrulama**, Inno Setup paketiyle sessiz kurulum (`/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`), portable exe için kapanışta dosya değiştirme. Ağ işi ayrı thread, arayüz donmaz.
+- [x] Üst barda **Güncelle · v…** düğmesi; kurulum yalnızca robot boştayken (bağlantı yok, program çalışmıyor, kayıtsız değişiklik yok). Kullanıcı verisi (`%APPDATA%\RobotHMI`) korunur.
+- [x] Ayarlar > **Güncellemeler**: kanal (kararlı / geliştirme), otomatik kontrol, şimdi kontrol et, sürüm notları bağlantısı.
+- [x] `release.yml` artık main'e her itmede de çalışır: testler + exe + kurulum paketi + `latest.json` (sürüm, commit, SHA256) ve `dev` ön-sürümünün tazelenmesi. Etiket kararlı yayın açar.
+- [x] 28 yeni test (sürüm karşılaştırma, kanal, bozuk özet, özeti olmayan dosya, servis sinyalleri, üst bar düğmesi, kurulum engeli, akış betiği).
+
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
 
@@ -123,7 +131,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `README.md` | GitHub ana sayfası: kısa tanıtım ve bağlantılar |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
-| `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi) |
+| `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi + `latest.json`; main'de `dev` ön-sürümü, etiketle kararlı yayın) |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
@@ -232,6 +240,7 @@ flowchart LR
 - [x] (C) Pin kılavuzu, ilk enerji sırası ve sorun giderme: uygulama içi yardım (F1).
 - [x] (C) Kalibrasyon sihirbazı (Kalibrasyon sayfası).
 - [x] (C) Sürüm notları ve otomatik derleme (GitHub Actions).
+- [x] (C) Otomatik güncelleme: main'e giren her değişiklik uygulamaya kendiliğinden gelir.
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
 - [ ] (K) Lisans seç.
 
@@ -585,6 +594,31 @@ Paketin davranışı (`hmi/installer/RobotHMI.iss`):
 
 Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip denenmedi. `hmi/tests/test_installer.py` betiğin repoyla kaymasını denetler (sürüm, dosya yolları, `--mock` bayrağı, kullanıcı verisinin korunması), ama derlemenin ve kurulumun kendisini **ilk kez Windows'ta deneyeceksin**.
 
+### Otomatik güncelleme
+
+Depodaki her değişiklik elle yeniden kurmadan bilgisayara gelir:
+
+1. `main` dalına bir değişiklik girdiğinde GitHub Actions testleri koşar, exe + kurulum paketi üretir ve
+   **`dev`** adlı ön-sürümü tazeler. Etiket (`v1.7.0` gibi) atılınca aynı dosyalar kararlı yayın olur.
+2. Yayına `latest.json` da yüklenir: sürüm numarası, commit ve her dosyanın **SHA256** özeti.
+3. Uygulama açılışta ve çalışırken 5 dakikada bir kontrol eder (`updater.py`, ayrı thread).
+   Yeni sürüm varsa paketi indirir, özeti doğrular ve üst barda **Güncelle · v…** düğmesi çıkar.
+4. Düğmeye basınca onay sorulur, paket `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` ile sessizce
+   kurulur ve uygulama yeniden açılır. `%APPDATA%\RobotHMI` (programlar, ayarlar, kayıtlar) korunur.
+
+Kurallar:
+
+- **Kurulum robot boştayken yapılır:** bağlantı varken, program çalışırken veya kaydedilmemiş program
+  varken düğme uyarı verir, hiçbir şey kurulmaz. İndirme güvenlidir, her zaman arka planda sürer.
+- **Özeti olmayan dosya kurulmaz:** `latest.json` yoksa veya SHA256 uyuşmazsa indirilen dosya silinir.
+- **Kanal seçimi** (Ayarlar > Güncellemeler): *Kararlı* yalnızca etiketli sürümleri, *Geliştirme* main'deki
+  son değişikliği alır (sürüm numarası `1.7.0.<derleme>` biçiminde, bu yüzden kararlıdan yeni sayılır).
+  Otomatik kontrol buradan kapatılabilir; "Şimdi kontrol et" elle bakar.
+- **Kurulum paketiyle kurulmuş sürüm** kendini yükseltir. Tek dosya (portable) exe çalıştırılıyorsa yeni
+  exe indirilir ve uygulama kapanınca küçük bir `.cmd` dosyayı değiştirip uygulamayı yeniden başlatır.
+  Kaynaktan (`run_hmi.bat`) çalışırken güncelleme yapılmaz, `git pull` gerekir.
+- Ağ hatası sessizdir: yalnızca elle kontrol edilince bildirilir, günlüğe yazılır.
+
 ### Gerçek robota bağlanma
 
 1. ESP32'de `firmware/` (fw0.7) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
@@ -730,6 +764,13 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
+**HMI v1.7.0 — 12 Aralık 2026**
+- Bütün açık dallar tek dalda birleştirildi (yörünge/kinematik, güvenlik, kayıt-analiz, kalibrasyon,
+  firmware düzeltmeleri); 323 test geçiyor.
+- **Otomatik güncelleme:** uygulama GitHub yayınlarını kontrol eder, paketi indirir, SHA256 doğrular
+  ve onayla sessizce kurup kendini yeniden başlatır.
+- Arayüz yedi sayfa oldu (Kayıt ve Kalibrasyon birlikte): `Ctrl+1..7`, Kalibrasyon `Ctrl+6`.
+
 **HMI v1.5.0 — 12 Aralık 2026**
 - Kalibrasyon sayfası: redüktör oranı, eklem limitleri, `l3` / yanal ofset, çok noktalı uyum.
 - Uygulama içi yardım (F1) ve Olaylar sayfasından Markdown rapor.
@@ -752,8 +793,8 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 211 testi koşar; dört firmware profilini derler |
-| `.github/workflows/release.yml` | `v*` etiketi ya da elle çalıştırma | Testleri koşar, `RobotHMI.exe` ve kurulum paketini üretir; etiketle Releases'e yükler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 323 testi koşar; dört firmware profilini derler |
+| `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Testleri koşar, `RobotHMI.exe` + kurulum paketi + `latest.json` üretir. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
 
 Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.5.0 && git push --tags`.
 Windows paketi adımı GitHub'ın hazır Inno Setup kurulumuna dayanır ve **henüz bir kez çalıştırılmadı**;

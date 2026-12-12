@@ -42,6 +42,20 @@ def test_release_workflow_builds_exe_and_installer(flows):
     assert "windows-latest" in r
 
 
+def test_release_workflow_publishes_dev_build_on_main(flows):
+    """Uygulamanın geliştirme kanalı 'dev' yayınından güncellenir: akış onu üretmeli."""
+    r = flows["release.yml"]
+    assert "branches: [main]" in r and 'tags: ["v*"]' in r
+    assert "tag_name: dev" in r and "prerelease: true" in r
+    assert "latest.json" in r and "sha256" in r            # indirme doğrulaması için özet
+    assert "hmi/latest.json" in r
+
+
+def test_updater_channel_matches_workflow_tag(flows):
+    from robot_hmi.updater import DEV_TAG
+    assert f"tag_name: {DEV_TAG}" in flows["release.yml"]
+
+
 def test_referenced_paths_exist():
     for rel in ("hmi/RobotHMI.spec", "hmi/installer/RobotHMI.iss", "hmi/requirements.txt",
                 "hmi/requirements-dev.txt", "firmware/platformio.ini"):
