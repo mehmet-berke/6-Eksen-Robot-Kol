@@ -215,3 +215,16 @@ def test_install_blocked_while_connected_or_running(app, win):         # noqa: F
     w.update_ready_path = "C:\\tmp\\RobotHMI-Setup-1.9.0.exe"
     w._update_clicked()                                                # kurulum denemesi
     assert w.update_ready_path                                         # hâlâ kurulmadı
+
+
+def test_default_channel_is_dev():
+    """Berke anlık güncelleme istiyor: varsayılan kanal main'i izleyen 'dev'."""
+    from robot_hmi.updater import DEFAULT_CHANNEL
+    assert DEFAULT_CHANNEL == "dev"
+    svc = UpdateService()
+    assert svc.channel == "dev"
+
+
+def test_settings_channel_default_follows_updater(app, win):           # noqa: F811
+    assert win.settings.cb_channel.currentData() == "dev"
+    assert win.updates.channel == "dev"
