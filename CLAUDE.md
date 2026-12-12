@@ -14,6 +14,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 - Mekanik bölümü kullanıcı "tasarım bitti" diyene kadar değişmez. O zaman STEP yeniden yüklenir ve eksenler, link boyları, kütle ve tork yeniden doğrulanır.
 - Kullanıcıya ekran görüntüsü gönderme; gerçek uygulamayı ver. Testleri sen yap, kullanıcı yalnızca kurup kullanır.
 - Yeni doküman dosyası açma; bu dosyayı güncelle.
+- İş bitince "Yapılacaklar planı"ndaki maddeyi işaretle; başka yerde ayrı yapılacak listesi tutma.
 
 ## Prototip 1 kapsamı
 
@@ -31,20 +32,117 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Yol haritası
 
-```mermaid
-flowchart LR
-    A["Tasarım"] --> B["Baskı"] --> C["Elektronik"] --> D["Firmware"] --> E["Kalibrasyon"]
-```
-
 | Alan | Durum |
 |---|---|
 | Mekanik J1–J3 tasarımı | Hazır (kullanıcı), bitiş onayı bekleniyor |
 | Firmware fw0.6 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
-| HMI v1.2: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
+| HMI v1.2.1: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
 | Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
 | Elektronik blok diyagramı | Hazır (öneri), donanımda denenmedi |
 | Ayrıntılı devre şeması, BOM | Yapılmadı |
 | Gerçek donanım testi, homing, kalibrasyon | Yapılmadı |
+
+### Yapılacaklar planı
+
+Kalan işlerin tek listesi burasıdır; biten madde işaretlenir. Bir aşamanın **bitti ölçütü** sağlanmadan sonrakine geçilmez. **(K)** = kullanıcı, **(C)** = Claude. Ölçütlerdeki sayılar öneridir.
+
+```mermaid
+flowchart LR
+    A0["0 Ölçü ve MOCK"] --> A4["4 Tek motor"]
+    A1["1 Mekanik karar, baskı"] --> A5["5 Üç eksenli kol"]
+    A2["2 Elektronik"] --> A3["3 Motorsuz test"] --> A4 --> A5 --> A6["6 Kalibrasyon"] --> A7["7 Bilek ve gripper"]
+    A8["8 Yazılım iyileştirme"] -.-> A6
+```
+
+**Aşama 0: Ölçü ve MOCK denemesi** (donanım gerekmez)
+
+- [ ] (K) HMI'ı **MOCK** ile dene: home, eklem jog, XYZ jog, MoveL, program kaydet/oynat, E-STOP ve CLEAR FAULT.
+- [ ] (K) J3 ekseninden uca (TCP) mesafeyi ölç (`l3`, şu an tahmini 190 mm).
+- [ ] (K) Yanal ofseti ölç (`lateral`, şu an 0): kol dikken ucun taban ekseninden yana kaçıklığı, kol ileri bakarken sol +.
+- [ ] (K) İki değeri Ayarlar'a gir ve bildir. (C) Paketle gelen `robot_config.json` değerlerini güncelle.
+- **Bitti ölçütü:** MOCK'ta bir program baştan sona çalışıyor, iki ölçü girilmiş.
+
+**Aşama 1: Mekanik kararlar ve baskı**
+
+- [ ] (K) Tabanda 14/45 ek kademe olacak mı? Olacaksa (C): `GEAR_RATIO[0]`, HMI oranı ve J1 azami hızı (~30 → ~10 °/s, motor devri aynı kalsın) birlikte değişir.
+- [ ] (K) Ek kademe kalırsa merkez mesafesini çöz (Açık konular 1).
+- [ ] (K) Omuzdaki iki 348 cm³ parçayı hafiflet, J3 motorunu omuza yaklaştır (Açık konular 4).
+- [ ] (K) "Tasarım bitti" de ve yeni STEP'i yükle. (C) Eksenler, link boyları, yanal ofset, kütle ve torku yeniden hesapla.
+- [ ] (K) Parçaları bas, üç redüktörü topla, pimleri (M4x14) ve yağlamayı yap.
+- **Bitti ölçütü:** her redüktör boşta takılmadan dönüyor; J2 tork payı gerçek kütlelerle en az 1.5x.
+
+**Aşama 2: Elektronik**
+
+- [ ] (C) BOM ve ayrıntılı bağlantı tablosu (kablo kesiti, konnektör, sigorta).
+- [ ] (K) Kaynağın etiketinde **24 V DC** yazdığını doğrula.
+- [ ] (K) Eksikleri al: 5 A sigorta + yuva, 2 NC kontaklı E-STOP (DC ≥5 A), 3x 100 µF / 35 V, 10 kΩ, köprü, soğutucular.
+- [ ] (K) Blok diyagramına göre bağla; motorları henüz takma.
+- [ ] (K) Multimetre kontrolü (enerjisiz): 24 V–GND, 5 V–GND ve 3.3 V–GND arasında kısa devre yok; tüm GND'ler ortak.
+- [ ] (K) LM2596'yı yüksüz 5.0 V'a ayarla. HMI ile çalışırken JP1 sökülü kalır.
+- **Bitti ölçütü:** kısa devre yok; E-STOP basılınca VM 0 V'a iniyor, ESP32 açık kalıyor.
+
+**Aşama 3: Motorsuz test** (motor fişleri takılı değil)
+
+- [ ] (K) fw0.6'yı yükle: `cd firmware && pio run -t upload`. Seri ekranda `BOOT robot-kol fw0.6` görünmeli.
+- [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
+- [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
+- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, `HW_ESTOP_ENABLED` değerini `true` yapıp yeniden yükle (buton takılı değilken `true` sürekli alarm verir).
+- [ ] (K) Buton testi: bas → alarm, EN ~3.3 V; bırak → motorlar kendiliğinden açılmaz; CLEAR FAULT → Motorları aç → home ile geri gelir.
+- [ ] (K) Üç sürücünün Vref'ini ~1.1 V'a ayarla (0.11 Ω sense dirençli modül; kendi modülünü kontrol et).
+- **Bitti ölçütü:** yazılım ve fiziksel E-STOP ile USB çekme denemelerinin hepsi alarm veriyor.
+
+**Aşama 4: Tek motor, masada** (redüktörlü, kola bağlı değil; J1, J2, J3 için ayrı ayrı)
+
+- [ ] (K) Enerjisizken bobin çiftlerini ölçüp motoru tak.
+- [ ] (K) Hız %10, eklem jog 1°: yönü kontrol et. Ters ise (C) `DIR_INVERT`.
+- [ ] (K) 90° MoveJ ver, çıkışı açıölçerle ölç (90° = 30720 mikroadım). J1 yaklaşık 28° dönüyorsa ek kademe oranı eksik.
+- [ ] (K) Hızı %10 → %25 → %50 → %100 artır, her kademede 10 kez git-gel yap; adım kaçırma ve ses kontrolü.
+- [ ] (K) 15 dakika tutma testi: motor ve sürücü sıcaklığını not et. Motor 80 °C'yi veya baskı parçanın yumuşama sınırını (PLA ~55 °C) aşmamalı; aşarsa Vref düşür veya soğut.
+- [ ] (K) Dead-man: jog basılıyken USB'yi çek, motor durmalı.
+- **Bitti ölçütü:** oran hatası 1°'den az, 10 git-gel sonunda başlangıca dönüyor.
+
+**Aşama 5: Üç eksenli kol** (24 V anahtarı elinin altında, kol çevresi boş)
+
+- [ ] (K) Kolu topla, tabanı masaya sabitle, kabloları tam dönüş aralığında gerilmeyecek şekilde bağla.
+- [ ] (K) Kolu dik duruşa getir, home al. Ekrandaki poz gerçek kolla aynı olmalı.
+- [ ] (K) Her eklemin gerçek sınırını düşük hızda bul. (C) Limitleri firmware ve HMI'da güncelle (mekanik sınırdan 5° içeride).
+- [ ] (K) E-STOP'ta kolun kayıp kaymadığına bak (24 V kesilince tork yok). Kayıyorsa destek veya fren gerekir.
+- [ ] (K) Sırayla dene: eklem jog → MoveJ → XYZ jog → MoveL. Önce %10, sonra %25.
+- [ ] (K) Yük testi: boş → 100 g → 200 g, kol yatay. J2 adım kaçırırsa Vref artır (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşür.
+- [ ] (K) 30 dakikalık döngü programı çalıştır, CSV kaydını ilet. (C) Kayda göre hız ve ivmeyi ayarla.
+- **Bitti ölçütü:** 30 dakikalık döngüden sonra uç başlangıç işaretine 2 mm'den yakın dönüyor.
+
+**Aşama 6: Kalibrasyon**
+
+- [ ] (K) Tekrarlanabilirlik: aynı noktaya 10 kez git, sapmayı ölç.
+- [ ] (K) Dişli boşluğu: aynı noktaya iki yönden yaklaş, farkı ölç (her eklem için).
+- [ ] (C) Firmware'e dişli boşluğu telafisi.
+- [ ] (K) Bilinen 8–10 noktaya götürüp gerçek XYZ'yi ölç. (C) Link boyları, yanal ofset ve eklem sıfırlarını bu noktalara uydur.
+- [ ] (K) MoveL ile 100 mm çizgi çizdir, sapmayı cetvelle ölç.
+- [ ] (C) Gerçek parçaları (STL) 3B görünüme giydir; parçaları (K) ZERO pozunda dışa aktarır.
+- **Bitti ölçütü:** mutlak hata 5 mm, tekrarlanabilirlik 1 mm altında.
+
+**Aşama 7: Bilek ve gripper** (prototip 2)
+
+- [ ] (K) Eksen sayısını kesinleştir (Açık konular 3) ve bilek mekaniğini tasarla.
+- [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
+- [ ] (C) Firmware: servo çıkışları (GPIO18/19/21), hız sınırlı hareket, E-STOP'ta güvenli duruş.
+- [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
+- [ ] (C) HMI: servo eklemleri, gripper aç/kapat, program adımı `GRIPPER`.
+- [ ] (C) Pick-and-place: nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`; yaklaşma ve uzaklaşma mesafesi. Bağlantı kabloyla, Wi-Fi yok.
+- **Bitti ölçütü:** bir parçayı 20 kez arka arkaya alıp bırakıyor.
+
+**Aşama 8: Yazılım iyileştirme** (donanımı beklemez, öncelik sırasıyla)
+
+- [ ] (C) Uzun süreli kararlılık testi (8–12 saat MOCK).
+- [ ] (C) Program editöründe geri al/yinele.
+- [ ] (C) Windows kurulum paketi.
+- [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
+- [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
+- [ ] (K) Joystick kullanılacak mı? Takılırsa `JOYSTICK_ENABLED = true`.
+- [ ] (K) Lisans seç.
+
+**Sıradaki üç iş:** (K) Aşama 0 ölçüleri, (K) taban ek kademe kararı, (C) BOM ve bağlantı tablosu.
 
 ## Mekanik
 
@@ -206,19 +304,7 @@ pio device monitor        # 115200
 
 Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
 
-### Firmware yapılacaklar
-
-- [x] Derleme ve masaüstü simülasyon testleri.
-- [ ] İlk donanım testi (önce motorsuz, sonra tek eksen). EN hattına 10 kΩ pull-up (3V3) önerilir: ESP32 açılırken sürücüler kapalı kalsın.
-- [ ] TMC2209 Vref ayarı, dönüş yönleri (`DIR_INVERT`).
-- [ ] Gerçek eklem limitleri ve hız/ivme değerleri.
-- [ ] Binary ICD/CRC16 (şu an satır tabanlı ASCII).
-- [x] MoveL yörüngesi ve XYZ jog (fw0.5; IK ve planlama HMI'da, ESP32 yürütür).
-- [ ] Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
-- [x] Fiziksel E-STOP davranışı (fw0.6, simülasyonda test edildi).
-- [ ] Buton takılınca `config.h` içinde `HW_ESTOP_ENABLED` değerini `true` yapıp yükle (takılı değilken `true` yapılırsa sürekli alarm verir).
-- [x] Nokta kaydetme ve programı oynatma (HMI Program sayfası).
-- [ ] Pick-and-place: gripper eklenince nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`. Bağlantı kabloyla, Wi-Fi yok.
+### Kullanım akışı
 
 ```mermaid
 flowchart TD
@@ -320,10 +406,6 @@ firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAc
 ```
 
 Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (geliştirme bağımlılıkları: `requirements-dev.txt`).
-
-### HMI kapsam dışı / sonraki fazlar
-
-Binary ICD/CRC16, kinematik kalibrasyon, dişli boşluğu telafisi, gripper adımları (nokta tipleri 1 = tut / 3 = bırak), undo/redo, gerçek STL giydirme, installer, soak test. Servo/gripper prototip 1'de yok.
 
 ## Açık konular
 
