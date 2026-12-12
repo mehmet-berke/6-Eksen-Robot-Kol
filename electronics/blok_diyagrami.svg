@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1330" width="1600" height="1330" font-family="Segoe UI, Arial, Helvetica, sans-serif"><title>Robot Kol prototip 1 blok diyagramı</title><rect width="1600" height="1330" fill="#f8fafc"/>
 <text x="40" y="50" font-size="28" fill="#16202c" font-weight="700" text-anchor="start">Robot Kol · Prototip 1 blok diyagramı</text>
-<text x="40" y="78" font-size="15" fill="#5a6775" font-weight="400" text-anchor="start">J1–J3: 3× 17HS4401 + 3× TMC2209 + ESP32. Pinler firmware ile aynı (fw0.5). Henüz donanımda denenmedi.</text>
+<text x="40" y="78" font-size="15" fill="#5a6775" font-weight="400" text-anchor="start">J1–J3: 3× 17HS4401 + 3× TMC2209 + ESP32. Pinler firmware ile aynı (fw0.6). Henüz donanımda denenmedi.</text>
 <rect x="40" y="120" width="200" height="100" rx="10" fill="#ffffff" stroke="#d62839" stroke-width="2" />
 <text x="54" y="147" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">24 V DC kaynak</text>
 <text x="54" y="170" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5 A, DC çıkışlı</text>
@@ -59,7 +59,7 @@
 <text x="114" y="717" font-size="17" fill="#1f6fd1" font-weight="700" text-anchor="start">E-STOP · kontak 2</text>
 <text x="114" y="740" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">NC → GND</text>
 <text x="114" y="760" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">aynı buton, 2. kontak</text>
-<text x="114" y="780" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">firmware&#x27;de açılacak</text>
+<text x="114" y="780" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">config.h içinde aç</text>
 <polyline points="300,740 390,740" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 4" />
 <polygon points="390.0,740.0 381.0,734.6 381.0,745.4" fill="#1f6fd1"/>
 <text x="404" y="745" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GPIO4</text>

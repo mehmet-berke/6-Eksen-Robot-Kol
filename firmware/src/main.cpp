@@ -102,6 +102,16 @@ static void triggerEstop(const char* why) {
   if (wasRunning) loseReference("ESTOP");   // rampasız duruşta adım kaçabilir
 }
 
+// Fiziksel buton motorların 24 V'unu da keser: kol tutulmaz ve kayabilir. Dururken bile referans
+// silinir; sürücüler kapatılır ki 24 V geri gelince kendiliğinden enerjilenmesinler.
+static void triggerHwEstop() {
+  stopAll(true);
+  loseReference("HW_ESTOP");
+  setEnable(false);
+  state = ST_ESTOP;
+  Serial.println("ALARM ESTOP HW");
+}
+
 static void triggerCommFault() {
   stopAll(false);                // kontrollü duruş, tork tutulur
   state = ST_FAULT_COMM;
@@ -427,15 +437,16 @@ void setup() {
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
     applySpeed(i, MAX_VEL_DEG_S[i] * 0.5f, MAX_ACC_DEG_S2[i]);
   }
-  Serial.println("BOOT robot-kol fw0.5 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.6 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
 }
 
 void loop() {
   uint32_t now = millis();
 
+  // Yazılım ESTOP'u zaten kilitliyken de basılabilir: sürücüler açıksa yine işlenir.
+  if (HW_ESTOP_ENABLED && (state != ST_ESTOP || motorsEnabled) && digitalRead(ESTOP_PIN) == HIGH) triggerHwEstop();
   readSerial();
 
-  if (HW_ESTOP_ENABLED && state != ST_ESTOP && digitalRead(ESTOP_PIN) == HIGH) triggerEstop("HW");
   if (hbSeen && !latched() && now - lastHbMs > HB_TIMEOUT_MS) triggerCommFault();
 
   if (!latched()) joystickService(now);

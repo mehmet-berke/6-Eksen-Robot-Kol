@@ -3,7 +3,7 @@
 UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elektroniği, firmware ve Windows HMI paralel ilerliyor.
 
 > **Bu dosya projenin tek dokümanıdır.** Başka `.md` veya README açılmaz; her bilgi buraya yazılır.
-> **Durum:** Tasarım aşaması. Firmware ESP32 için derleniyor ve masaüstü simülasyonda test edildi; gerçek donanımda denenmedi. HMI v1.2 Windows'ta test edildi (pytest 107/107, firmware simülasyonu dahil) ve tek dosya exe olarak derlendi. Gerçek robot testi yapılmadı.
+> **Durum:** Tasarım aşaması. Firmware ESP32 için derleniyor ve masaüstü simülasyonda test edildi; gerçek donanımda denenmedi. HMI v1.2 Windows'ta test edildi (pytest 113/113, firmware simülasyonu dahil) ve tek dosya exe olarak derlendi. Gerçek robot testi yapılmadı.
 
 ## Çalışma kuralları
 
@@ -39,7 +39,7 @@ flowchart LR
 | Alan | Durum |
 |---|---|
 | Mekanik J1–J3 tasarımı | Hazır (kullanıcı), bitiş onayı bekleniyor |
-| Firmware fw0.5 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
+| Firmware fw0.6 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
 | HMI v1.2: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
 | Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
 | Elektronik blok diyagramı | Hazır (öneri), donanımda denenmedi |
@@ -167,7 +167,8 @@ pio device monitor        # 115200
 - Açılışta sürücüler kapalı (EN = HIGH), durum `NEEDS_HOME`. Durumlar: `NEEDS_HOME / READY / MOVING (MOVEJ) / JOGGING / FAULT_COMM / ESTOP`.
 - Enkoder ve limit switch olmadığı için homing elle: `EN 1` → joystick veya `JOG` ile bilinen bir poza getir → `ZERO` (dik poz) veya `ZERO j1 j2 j3` (kol şu an bu açılarda, ör. kayıtlı home). Dişli sistemi elle çevrilemiyor.
 - `ZERO` öncesi soft limit ve `MOVEJ` devre dışı (konum bilinmiyor). `ZERO` motorlar açık ve kol dururken kabul edilir.
-- **Referans kaybı:** `EN 0` (tork yok, kol kayabilir) ve hareket sırasında `ESTOP` (rampasız duruş, adım kaçabilir) referansı siler: `WARN HOME_LOST <sebep>`, yeniden `ZERO` gerekir. Dururken `ESTOP` referansı korur.
+- **Referans kaybı:** `EN 0` (tork yok, kol kayabilir) ve hareket sırasında `ESTOP` (rampasız duruş, adım kaçabilir) referansı siler: `WARN HOME_LOST <sebep>`, yeniden `ZERO` gerekir. Dururken yazılım `ESTOP`'u referansı korur.
+- **Fiziksel E-STOP (fw0.6):** buton 24 V'u da kestiği için dururken bile sürücüler kapatılır (`EN` = HIGH) ve referans silinir (`WARN HOME_LOST HW_ESTOP`). Buton bırakılınca kendiliğinden enerji gelmez: `CLEAR` → `EN 1` → home. Basılıyken `CLEAR` reddedilir. Kopuk kablo basılı sayılır.
 - **Soft limit:** referanslı jog, limite giden konum hareketidir; rampa limitte tam durur, aşmaz (eski sürüm %100 hızda ~7.5° taşıyordu).
 - Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~0.5° içinde durur. MoveJ hız ve ivmesi çarpanla ölçeklenir.
 - `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
@@ -214,7 +215,8 @@ Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, 
 - [ ] Binary ICD/CRC16 (şu an satır tabanlı ASCII).
 - [x] MoveL yörüngesi ve XYZ jog (fw0.5; IK ve planlama HMI'da, ESP32 yürütür).
 - [ ] Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
-- [ ] Donanım E-Stop butonu bağlanınca `HW_ESTOP_ENABLED = true` ve buton basılınca `EN` kapatılıp referans silinsin (24 V kesilince kol tutulmaz; şu anki kod EN'i açık bırakıyor).
+- [x] Fiziksel E-STOP davranışı (fw0.6, simülasyonda test edildi).
+- [ ] Buton takılınca `config.h` içinde `HW_ESTOP_ENABLED` değerini `true` yapıp yükle (takılı değilken `true` yapılırsa sürekli alarm verir).
 - [x] Nokta kaydetme ve programı oynatma (HMI Program sayfası).
 - [ ] Pick-and-place: gripper eklenince nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`. Bağlantı kabloyla, Wi-Fi yok.
 
@@ -247,7 +249,7 @@ Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requiremen
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` (fw0.5) yüklü olmalı (115200 baud). Eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
+1. ESP32'de `firmware/` (fw0.6) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
@@ -313,7 +315,7 @@ hmi/robot_hmi/
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (107): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız), firmware simülasyonu
+hmi/tests/        pytest (113): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız), firmware simülasyonu
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
 

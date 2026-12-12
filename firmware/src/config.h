@@ -14,7 +14,10 @@ constexpr uint8_t JOY_SW       = 23;             // eklem seçimi
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır)
-constexpr bool HW_ESTOP_ENABLED = false;
+// Masaüstü testi derlerken -DHW_ESTOP_ENABLED=true verir.
+#ifndef HW_ESTOP_ENABLED
+#define HW_ESTOP_ENABLED false
+#endif
 
 // Joystick takılı DEĞİLSE false kalmalı: GPIO35 boşta yüzer, rastgele okuma motoru döndürür.
 constexpr bool JOYSTICK_ENABLED = false;
