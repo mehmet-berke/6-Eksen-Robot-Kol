@@ -510,7 +510,7 @@ class RobotController:
         self._zero_verify = False
         if self._zero_pose and any(abs(a - b) > 0.5 for a, b in zip(t.angles, self._zero_pose)):
             self.events.add("error", "Cihaz home pozunu uygulamadı (eski firmware). Ekrandaki poz yanlış: "
-                                     "fw0.4 yükleyip referansı yeniden alın")
+                                     "fw0.5 yükleyip referansı yeniden alın")
 
     def _on_tlm(self, t: pr.Telemetry):
         now = time.monotonic()

@@ -26,8 +26,8 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 | `CLAUDE.md` | Tüm dokümantasyon (bu dosya) |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | Şema, BOM (henüz boş) |
-| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) |
-| `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `requirements.txt` |
+| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
+| `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
 ## Yol haritası
 
@@ -39,7 +39,7 @@ flowchart LR
 | Alan | Durum |
 |---|---|
 | Mekanik J1–J3 tasarımı | Hazır (kullanıcı), bitiş onayı bekleniyor |
-| Firmware (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
+| Firmware fw0.5 (J1–J3) | Derleniyor, masaüstü simülasyon testleri geçiyor, donanımda denenmedi |
 | HMI v1.2: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
 | Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
 | Elektronik şema / BOM | Yapılmadı |
@@ -211,18 +211,20 @@ Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, 
 - [ ] TMC2209 Vref ayarı, dönüş yönleri (`DIR_INVERT`).
 - [ ] Gerçek eklem limitleri ve hız/ivme değerleri.
 - [ ] Binary ICD/CRC16 (şu an satır tabanlı ASCII).
-- [ ] Ters kinematik ESP32'de (tasarım bittikten sonra; şimdilik IK HMI'da).
+- [x] MoveL yörüngesi ve XYZ jog (fw0.5; IK ve planlama HMI'da, ESP32 yürütür).
+- [ ] Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [ ] Donanım E-Stop butonu bağlanınca `HW_ESTOP_ENABLED = true`.
-- [ ] Panel: nokta kaydetme, pick-and-place. Nokta tipleri: `1 = tut`, `2 = ara nokta`, `3 = bırak`. Bağlantı kabloyla, Wi-Fi yok.
+- [x] Nokta kaydetme ve programı oynatma (HMI Program sayfası).
+- [ ] Pick-and-place: gripper eklenince nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`. Bağlantı kabloyla, Wi-Fi yok.
 
 ```mermaid
 flowchart TD
-    A["Açılış"] --> B["Joystick ile homing"]
+    A["Açılış"] --> B["Jog ile home al"]
     B --> C["Jog"]
-    C --> D["Nokta kaydet (1/2/3)"]
+    C --> D["Nokta kaydet (MoveJ / MoveL)"]
     D --> C
     C --> E["Programı çalıştır"]
-    E --> F["IK, sonra STEP"]
+    E --> F["HMI planlar, ESP32 yürütür"]
     F --> C
 ```
 
@@ -244,11 +246,12 @@ Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requiremen
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` yüklü olmalı (115200 baud).
+1. ESP32'de `firmware/` (fw0.5) yüklü olmalı (115200 baud). Eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
-5. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
+5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
+6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
 ### Arayüz (v1.2)
 
@@ -302,10 +305,10 @@ hmi/robot_hmi/
   kinematics.py   FK / analitik IK (3R), zemin kontrolü, şema doğrulamalı config, atomik kayıt
   trajectory.py   MoveL planlayıcı, XYZ jog hızları (saf numpy)
   protocol.py     ASCII protokol + hata açıklamaları (ileride binary ICD + CRC16)
-  safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol)
+  safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.5 ile aynı davranış)
-  controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme
+  controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
@@ -327,9 +330,9 @@ Binary ICD/CRC16, kinematik kalibrasyon, dişli boşluğu telafisi, gripper adı
 4. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
 5. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli.
 6. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
+7. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 8. **Donanım E-Stop:** `HW_ESTOP_ENABLED = false`; acil durdurma şu an USB + yazılıma bağlı. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
 9. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
-7. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 
 ## Eski plan (geçersiz)
 
