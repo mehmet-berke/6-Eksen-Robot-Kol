@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...config import JOINTS, data_dir
-from ...program import MOVE_TYPES, Program, Step
+from ...program import MOVE_TYPES, EditHistory, Program, Step
 from .. import icons, theme
 from ..viewer3d import Viewer3D
 from ..widgets import Card, label
@@ -37,10 +37,17 @@ class ProgramPage(Page):
         super().__init__(ctx)
         self.program = Program()
         self.path: Optional[str] = None
-        self.dirty = False
+        self.history = EditHistory()
         self._last_run_key = None
+        self._last_hist_key = None
 
         h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT).")
+        self.b_undo = _btn("", "undo", tip="Geri al  (Ctrl+Z)")
+        self.b_undo.clicked.connect(self.undo)
+        self.b_redo = _btn("", "redo", tip="Yinele  (Ctrl+Y)")
+        self.b_redo.clicked.connect(self.redo)
+        for b in (self.b_undo, self.b_redo):
+            h.addWidget(b)
         for text, ic, fn in (("Yeni", "file", self.new), ("Aç…", "folder", self.open),
                              ("Kaydet", "save", self.save), ("Farklı kaydet…", None, self.save_as)):
             b = _btn(text, ic)
@@ -186,6 +193,54 @@ class ProgramPage(Page):
         split.setSizes([620, 460])
         self._refresh_table()
 
+    # ------------------------------------------------------------ geri al / yinele
+    @property
+    def dirty(self) -> bool:
+        """Kaydedilmiş duruma göre değişiklik var mı (geri alma da bu işareti geri alır)."""
+        return not self.history.clean
+
+    @dirty.setter
+    def dirty(self, value: bool):
+        if not value:
+            self.history.mark_clean()
+
+    def _edit(self, label: str, fn, coalesce_key: Optional[str] = None, select: int = -1) -> bool:
+        """Bir düzenlemeyi yığına kaydederek uygular. fn() False dönerse hiçbir şey kaydedilmez."""
+        if self.ctx.ctl.runner.active:
+            return False
+        self.history.begin(self.program)
+        try:
+            r = fn()
+        except Exception:
+            self.history.abort()
+            raise
+        if r is False:
+            self.history.abort()
+            return False
+        self.history.commit(self.program, label, coalesce_key)
+        self._refresh_table(select=r if isinstance(r, int) and not isinstance(r, bool) else select)
+        return True
+
+    def _restore(self, program: Optional[Program], what: str):
+        if program is None:
+            return
+        self.program = program
+        self.name_edit.setText(self.program.name)
+        self._refresh_table(select=min(self._sel(), len(self.program.steps) - 1))
+        self.ctx.notify("info", what)
+
+    def undo(self):
+        if self.ctx.ctl.runner.active or not self.history.can_undo:
+            return
+        label = self.history.undo_label
+        self._restore(self.history.undo(), f"Geri alındı: {label}")
+
+    def redo(self):
+        if self.ctx.ctl.runner.active or not self.history.can_redo:
+            return
+        label = self.history.redo_label
+        self._restore(self.history.redo(), f"Yinelendi: {label}")
+
     # ------------------------------------------------------------ dosya
     def _title(self) -> str:
         return os.path.basename(self.path) if self.path else "kaydedilmedi"
@@ -198,7 +253,8 @@ class ProgramPage(Page):
     def new(self):
         if self.ctx.ctl.runner.active or not self._confirm_discard():
             return
-        self.program, self.path, self.dirty = Program(), None, False
+        self.program, self.path = Program(), None
+        self.history.reset()
         self.name_edit.setText(self.program.name)
         self._refresh_table()
 
@@ -218,7 +274,8 @@ class ProgramPage(Page):
         except (OSError, ValueError, KeyError, TypeError) as e:
             self.ctx.notify("error", f"Program açılamadı: {e}")
             return
-        self.path, self.dirty = path, False
+        self.path = path
+        self.history.reset()
         self.name_edit.setText(self.program.name)
         self._refresh_table()
         self.ctx.notify("ok", f"Program açıldı: {os.path.basename(path)} ({len(self.program.steps)} adım)")
@@ -231,7 +288,7 @@ class ProgramPage(Page):
         except (OSError, ValueError) as e:
             self.ctx.notify("error", f"Kaydedilemedi: {e}")
             return False
-        self.dirty = False
+        self.history.mark_clean()
         self.ctx.notify("ok", f"Kaydedildi: {os.path.basename(self.path)}")
         return True
 
@@ -246,21 +303,21 @@ class ProgramPage(Page):
 
     # ------------------------------------------------------------ düzenleme
     def _rename(self, text):
+        self.history.begin(self.program)
         self.program.name = text.strip() or "Program"
-        self.dirty = True
+        self.history.commit(self.program, "program adı", coalesce_key="name")   # yazarken tek adım
 
     def _sel(self) -> int:
         rows = self.table.selectionModel().selectedRows()
         return rows[0].row() if rows else -1
 
     def _insert(self, step: Step):
-        if self.ctx.ctl.runner.active:
-            return
-        i = self._sel()
-        i = len(self.program.steps) if i < 0 else i + 1
-        self.program.steps.insert(i, step)
-        self.dirty = True
-        self._refresh_table(select=i)
+        def do():
+            i = self._sel()
+            i = len(self.program.steps) if i < 0 else i + 1
+            self.program.steps.insert(i, step)
+            return i
+        self._edit(f"{step.name or step.type} eklendi", do)
 
     def add_current_pose(self):
         s = self.ctx.store.snapshot()
@@ -272,43 +329,48 @@ class ProgramPage(Page):
         self.ctx.notify("ok", f"P{n} eklendi")
 
     def _move_sel(self, d: int):
-        i = self._sel()
-        j = i + d
-        if i < 0 or not 0 <= j < len(self.program.steps) or self.ctx.ctl.runner.active:
-            return
-        st = self.program.steps
-        st[i], st[j] = st[j], st[i]
-        self.dirty = True
-        self._refresh_table(select=j)
+        def do():
+            i = self._sel()
+            j = i + d
+            if i < 0 or not 0 <= j < len(self.program.steps):
+                return False
+            st = self.program.steps
+            st[i], st[j] = st[j], st[i]
+            return j
+        self._edit("adım taşındı", do)
 
     def _delete_sel(self):
         i = self._sel()
-        if i < 0 or self.ctx.ctl.runner.active:
+        if i < 0:
             return
-        del self.program.steps[i]
-        self.dirty = True
-        self._refresh_table(select=min(i, len(self.program.steps) - 1))
+
+        def do():
+            del self.program.steps[i]
+            return min(i, len(self.program.steps) - 1)
+        name = self.program.steps[i].name or self.program.steps[i].type
+        self._edit(f"{name} silindi", do)
 
     def _apply_edit(self):
-        i = self._sel()
-        if i < 0 or self.ctx.ctl.runner.active:
-            return
-        st = copy.deepcopy(self.program.steps[i])
-        if st.type in MOVE_TYPES:
-            st.type = MOVE_TYPES[self.e_type.currentIndex()]
-            st.name = self.e_name.text().strip() or st.name
-            st.angles = [round(sp.value(), 3) for sp in self.e_ang]
-        else:
-            st.name = self.w_name.text().strip() or st.name
-            st.seconds = self.w_sec.value()
-        try:
-            st.validate()
-        except ValueError as e:
-            self.ctx.notify("warn", str(e))
-            return
-        self.program.steps[i] = st
-        self.dirty = True
-        self._refresh_table(select=i)
+        def do():
+            i = self._sel()
+            if i < 0:
+                return False
+            st = copy.deepcopy(self.program.steps[i])
+            if st.type in MOVE_TYPES:
+                st.type = MOVE_TYPES[self.e_type.currentIndex()]
+                st.name = self.e_name.text().strip() or st.name
+                st.angles = [round(sp.value(), 3) for sp in self.e_ang]
+            else:
+                st.name = self.w_name.text().strip() or st.name
+                st.seconds = self.w_sec.value()
+            try:
+                st.validate()
+            except ValueError as e:
+                self.ctx.notify("warn", str(e))
+                return False
+            self.program.steps[i] = st
+            return i
+        self._edit("adım düzenlendi", do)
 
     def _retouch(self):
         s = self.ctx.store.snapshot()
@@ -403,6 +465,16 @@ class ProgramPage(Page):
         self.b_abort.setEnabled(active)
         for b in (self.b_wait, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not active)
+        hist_key = (active, self.history.can_undo, self.history.can_redo,
+                    self.history.undo_label, self.history.redo_label)
+        if hist_key != self._last_hist_key:
+            self._last_hist_key = hist_key
+            self.b_undo.setEnabled(not active and self.history.can_undo)
+            self.b_redo.setEnabled(not active and self.history.can_redo)
+            self.b_undo.setToolTip(f"Geri al: {self.history.undo_label}  (Ctrl+Z)"
+                                   if self.history.can_undo else "Geri alınacak bir şey yok  (Ctrl+Z)")
+            self.b_redo.setToolTip(f"Yinele: {self.history.redo_label}  (Ctrl+Y)"
+                                   if self.history.can_redo else "Yinelenecek bir şey yok  (Ctrl+Y)")
         self.b_teach.setEnabled(not active and s.connected and s.homed and not s.tlm_stale)
         self.b_retouch.setEnabled(not active and s.connected and s.homed)
         self.b_goto.setEnabled(not active and can_move)

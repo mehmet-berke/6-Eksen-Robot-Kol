@@ -76,6 +76,11 @@ def bring_up(app, w):
     assert not w.control.setup.isVisible()                             # rehber tamamlandı
 
 
+def key_seq(w, k, mods=Qt.NoModifier, target=None):
+    QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyPress, k, mods))
+    QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyRelease, k, mods))
+
+
 def key(w, k, target=None):
     QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyPress, k, Qt.NoModifier))
     QApplication.sendEvent(target or w, QKeyEvent(QEvent.KeyRelease, k, Qt.NoModifier))
@@ -311,3 +316,114 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
     assert pump(app, 8, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[1] - 60) < 0.2)
+
+
+def test_program_undo_redo_covers_every_edit(app, win):
+    """Program sayfasındaki her düzenleme geri alınabilmeli ve yinelenebilmeli."""
+    from robot_hmi.program import Step
+
+    w = win
+    p = w.program
+    w._goto(1)
+    p.new()
+    pump(app, 0.1)
+    assert not p.dirty and not p.history.can_undo
+    assert not p.b_undo.isEnabled() and not p.b_redo.isEnabled()       # yapılacak bir şey yok
+
+    # ekle, ekle, bekleme ekle
+    p._insert(Step("MOVE_J", "P1", angles=[1.0, 2.0, 3.0]))
+    p._insert(Step("MOVE_J", "P2", angles=[4.0, 5.0, 6.0]))
+    QTest.mouseClick(p.b_wait, Qt.LeftButton)
+    names = lambda: [s.name for s in p.program.steps]
+    assert names() == ["P1", "P2", "Bekle"] and p.dirty
+
+    # sırala, düzenle, sil
+    p.table.selectRow(2)
+    QTest.mouseClick(p.b_up, Qt.LeftButton)
+    assert names() == ["P1", "Bekle", "P2"]
+    p.table.selectRow(0)
+    p.e_name.setText("Başlangıç")
+    p.e_ang[0].setValue(9.0)
+    p._apply_edit()
+    assert names() == ["Başlangıç", "Bekle", "P2"] and p.program.steps[0].angles[0] == 9.0
+    p.table.selectRow(1)
+    QTest.mouseClick(p.b_del, Qt.LeftButton)
+    assert names() == ["Başlangıç", "P2"]
+    pump(app, 0.1)
+    assert p.b_undo.isEnabled() and not p.b_redo.isEnabled()
+    assert "silindi" in p.b_undo.toolTip(), p.b_undo.toolTip()
+
+    # altı adım da tek tek geri alınır
+    for expected in (["Başlangıç", "Bekle", "P2"], ["P1", "Bekle", "P2"], ["P1", "P2", "Bekle"],
+                     ["P1", "P2"], ["P1"], []):
+        assert p.history.can_undo, expected
+        p.undo()
+        assert names() == expected, expected
+    assert not p.history.can_undo and not p.dirty           # başlangıç durumu = kaydedilmiş durum
+    assert p.program.steps == [] and p.table.rowCount() == 0
+    pump(app, 0.1)
+    assert not p.b_undo.isEnabled() and p.b_redo.isEnabled()
+
+    # hepsi yinelenir
+    for _ in range(6):
+        assert p.history.can_redo
+        p.redo()
+    assert names() == ["Başlangıç", "P2"] and p.program.steps[0].angles[0] == 9.0
+    assert not p.history.can_redo
+
+    # kaydetmek "değişiklik var" işaretini sıfırlar, geri almak geri getirir
+    path = os.path.join(os.environ["ROBOT_HMI_DATA"], "undo_test.json")
+    p.path = path
+    assert p.save() and not p.dirty
+    p.undo()
+    assert p.dirty
+    p.redo()
+    assert not p.dirty
+    p.new()
+
+
+def test_program_undo_shortcut_only_on_program_page(app, win):
+    from robot_hmi.program import Step
+
+    w = win
+    p = w.program
+    w._goto(1)
+    p.new()
+    p._insert(Step("MOVE_J", "P1", angles=[0.0, 0.0, 0.0]))
+    assert len(p.program.steps) == 1
+
+    w._goto(0)                                              # Kontrol sayfası: kısayol program'a dokunmamalı
+    key_seq(w, Qt.Key_Z, Qt.ControlModifier)
+    pump(app, 0.1)
+    assert len(p.program.steps) == 1
+
+    w._goto(1)
+    key_seq(w, Qt.Key_Z, Qt.ControlModifier)
+    assert pump(app, 1, lambda: len(p.program.steps) == 0)
+    key_seq(w, Qt.Key_Y, Qt.ControlModifier)
+    assert pump(app, 1, lambda: len(p.program.steps) == 1)
+    p.new()
+
+
+def test_program_edits_blocked_while_running(app, win):
+    """Program çalışırken düzenleme ve geri alma yığına dokunmamalı."""
+    from robot_hmi.program import Program, Step
+
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    p = w.program
+    w._goto(1)
+    p.new()
+    p.program = Program("koş", [Step("MOVE_J", "P1", angles=[2.0, 1.0, 1.0]),
+                                Step("MOVE_J", "P2", angles=[0.0, 0.0, 0.0])])
+    p._refresh_table()
+    assert w.ctl.runner.start(p.program, "loop") is None
+    assert pump(app, 2, lambda: w.ctl.runner.active)
+    p.table.selectRow(0)
+    QTest.mouseClick(p.b_del, Qt.LeftButton)
+    p.undo()
+    assert len(p.program.steps) == 2 and not p.history.can_undo
+    w.ctl.stop()
+    assert pump(app, 2, lambda: not w.ctl.runner.active)
+    p.new()

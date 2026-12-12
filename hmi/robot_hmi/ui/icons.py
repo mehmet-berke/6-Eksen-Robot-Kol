@@ -39,6 +39,8 @@ _P = {
     "plug": '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
     "check": '<path d="M5 12l5 5L20 7"/>',
     "teach": '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+    "undo": '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.6-7.1L3 9"/>',
+    "redo": '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.6-7.1L21 9"/>',
 }
 
 

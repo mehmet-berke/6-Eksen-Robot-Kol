@@ -100,6 +100,10 @@ class MainWindow(QMainWindow):
             lambda st: self.control.release_all() if st != Qt.ApplicationActive else None)
         for i in range(len(self.PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self._goto(i))
+        # Program düzenleme geri al / yinele: yalnızca Program sayfası açıkken iş yapar
+        for seq, fn in (("Ctrl+Z", self.program.undo), ("Ctrl+Y", self.program.redo),
+                        ("Ctrl+Shift+Z", self.program.redo)):
+            QShortcut(QKeySequence(seq), self, activated=lambda fn=fn: self._program_edit(fn))
 
         self._speed_send = QTimer(self)
         self._speed_send.setSingleShot(True)
@@ -286,6 +290,10 @@ class MainWindow(QMainWindow):
         for i, p in enumerate(self.pages):
             if i != idx:
                 p.on_shown(False)
+
+    def _program_edit(self, fn):
+        if self.stack.currentWidget() is self.program:
+            fn()
 
     def _teach(self):
         self.program.add_current_pose()

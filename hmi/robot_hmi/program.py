@@ -1,5 +1,7 @@
 """Teach & Playback: tiplenmiş görev şeması, atomik kayıt/yükleme ve ProgramRunner.
 
+Ayrıca EditHistory: program düzenlemelerinin geri al / yinele yığını (Command Pattern, WP 5.3).
+
 Dosya şeması (JSON):
   {"schema_version": 1, "name": "...", "steps": [
       {"type": "MOVE_J", "name": "P1", "angles": [j1, j2, j3]},
@@ -90,6 +92,118 @@ class Program:
     def load(cls, path: str) -> "Program":
         with open(path, encoding="utf-8") as f:
             return cls.from_json(f.read())
+
+
+class EditCommand:
+    """Bir düzenleme işlemi: adını ve işlemden önceki/sonraki program durumunu taşır.
+
+    Program (en çok birkaç yüz adım) küçük olduğu için her komut tam durumu saklar.
+    Böylece geri alma, her işlem için ayrı bir ters işlem yazmaya gerek kalmadan kesinleşir:
+    bir düzenleme eklenmeyi unutursa yığın bozulmaz, en kötü o işlem geri alınamaz.
+    """
+
+    __slots__ = ("label", "before", "after", "coalesce_key")
+
+    def __init__(self, label: str, before: Program, after: Program, coalesce_key: Optional[str] = None):
+        self.label = label
+        self.before = before
+        self.after = after
+        self.coalesce_key = coalesce_key          # aynı anahtarlı ardışık işlemler tek adımda birleşir
+
+
+class EditHistory:
+    """Geri al / yinele yığını.
+
+    Kullanım: `h.begin()` düzenlemeden önce, `h.commit("etiket")` sonra.
+    `undo()` / `redo()` uygulanacak program durumunu döner (None: yapılacak bir şey yok).
+    `clean` işareti, kaydedilmiş duruma göre 'değişiklik var mı' sorusunu yanıtlar.
+    """
+
+    LIMIT = 100
+
+    def __init__(self, limit: int = LIMIT):
+        self._limit = max(1, limit)
+        self.reset()
+
+    def reset(self):
+        """Yeni veya açılmış program: yığın boşalır, mevcut durum kaydedilmiş sayılır."""
+        self._done: List[EditCommand] = []
+        self._undone: List[EditCommand] = []
+        self._pending: Optional[Program] = None
+        self._clean_depth = 0
+
+    # ---- düzenleme kaydı ----
+    def begin(self, program: Program):
+        self._pending = _clone(program)
+
+    def abort(self):
+        self._pending = None
+
+    def commit(self, program: Program, label: str, coalesce_key: Optional[str] = None) -> bool:
+        """Düzenlemeyi yığına yazar. Durum gerçekten değiştiyse True döner."""
+        before, self._pending = self._pending, None
+        if before is None:
+            return False
+        after = _clone(program)
+        if after.to_json() == before.to_json():
+            return False
+        top = self._done[-1] if self._done else None
+        if (top is not None and coalesce_key is not None and top.coalesce_key == coalesce_key
+                and not self._undone and len(self._done) != self._clean_depth):
+            top.after, top.label = after, label          # ardışık yazım/sürükleme tek adım
+            return True
+        self._undone.clear()
+        self._done.append(EditCommand(label, before, after, coalesce_key))
+        if len(self._done) > self._limit:
+            drop = len(self._done) - self._limit
+            del self._done[:drop]
+            self._clean_depth = max(-1, self._clean_depth - drop)   # -1: kaydedilmiş durum yığından düştü
+        return True
+
+    # ---- geri al / yinele ----
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._done)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._undone)
+
+    @property
+    def undo_label(self) -> str:
+        return self._done[-1].label if self._done else ""
+
+    @property
+    def redo_label(self) -> str:
+        return self._undone[-1].label if self._undone else ""
+
+    def undo(self) -> Optional[Program]:
+        if not self._done:
+            return None
+        cmd = self._done.pop()
+        self._undone.append(cmd)
+        return _clone(cmd.before)
+
+    def redo(self) -> Optional[Program]:
+        if not self._undone:
+            return None
+        cmd = self._undone.pop()
+        self._done.append(cmd)
+        return _clone(cmd.after)
+
+    # ---- kaydedilmiş durum ----
+    def mark_clean(self):
+        self._clean_depth = len(self._done)
+
+    @property
+    def clean(self) -> bool:
+        return len(self._done) == self._clean_depth
+
+
+def _clone(p: Program) -> Program:
+    """Derin kopya: açı listeleri de kopyalanır, yoksa yığındaki durum sonradan değişebilir."""
+    return Program(p.name, [Step(s.type, s.name, list(s.angles) if s.angles else None, s.seconds)
+                            for s in p.steps])
 
 
 def estimate_move_time(start, end, speed_pct: int) -> float:

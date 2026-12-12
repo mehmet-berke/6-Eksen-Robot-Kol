@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.2.2, firmware fw0.6, 133 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.3.0, firmware fw0.6, 147 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -38,6 +38,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] fw0.5: yörünge yürütme (`TRAJ/TP/TRUN`) ve üç eklemli jog (`JOGV`).
 - [x] fw0.6: fiziksel E-STOP basılınca sürücüler kapanır, referans silinir.
 - [x] Firmware'in masaüstü simülasyonu ve otomatik testleri.
+
+**12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
+- [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.
+- [x] `Ctrl+Z` / `Ctrl+Y` (ve `Ctrl+Shift+Z`); yalnızca Program sayfası açıkken ve program çalışmıyorken iş yapar.
+- [x] Butonların ipucu son işlemin adını gösterir ("Geri al: P3 silindi").
+- [x] "Kaydedilmemiş değişiklik" işareti yığına bağlandı: kaydedilen duruma geri dönünce işaret kalkar.
 
 **12 Aralık 2026: Uçtan uca doğrulama (HMI v1.2.2)**
 - [x] Firmware masaüstü simülasyonuna "gerçek seri port" kipi (`fwsim -i`): simülasyon saati duvar saatini takip eder, stdin/stdout seri hattı yerine geçer.
@@ -170,7 +176,7 @@ flowchart LR
 **Aşama 8: Yazılım iyileştirme** (donanımı beklemez, öncelik sırasıyla)
 
 - [ ] (C) Uzun süreli kararlılık testi (8–12 saat MOCK).
-- [ ] (C) Program editöründe geri al/yinele.
+- [x] (C) Program editöründe geri al/yinele.
 - [ ] (C) Windows kurulum paketi.
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
@@ -478,16 +484,18 @@ Elle: `cd hmi && python -m venv .venv && .venv\Scripts\pip install -r requiremen
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.2)
+### Arayüz (v1.3)
 
 Sol gezinme çubuğu ile beş sayfa (`Ctrl+1..5`). Üst bar ve alarm bandı her sayfada görünür.
+
+Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..5` sayfa, `Ctrl+Z` / `Ctrl+Y` program düzenlemesini geri al / yinele.
 
 | Bölüm | İşlev |
 |---|---|
 | Üst bar | Port (açıklamalı) + Bağlan, FSM durum hapı, Motor/Referans/Telemetri LED'leri, hız çarpanı (açılışta **%25**, cihaz onayı gösterilir), **STOP**, **E-STOP** |
 | Alarm bandı | Kilitli alarm varken kırmızı şerit + **CLEAR FAULT** |
 | Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
-| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
+| Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
 | Olaylar | Aktif alarmlar, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer) |
 | Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), tahrik bilgisi, dosya konumları |
@@ -534,10 +542,10 @@ hmi/robot_hmi/
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.5 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
-  program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner
+  program.py      Görev şeması (MOVE_J, MOVE_L, WAIT), ProgramRunner, EditHistory (geri al/yinele)
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, pages/ (control, program, monitor, events, settings), widgets, icons, viewer3d
-hmi/tests/        pytest (133): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+hmi/tests/        pytest (147): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
                   firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
