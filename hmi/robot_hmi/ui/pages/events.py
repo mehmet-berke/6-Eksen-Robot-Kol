@@ -1,6 +1,7 @@
 """Olaylar sayfası: kilitli alarmlar, olay geçmişi, seri konsol."""
 from __future__ import annotations
 
+import os
 import time
 
 from PySide6.QtCore import Qt
@@ -10,7 +11,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ... import faults
-from .. import theme
+from ...report import build_report, save_report
+from .. import icons, theme
 from ..widgets import Card, label
 from .base import Ctx, Page
 
@@ -43,6 +45,12 @@ class EventsPage(Page):
         a.body.addWidget(self.alarms)
         ll.addWidget(a)
         e = Card("Olay geçmişi")
+        self.b_report = QPushButton("Markdown rapor")
+        self.b_report.setIcon(icons.icon("file", theme.TEXT_DIM))
+        self.b_report.setToolTip("Sürüm, durum, kinematik model ve olay geçmişini tek dosyaya yazar "
+                                 "(sorun bildirirken bunu gönderin)")
+        self.b_report.clicked.connect(self.save_report)
+        e.add_header_widget(self.b_report)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["SAAT", "TÜR", "MESAJ"])
         self.table.verticalHeader().setVisible(False)
@@ -77,6 +85,17 @@ class EventsPage(Page):
         self._log_count = 0
         self._ev_seen = 0
         self._alarm_key = None
+
+    def save_report(self) -> str:
+        """Olay geçmişi + durum + model → %APPDATA%\\RobotHMI\\reports\\rapor_<tarih>.md"""
+        text = build_report(self.ctx.ctl.model, self.ctx.events.history(), self.ctx.store.snapshot())
+        try:
+            path = save_report(text)
+        except OSError as exc:
+            self.ctx.notify("error", f"Rapor yazılamadı: {exc}")
+            return ""
+        self.ctx.notify("ok", f"Rapor kaydedildi: {os.path.basename(path)} (reports klasörü)")
+        return path
 
     def _send(self):
         txt = self.cmd.text().strip()

@@ -1,0 +1,59 @@
+# Windows exe ve kurulum paketi üretir. Elle ("Run workflow") ya da v* etiketiyle çalışır.
+# Etiketle çalıştığında dosyalar GitHub Releases'e yüklenir; elle çalıştığında artifact olarak kalır.
+name: Windows paketi
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: hmi/requirements*.txt
+      - name: Bağımlılıklar
+        working-directory: hmi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Testler (geçmezse paket üretilmez)
+        working-directory: hmi
+        run: python -m pytest -q tests
+      - name: Sürümü oku
+        id: ver
+        working-directory: hmi
+        shell: bash
+        run: echo "v=$(python -c 'from robot_hmi.config import APP_VERSION; print(APP_VERSION)')" >> "$GITHUB_OUTPUT"
+      - name: Tek dosya exe (PyInstaller)
+        working-directory: hmi
+        run: python -m PyInstaller --noconfirm --clean RobotHMI.spec
+      - name: Kurulum paketi (Inno Setup)
+        working-directory: hmi
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.v }} installer\RobotHMI.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobotHMI-${{ steps.ver.outputs.v }}
+          path: |
+            hmi/dist/RobotHMI.exe
+            hmi/installer/Output/RobotHMI-Setup-*.exe
+          if-no-files-found: error
+      - name: Releases'e yükle (yalnızca etiketle)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            hmi/dist/RobotHMI.exe
+            hmi/installer/Output/RobotHMI-Setup-*.exe
+          body: "Sürüm notları: CLAUDE.md > Sürüm notları bölümü."

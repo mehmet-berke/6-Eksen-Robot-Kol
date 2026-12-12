@@ -1,0 +1,133 @@
+"""Markdown rapor ve uygulama içi yardım metni: içerik, kaçışlar, firmware ile tutarlılık."""
+import os
+import re
+
+import pytest
+
+from robot_hmi.calibration import CalibrationResult, Sample, fit_model, limits_from_probe, ratio_from_turn
+from robot_hmi.config import APP_VERSION, GEAR_RATIO, JOINTS
+from robot_hmi.kinematics import KinematicModel
+from robot_hmi.report import build_report, default_report_path, events_table, report_dir, save_report
+from robot_hmi.store import EventBuffer, RobotSnapshot
+
+FW_CONFIG = os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "src", "config.h")
+
+
+@pytest.fixture
+def cal():
+    c = CalibrationResult()
+    c.ratios["J1"] = ratio_from_turn(90, 45, GEAR_RATIO, "J1")          # kasıtlı sapma
+    c.limits["J2"] = limits_from_probe(-85.0, 85.0, "J2")
+    c.lengths.update({"l3": 203.5, "lateral": -12.0})
+    truth = KinematicModel(l3=203.5, lateral=-12.0)
+    c.samples = [Sample((a, b, d), tuple(float(v) for v in truth.fk([a, b, d]).tcp))
+                 for a, b, d in [(0, 10, 20), (30, -20, 40), (-45, 30, -30), (60, 0, 90),
+                                 (10, 45, -60), (-90, 20, 15)]]
+    c.fit_before = KinematicModel()
+    c.fit = fit_model(KinematicModel(), c.samples)
+    c.notes.append("ölçüm | açıölçer")
+    return c
+
+
+def test_report_has_sections_and_version():
+    md = build_report(KinematicModel(), [], None)
+    for head in ("# Robot Kol HMI raporu", "## Bağlantı ve durum", "## Tahrik (koddan)",
+                 "## Kinematik model", "## Olay geçmişi"):
+        assert head in md
+    assert APP_VERSION in md and "doğrulanmadı" in md
+
+
+def test_report_includes_snapshot_and_events():
+    ev = EventBuffer()
+    ev.add("warn", "soft limit")
+    ev.add("error", "tablo | bozmayan | mesaj\nikinci satır")
+    s = RobotSnapshot(connected=True, port="COM7", fsm="READY", angles=(1.5, -2.0, 3.25),
+                      enabled=True, homed=True, speed_pct=25, tlm_hz=48.0, tlm_stale=False)
+    md = build_report(KinematicModel(), ev.history(), s)
+    assert "COM7" in md and "READY" in md and "+1.50°" in md and "48.0 Hz" in md
+    assert "soft limit" in md and "Uyarı" in md and "Hata" in md
+    body = md.split("## Olay geçmişi")[1]
+    for line in body.strip().splitlines():
+        if line.startswith("|"):
+            assert line.replace("\\|", "").count("|") == 4   # kaçış sütun sayısını bozmadı
+    assert "\nikinci satır" not in body
+
+
+def test_report_calibration_section(cal):
+    md = build_report(KinematicModel(), [], None, cal=cal, title="Kalibrasyon")
+    assert "## Kalibrasyon" in md
+    for head in ("### Redüktör oranı", "### Eklem limitleri", "### Ölçülen uzunluklar",
+                 "### Ölçülen noktalar", "### Çok noktalı uyum", "### Notlar"):
+        assert head in md
+    assert "config.h" in md and "config.py" in md        # kodda güncellenmesi gerektiği yazıyor
+    assert "76.800:1" in md or "76.8" in md              # ölçülen oran
+    assert "`l3` | 190.00 mm | 203" in md.replace("  ", " ") or "203.5" in md
+
+
+def test_report_without_calibration_omits_section():
+    md = build_report(KinematicModel(), [], None, cal=CalibrationResult())
+    assert "## Kalibrasyon" not in md
+
+
+def test_report_extra_fields():
+    md = build_report(KinematicModel(), [], None, extra={"Firmware": "fw0.6", "Not": "a|b"})
+    assert "## Ek bilgi" in md and "fw0.6" in md and "a\\|b" in md
+
+
+def test_events_table_limit_and_empty():
+    assert events_table([]) == ["Olay kaydı yok."]
+    ev = EventBuffer(maxlen=50)
+    for i in range(30):
+        ev.add("info", f"olay {i}")
+    rows = events_table(ev.history(), limit=5)
+    assert len(rows) == 7 and "olay 29" in rows[-1] and "olay 25" in rows[2]
+
+
+def test_save_report_is_atomic_and_under_data_dir():
+    path = save_report(build_report(KinematicModel()), prefix="test")
+    assert os.path.isfile(path) and path.startswith(report_dir())
+    assert not [f for f in os.listdir(report_dir()) if f.endswith(".tmp")]
+    with open(path, encoding="utf-8") as f:
+        assert f.read().startswith("# Robot Kol HMI raporu")
+    assert default_report_path("x") != default_report_path("y")
+
+
+# ------------------------------------------------------------------------- yardım
+
+def test_help_pin_map_matches_firmware_config():
+    from robot_hmi.ui.help import PIN_MAP
+    with open(os.path.abspath(FW_CONFIG), encoding="utf-8") as f:
+        src = f.read()
+
+    def arr(name):
+        m = re.search(name + r"\[3\]\s*=\s*\{([^}]*)\}", src)
+        return [v.strip() for v in m.group(1).split(",")]
+
+    def scalar(name):
+        return re.search(name + r"\s*=\s*(\d+)", src).group(1)
+
+    pins = dict((row[0], row[1]) for row in PIN_MAP)
+    step, dirs = arr("STEP_PIN"), arr("DIR_PIN")
+    for i in range(3):
+        assert pins[f"J{i + 1} STEP / DIR"] == f"{step[i]} / {dirs[i]}"
+    assert pins["Sürücü EN (ortak)"] == scalar("EN_PIN")
+    assert pins["Donanım E-STOP"] == scalar("ESTOP_PIN")
+    assert pins["Joystick Y / SW"] == f"{scalar('JOY_Y')} / {scalar('JOY_SW')}"
+
+
+def test_help_markdown_covers_every_topic_and_current_limits():
+    from robot_hmi.ui.help import help_markdown, topics
+    md = help_markdown()
+    assert len(topics()) == 7
+    for name in ("Başlarken", "Güvenlik", "Pin ve kablolama", "Kalibrasyon", "Tahrik ve komutlar",
+                 "Kısayollar", "Sorun giderme"):
+        assert dict(topics())[name] in md
+    assert f"{GEAR_RATIO:g}:1" in md and "doğrulanmadı" in md
+    for j in JOINTS:
+        assert f"{j.min_deg:+.0f} … {j.max_deg:+.0f}°" in md
+    assert "Ctrl+1 … Ctrl+6" in md and "F1" in md
+
+
+def test_help_warns_that_pins_are_unverified():
+    from robot_hmi.ui.help import _pin_md
+    assert "doğrulanmadı" in _pin_md() and "3.3 V" in _pin_md() and "JP1" in _pin_md()
