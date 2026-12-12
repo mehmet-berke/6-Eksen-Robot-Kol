@@ -96,6 +96,34 @@ class KinematicModel:
     def tcp(self, deg_motor: Sequence[float]) -> np.ndarray:
         return self.fk(deg_motor).tcp
 
+    # ---- vektörel FK (yörünge ve çalışma hacmi denetimleri için) ----
+    def fk_many(self, deg_motor: np.ndarray) -> tuple:
+        """(n,3) motor açısı -> (dirsek (n,3), TCP (n,3), radyal uzaklık (n,)). fk() ile aynı model."""
+        D = np.asarray(deg_motor, float).reshape(-1, len(self.maps))
+        sign = np.array([m.sign for m in self.maps])
+        off = np.array([m.offset_deg for m in self.maps])
+        Q = np.radians((D - off) * sign)
+        q1, q2, q3 = Q[:, 0], Q[:, 1], Q[:, 2]
+        c1, s1 = np.cos(q1), np.sin(q1)
+        u = np.stack([c1, s1, np.zeros_like(c1)], axis=1)
+        v = np.stack([-s1, c1, np.zeros_like(c1)], axis=1)
+        w = np.array([0.0, 0.0, 1.0])
+        S = u * self.a1 + w * self.h1
+        E = S + self.l2 * (np.sin(q2)[:, None] * u + np.cos(q2)[:, None] * w) + self.lateral * v
+        T = E + self.l3 * (np.sin(q2 + q3)[:, None] * u + np.cos(q2 + q3)[:, None] * w)
+        return E, T, np.einsum("ij,ij->i", T, u)
+
+    def min_height_many(self, deg_motor: np.ndarray) -> np.ndarray:
+        E, T, _ = self.fk_many(deg_motor)
+        return np.minimum(E[:, 2], T[:, 2])
+
+    def singular_mask(self, deg_motor: np.ndarray) -> np.ndarray:
+        """Tekilliğe yakın satırlar True (kol düz veya uç taban ekseninde)."""
+        D = np.asarray(deg_motor, float).reshape(-1, len(self.maps))
+        q3 = np.radians((D[:, 2] - self.maps[2].offset_deg) * self.maps[2].sign)
+        _, _, radial = self.fk_many(D)
+        return (np.abs(np.sin(q3)) < math.sin(math.radians(SING_ELBOW_DEG))) | (np.abs(radial) < SING_RADIUS_MM)
+
     def min_height(self, deg_motor: Sequence[float]) -> float:
         f = self.fk(deg_motor)
         return float(min(f.elbow[2], f.tcp[2]))

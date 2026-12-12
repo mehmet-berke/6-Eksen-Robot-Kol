@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ...config import JOINTS, data_dir
-from ...program import MOVE_TYPES, EditHistory, Program, Step
+from ...config import BLEND_MAX_FRAC, JOINTS, data_dir
+from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
+from ...workspace import check_program, program_duration
 from .. import icons, theme
 from ..viewer3d import Viewer3D
 from ..widgets import Card, label
@@ -120,7 +121,10 @@ class ProgramPage(Page):
         self.b_pause.clicked.connect(self._pause_resume)
         self.b_abort = _btn("Durdur", "stop")
         self.b_abort.clicked.connect(lambda: self.ctx.ctl.stop())
-        for b in (self.b_run, self.b_pause, self.b_abort):
+        self.b_check = _btn("Denetle", "target", tip="Programı kuru kuruya planla: erişim, limit, "
+                                                     "tekillik, zemin ve köşe geçişleri")
+        self.b_check.clicked.connect(self._check)
+        for b in (self.b_check, self.b_run, self.b_pause, self.b_abort):
             r1.addWidget(b)
         run.body.addLayout(r1)
         self.run_status = label("Hazır değil", "dim", wrap=True)
@@ -157,10 +161,17 @@ class ProgramPage(Page):
         self.e_type.addItems(["MoveJ · hızlı, yay çizer", "MoveL · uç düz çizgide"])
         g.addWidget(label("Hareket", "dim"), 4, 0)
         g.addWidget(self.e_type, 4, 1, 1, 2)
-        g.addWidget(self.b_retouch, 5, 0, 1, 2)
-        g.addWidget(b_apply, 5, 2)
-        g.addWidget(self.b_goto, 6, 0, 1, 3)
-        for row in range(7):
+        self.e_blend = QDoubleSpinBox()
+        self.e_blend.setRange(0, BLEND_MAX)
+        self.e_blend.setDecimals(1)
+        self.e_blend.setToolTip("0: bu noktada tam dur. Büyükse köşe yuvarlatılır ve sonraki aynı tipteki "
+                                f"adıma durmadan geçilir (en çok komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i).")
+        g.addWidget(label("Köşe geçişi (blend)", "dim"), 5, 0)
+        g.addWidget(self.e_blend, 5, 1, 1, 2)
+        g.addWidget(self.b_retouch, 6, 0, 1, 2)
+        g.addWidget(b_apply, 6, 2)
+        g.addWidget(self.b_goto, 7, 0, 1, 3)
+        for row in range(8):
             g.setRowMinimumHeight(row, 34)
         g.setColumnStretch(1, 1)
         self.editor.addWidget(mj)
@@ -360,6 +371,7 @@ class ProgramPage(Page):
                 st.type = MOVE_TYPES[self.e_type.currentIndex()]
                 st.name = self.e_name.text().strip() or st.name
                 st.angles = [round(sp.value(), 3) for sp in self.e_ang]
+                st.blend = round(self.e_blend.value(), 2)
             else:
                 st.name = self.w_name.text().strip() or st.name
                 st.seconds = self.w_sec.value()
@@ -416,6 +428,8 @@ class ProgramPage(Page):
             self.e_name.setText(s.name)
             for sp, a in zip(self.e_ang, s.angles):
                 sp.setValue(a)
+            self.e_blend.setValue(s.blend)
+            self.e_blend.setSuffix(" mm" if s.type == "MOVE_L" else " °")
             self.viewer.set_ghost(s.angles)
         else:
             self.editor.setCurrentIndex(2)
@@ -438,6 +452,28 @@ class ProgramPage(Page):
         err = r.start(self.program, mode, start)
         if err:
             self.ctx.notify("warn", f"Program başlatılamaz: {err}")
+
+    def _check(self):
+        """Programı mevcut pozdan başlayarak planla ve sorunları bildir."""
+        if not self.program.steps:
+            self.ctx.notify("warn", "Program boş")
+            return
+        s = self.ctx.store.snapshot()
+        m = self.ctx.ctl.model
+        start = list(s.angles) if (s.connected and s.homed) else list(m.home)
+        issues = check_program(m, self.program.steps, start, s.speed_pct)
+        dur = program_duration(m, self.program.steps, start, s.speed_pct)
+        head = f"{len(self.program.steps)} adım, hız %{s.speed_pct} ile ~{dur:.1f} sn"
+        if not issues:
+            self.ctx.notify("ok", f"Program denetimi temiz: {head}")
+        else:
+            for it in issues:
+                self.ctx.notify("error" if it.level == "error" else "warn", f"Adım {it.index + 1}: {it.text}")
+            n_err = sum(1 for it in issues if it.level == "error")
+            self.ctx.notify("warn" if not n_err else "error",
+                            f"Denetim: {n_err} hata, {len(issues) - n_err} uyarı ({head}) — ayrıntı Olaylar sayfasında")
+        if not (s.connected and s.homed):
+            self.ctx.notify("info", "Denetim home pozundan başlatıldı (kol bağlı/referanslı değil)")
 
     def _pause_resume(self):
         r = self.ctx.ctl.runner
@@ -465,6 +501,7 @@ class ProgramPage(Page):
         self.b_abort.setEnabled(active)
         for b in (self.b_wait, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not active)
+        self.b_check.setEnabled(not active and bool(self.program.steps))
         hist_key = (active, self.history.can_undo, self.history.can_redo,
                     self.history.undo_label, self.history.redo_label)
         if hist_key != self._last_hist_key:

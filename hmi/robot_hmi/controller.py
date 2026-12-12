@@ -92,8 +92,9 @@ class RobotController:
         self.events = events or EventBuffer()
         self.validator = SafetyValidator(model)
         self.recorder = CsvRecorder()
+        self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
-                                    move_l=self._move_l_to_pose)
+                                    move_l=self._move_l_to_pose, move_chain=self._move_chain)
         self._tx = TxQueue()
         self._transport: Optional[ITransport] = None
         self._thread: Optional[threading.Thread] = None
@@ -270,10 +271,20 @@ class RobotController:
         return self._move_j_internal(targets)
 
     def _move_j_internal(self, targets: Sequence[float]) -> Result:
+        if self.smooth_movej and not self._old_fw:
+            return self._start_linear(self.validator.check_move_j_smooth(self.store.snapshot(), list(targets)))
         r = self.validator.check_move(self.store.snapshot(), list(targets))
         if r.ok:
             self._queue(pr.move_j(targets))
         return r
+
+    def _move_chain(self, kind: str, targets, blends):
+        """Program adımı zinciri: köşelerde durmadan tek yörünge. (Result, tahmini süre) döner."""
+        plan = self.validator.check_chain(self.store.snapshot(), kind, targets, blends)
+        if plan.ok and plan.points is not None and len(plan.points) > 1 and kind == "L" \
+                and max(abs(a - b) for a, b in zip(plan.points[-1], targets[-1])) > 1.0:
+            return Result(False, "Düz çizgi hedefe farklı bir dirsek duruşuyla varıyor; bu adımı MoveJ yapın"), 0.0
+        return self._start_linear(plan), plan.duration
 
     def move_l(self, xyz: Sequence[float]) -> Result:
         """TCP'yi düz çizgide xyz'ye (mm) götür."""
@@ -297,13 +308,15 @@ class RobotController:
             return Result(True)                            # zaten orada
         self.store.update(loading=True)
         self._traj = dict(points=plan.points, dt=plan.dt_ms, i=0, state="begin", t=time.monotonic())
-        self.log.add(f"→ MoveL: {plan.length:.0f} mm, {plan.duration:.1f} sn, {len(plan.points)} nokta")
+        name = "MoveL" if plan.kind == "L" else "Yörünge"
+        self.log.add(f"→ {name}: {plan.length:.0f} {plan.unit}, {plan.duration:.1f} sn, "
+                     f"{len(plan.points)} nokta")
         self._tx.put(pr.P3, pr.traj_begin(len(plan.points), plan.dt_ms))
         return Result(True)
 
     def _traj_fail(self, why: str):
         self._cancel_traj()
-        self.events.add("error", f"MoveL başlatılamadı: {why}")
+        self.events.add("error", f"Yörünge başlatılamadı: {why}")
         self.runner.on_device_error(why)
 
     def _traj_cycle(self, t: ITransport, now: float):

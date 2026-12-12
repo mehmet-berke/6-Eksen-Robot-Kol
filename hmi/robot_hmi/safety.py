@@ -12,7 +12,7 @@ import numpy as np
 
 from .config import JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS
 from .kinematics import KinematicModel
-from .trajectory import JogPlan, LinearPlan, plan_linear, plan_xyz_jog
+from .trajectory import JogPlan, LinearPlan, plan_cartesian, plan_joint, plan_linear, plan_xyz_jog
 from .store import RobotSnapshot
 
 
@@ -116,6 +116,26 @@ class SafetyValidator:
         if not r.ok:
             return LinearPlan(False, r.reason)
         return plan_linear(self.model, s.angles, xyz, s.speed_pct)
+
+    def check_chain(self, s: RobotSnapshot, kind: str, targets, blends) -> LinearPlan:
+        """Blendli zincir planı (kind 'L' = uçta düz çizgiler, 'J' = eklem uzayı)."""
+        r = self.check_move(s, s.angles)
+        if not r.ok:
+            return LinearPlan(False, r.reason)
+        for t in targets:
+            r = self.check_move(s, list(t))
+            if not r.ok:
+                return LinearPlan(False, r.reason)
+        if kind == "L":
+            return plan_cartesian(self.model, s.angles, [self.model.tcp(t) for t in targets], s.speed_pct, blends)
+        return plan_joint(self.model, s.angles, targets, s.speed_pct, blends)
+
+    def check_move_j_smooth(self, s: RobotSnapshot, targets) -> LinearPlan:
+        """MoveJ'yi S-curve yörünge olarak planla (yumuşak MoveJ)."""
+        r = self.check_move(s, list(targets))
+        if not r.ok:
+            return LinearPlan(False, r.reason)
+        return plan_joint(self.model, s.angles, [list(targets)], s.speed_pct)
 
     def check_jog_xyz(self, s: RobotSnapshot, direction: np.ndarray, origin: np.ndarray) -> JogPlan:
         r = self._common(s)
