@@ -12,13 +12,13 @@
 <polyline points="240,170 285,170" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
 <rect x="285" y="135" width="105" height="70" rx="10" fill="#fff8e6" stroke="#d62839" stroke-width="2" stroke-dasharray="7 4"/>
 <text x="299" y="162" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">F1</text>
-<text x="299" y="185" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">5 A sigorta</text>
+<text x="299" y="185" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">3 A gecikmeli</text>
 <polyline points="390,170 640,170" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
 <circle cx="470" cy="170" r="5.5" fill="#d62839"/>
 <text x="500" y="160" font-size="14" fill="#d62839" font-weight="700" text-anchor="start">24 V</text>
 <rect x="640" y="120" width="230" height="100" rx="10" fill="#fff8e6" stroke="#d62839" stroke-width="2" stroke-dasharray="7 4"/>
 <text x="654" y="147" font-size="18" fill="#d62839" font-weight="700" text-anchor="start">E-STOP · kontak 1</text>
-<text x="654" y="170" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">NC, DC akıma uygun (≥5 A)</text>
+<text x="654" y="170" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">NC, 24 V DC&#x27;de ≥2.5 A</text>
 <text x="654" y="190" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">motor 24 V hattını keser</text>
 <polyline points="870,170 1250,170 1250,890" fill="none" stroke="#d62839" stroke-width="4" stroke-linejoin="round" />
 <text x="900" y="160" font-size="14" fill="#d62839" font-weight="700" text-anchor="start">24 V motor hattı</text>

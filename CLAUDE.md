@@ -26,7 +26,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 |---|---|
 | `CLAUDE.md` | Tüm dokümantasyon (bu dosya) |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
-| `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları); BOM henüz yok |
+| `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
@@ -39,7 +39,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 | HMI v1.2.1: eklem ve XYZ jog, MoveJ, MoveL, IK, program (teach & playback), CSV kaydı, 3B ikiz, güvenlik | Windows'ta test edildi |
 | Windows exe | `hmi/build_exe.bat` (önce testleri çalıştırır) |
 | Elektronik blok diyagramı | Hazır (öneri), donanımda denenmedi |
-| Ayrıntılı devre şeması, BOM | Yapılmadı |
+| BOM ve bağlantı tablosu | Hazır (öneri), donanımda denenmedi |
 | Gerçek donanım testi, homing, kalibrasyon | Yapılmadı |
 
 ### Yapılacaklar planı
@@ -73,10 +73,10 @@ flowchart LR
 
 **Aşama 2: Elektronik**
 
-- [ ] (C) BOM ve ayrıntılı bağlantı tablosu (kablo kesiti, konnektör, sigorta).
+- [x] (C) BOM ve ayrıntılı bağlantı tablosu (Elektronik bölümünde).
 - [ ] (K) Kaynağın etiketinde **24 V DC** yazdığını doğrula.
-- [ ] (K) Eksikleri al: 5 A sigorta + yuva, 2 NC kontaklı E-STOP (DC ≥5 A), 3x 100 µF / 35 V, 10 kΩ, köprü, soğutucular.
-- [ ] (K) Blok diyagramına göre bağla; motorları henüz takma.
+- [ ] (K) BOM'daki "Alınacak: zorunlu" listesini al.
+- [ ] (K) Bağlantı tablosuna göre bağla; motorları henüz takma.
 - [ ] (K) Multimetre kontrolü (enerjisiz): 24 V–GND, 5 V–GND ve 3.3 V–GND arasında kısa devre yok; tüm GND'ler ortak.
 - [ ] (K) LM2596'yı yüksüz 5.0 V'a ayarla. HMI ile çalışırken JP1 sökülü kalır.
 - **Bitti ölçütü:** kısa devre yok; E-STOP basılınca VM 0 V'a iniyor, ESP32 açık kalıyor.
@@ -142,7 +142,7 @@ flowchart LR
 - [ ] (K) Joystick kullanılacak mı? Takılırsa `JOYSTICK_ENABLED = true`.
 - [ ] (K) Lisans seç.
 
-**Sıradaki üç iş:** (K) Aşama 0 ölçüleri, (K) taban ek kademe kararı, (C) BOM ve bağlantı tablosu.
+**Sıradaki üç iş:** (K) Aşama 0 ölçüleri, (K) taban ek kademe kararı, (K) BOM'daki zorunlu parçaların alınması.
 
 ## Mekanik
 
@@ -195,19 +195,7 @@ flowchart BT
 
 ## Elektronik
 
-| Parça | Adet / Not |
-|---|---|
-| ESP32 DevKit | 1 (elde) |
-| NEMA17 17HS4401 | 3 (elde) |
-| TMC2209 | 3 (elde); STEP/DIR modu, UART yok (TMC2208 yedek plandı) |
-| Güç kaynağı | 24 V 5 A, elde. Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
-| Buck (ESP32) | LM2596, 5.0 V (elde) |
-| Buck (servolar) | XL4016, 5.5 V (elde), **prototip 1 dışı** |
-| Alınacak | 5 A sigorta + yuva, 2 NC kontaklı E-STOP butonu (DC ≥5 A), 3x 100 µF / 35 V, 10 kΩ, köprü (JP1), sürücü soğutucuları |
-| MOSFET / güç elemanları | Seçim aşamasında |
-| MG996R x2, MG90S x1 | Alındı/planlı, **prototip 1 dışı** |
-| Enkoder (AS5600) | Kullanılmayacak |
-| Limit switch | İlk baskıda yok |
+Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk baskıda yok.
 
 ### Blok diyagramı (prototip 1, öneri)
 
@@ -220,6 +208,115 @@ flowchart BT
 - Önce 24 V, sonra HMI'dan **Motorları aç**. VIO varken VM yoksa sürücüler etkinleştirilmemeli.
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
 - Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
+
+### Malzeme listesi (BOM, prototip 1, öneri)
+
+**Elde olanlar**
+
+| Parça | Adet | Not |
+|---|---|---|
+| ESP32 DevKit | 1 | fw0.6 |
+| TMC2209 modül | 3 | STEP/DIR modu, UART yok |
+| NEMA17 17HS4401 | 3 | 1.7 A, ~1.5 Ω |
+| 24 V 5 A kaynak | 1 | Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
+| LM2596 modül | 1 | 5.0 V, ESP32 için |
+| XL4016 modül | 1 | 5.5 V, servolar için, **prototip 1 dışı** |
+| MG996R x2, MG90S x1 | 3 | Alındı/planlı, **prototip 1 dışı** |
+
+**Alınacak: zorunlu**
+
+| Ref | Parça | Özellik | Adet |
+|---|---|---|---|
+| F1 | Sigorta + yuva | 5x20 mm cam, **3 A gecikmeli (T)**; 2 yedek al | 1 + 2 |
+| S1 | E-STOP mantar buton | 22 mm, kilitli, **2 NC** (veya 2 adet 1 NC blok); kontak 24 V DC'de ≥2.5 A (DC-13) | 1 |
+| C1–C3 | Elektrolitik kapasitör | 100 µF, 35 V veya 50 V, düşük ESR | 3 |
+| R1 | Direnç | 10 kΩ, 1/4 W | 1 |
+| JP1 | 2 pin header + jumper | 2.54 mm | 1 |
+| HS1–HS3 | Sürücü soğutucusu | Modüle uygun, ısı bandıyla (çoğu modülle gelir) | 3 |
+| X1, X2 | Klemens | 24 V ana ve 24 V motor dağıtımı, ≥5 A, 4 yollu | 2 |
+| X3 | Klemens (GND yıldız) | ≥10 A, 6 yollu | 1 |
+| PCB1 | Delikli plaket + dişi header | 9x15 cm; TMC için 6x 1x8, ESP32 için kartına uygun (2x 1x15 veya 1x19) | 1 takım |
+| W | Kablo | Aşağıdaki kesit tablosu | — |
+
+**Alınacak: önerilen**
+
+| Parça | Özellik | Adet |
+|---|---|---|
+| Fan | 24 V, 40x40 mm, sürücülerin üstüne | 1 |
+| Kilitli konnektör | 4 pin, ≥3 A, motor kablosu kol içi bağlantısı | 3 |
+| Kablo yüksüğü, makaron, spiral | Kablo uçları ve kol içi koruma | 1 takım |
+| Röle (yalnızca S1'in DC değeri yoksa) | 24 V bobin, kontak ≥5 A 30 V DC, bobine ters 1N4007 | 1 |
+
+Röle kullanılırsa: X1 → S1 kontak 1 → bobin → GND; motor 24 V'u rölenin NO kontağından geçer. Buton basılınca veya kablo kopunca röle bırakır.
+
+**Akım bütçesi (24 V tarafı, tahmin)**
+
+| Yük | 0.8 A RMS ayarda | 1.2 A RMS ayarda |
+|---|---|---|
+| 3 motor + sürücü | ~0.6 A | ~1.0 A |
+| ESP32 (LM2596 üzerinden) | ~0.15 A | ~0.15 A |
+| **Toplam** | **~0.8 A** | **~1.2 A** |
+| Servolar kilitlenirse (sonra, ayrı 3 A sigorta) | +1.5 A | +1.5 A |
+
+Sürücü akımı düşürdüğü için kaynaktan çekilen akım motor faz akımından azdır. 5 A kaynak yeterli; F1 bu yüzden 3 A (5 A sigorta, 5 A'lik kaynakla arızada zamanında atmayabilir).
+
+### Bağlantı tablosu (prototip 1, öneri)
+
+Kablo kesitleri:
+
+| Hat | Kesit | Renk |
+|---|---|---|
+| 24 V ve GND ana hat | 0.75 mm² (18 AWG) | Kırmızı / siyah |
+| Sürücü VM ve GND, LM2596 giriş/çıkış | 0.5 mm² (20 AWG) | Kırmızı / siyah, 5 V turuncu |
+| Motor (4 damar, esnek) | 0.34 mm² (22 AWG) | Bobin çifti kendi arasında bükülü |
+| STEP, DIR, EN, 3.3 V, GPIO4 | 0.14–0.25 mm² (26–24 AWG) | Serbest; kart üstünde en fazla 20 cm |
+
+**Güç**
+
+| No | Nereden | Nereye | Kesit |
+|---|---|---|---|
+| P1 | Kaynak +24 V | F1 giriş | 0.75 |
+| P2 | F1 çıkış | X1 | 0.75 |
+| P3 | X1 | S1 kontak 1 (NC) giriş | 0.75 |
+| P4 | S1 kontak 1 çıkış | X2 (24 V motor) | 0.75 |
+| P5, P6, P7 | X2 | J1, J2, J3 sürücü **VM** (her birine ayrı kablo) | 0.5 |
+| P8 | X1 | LM2596 IN+ | 0.5 |
+| P9 | LM2596 OUT+ (5.0 V) | JP1 → ESP32 **VIN / 5V** | 0.5 |
+| G1 | Kaynak −V | X3 (GND yıldız) | 0.75 |
+| G2, G3, G4 | X3 | J1, J2, J3 sürücü **GND** (VM yanındaki) | 0.5 |
+| G5 | X3 | LM2596 IN− (OUT− ile ortak) | 0.5 |
+| G6 | X3 | ESP32 **GND** | 0.5 |
+
+C1–C3 her sürücünün VM ve GND pinine en fazla 2–3 cm mesafede; artı uç VM'de. G6 her zaman takılı olmalı, yalnızca USB ile beslerken bile.
+
+**Sürücü sinyalleri**
+
+| Sürücü pini | J1 | J2 | J3 |
+|---|---|---|---|
+| STEP | GPIO25 | GPIO27 | GPIO32 |
+| DIR | GPIO26 | GPIO14 | GPIO33 |
+| EN | GPIO13 (ortak) | GPIO13 | GPIO13 |
+| VIO | ESP32 3V3 | 3V3 | 3V3 |
+| MS1, MS2 | 3V3 | 3V3 | 3V3 |
+| PDN (UART) | 3V3 | 3V3 | 3V3 |
+| GND (mantık tarafı) | ESP32 GND | ESP32 GND | ESP32 GND |
+| A1, A2 | Motor 1. bobin | Motor 1. bobin | Motor 1. bobin |
+| B1, B2 | Motor 2. bobin | Motor 2. bobin | Motor 2. bobin |
+
+VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modülün üzerindeki yazıya bak, sıraya güvenme. Bazı modüllerde bobin uçları `1A 1B 2A 2B` yazar; `1A–1B` bir bobin, `2A–2B` diğer bobindir.
+
+**Diğer**
+
+| No | Nereden | Nereye |
+|---|---|---|
+| K1 | ESP32 GPIO4 | S1 kontak 2 (NC) |
+| K2 | S1 kontak 2 diğer uç | ESP32 GND |
+| K3 | ESP32 3V3 | R1 (10 kΩ) → EN hattı (GPIO13) |
+| K4 | PC | ESP32 USB (veri destekli kablo) |
+
+**Motor kablo boyları (tahmin, montajda ölç):** J1 ~0.5 m, J2 ~0.8 m, J3 ~1.2 m. J1 ±170° döndüğü için tabanda gevşek bir halka bırak.
+
+**İlk enerji sırası:** motorlar takılı değil → JP1 sökülü → 24 V aç → X1, X2 ve LM2596 çıkışını ölç → 24 V kapat → USB tak → Aşama 3.
 
 ### Pin haritası (ÖNERİ, ESP32 DevKit; kaynak: `firmware/src/config.h`)
 
@@ -243,8 +340,6 @@ Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick 
 
 ### Güç notları (öneri)
 
-- Her TMC2209 VM girişine en az 100 µF / 35 V kapasitör.
-- Tüm GND'ler ortak.
 - Motor kablosunu enerji altındayken söküp takma.
 - MG996R kalkış akımı yüksek; servo hattını ESP32 beslemesinden ayrı filtrele (servolar eklenince).
 
