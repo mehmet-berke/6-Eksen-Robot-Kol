@@ -7,10 +7,18 @@
 #include <vector>
 
 #define TICKS_PER_S 16000000L
-#define MOVE_TIMED_OK ((int8_t)0)
-#define MOVE_TIMED_BUSY ((int8_t)5)
-#define MOVE_TIMED_EMPTY ((int8_t)6)
-#define MOVE_TIMED_TOO_LARGE_ERROR ((int8_t)-4)
+
+// Gerçek kütüphanedeki (v0.33.5, fas_arch/result_codes.h) tiple birebir aynı: enum class.
+// int8_t'ye kendiliğinden çevrilmemesi, firmware'in yanlış tip kullanmasını burada da yakalar.
+enum class MoveTimedResultCode : int8_t {
+  OK = 0, QueueFull = 1, DirPinIsBusy = 2, WaitForEnablePinActive = 3, DeviceNotReady = 4,
+  ErrorTicksTooLow = -1, ErrorEmptyQueueToStart = -2, ErrorNoDirPinToToggle = -3,
+  MoveBusy = 5, MoveEmpty = 6, ErrorMoveTooLarge = -4,
+};
+#define MOVE_TIMED_OK MoveTimedResultCode::OK
+#define MOVE_TIMED_BUSY MoveTimedResultCode::MoveBusy
+#define MOVE_TIMED_EMPTY MoveTimedResultCode::MoveEmpty
+#define MOVE_TIMED_TOO_LARGE_ERROR MoveTimedResultCode::ErrorMoveTooLarge
 
 class FastAccelStepper {
  public:
@@ -26,8 +34,8 @@ class FastAccelStepper {
   }
   bool hasTicksInQueue(uint32_t t) { double n = 0; for (auto& s : q_) n += s.left; return n * TICKS_PER_S >= t; }
   // Gerçek kütüphane gibi: forceStop sonrası, rampa yeniden çalışana dek komutlar sessizce yok sayılır.
-  int8_t moveTimed(int16_t steps, uint32_t dur, uint32_t* actual, bool start = true) {
-    int8_t ok = q_.empty() ? MOVE_TIMED_EMPTY : MOVE_TIMED_OK;
+  MoveTimedResultCode moveTimed(int16_t steps, uint32_t dur, uint32_t* actual, bool start = true) {
+    MoveTimedResultCode ok = q_.empty() ? MOVE_TIMED_EMPTY : MOVE_TIMED_OK;
     if (steps == 0 && dur == 0) { if (start && !q_.empty()) qrun_ = true; return ok; }
     int n = std::abs((int)steps), cost;
     if (n == 0) cost = dur / 65536 + 1;
