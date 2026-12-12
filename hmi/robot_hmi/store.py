@@ -39,6 +39,7 @@ class RobotSnapshot:
     has_tlm: bool = False                       # bu bağlantıda en az bir telemetri alındı
     last_pose: Optional[Tuple[float, ...]] = None   # cihazın NVS'te sakladığı son poz (fw0.7)
     last_clean: bool = True                     # son kapanış düzgün duruşta mıydı
+    fw: str = ""                                # cihazın BOOT satırı: "robot-kol fw0.7"
 
     @property
     def latched(self) -> bool:

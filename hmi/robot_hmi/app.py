@@ -26,6 +26,13 @@ def _setup_logging() -> logging.Logger:
 
 
 def main(argv=None) -> int:
+    # Firmware yükleme: paketlenmiş exe'nin içinde Python yorumlayıcısı yok, bu yüzden exe
+    # kendini `--esptool …` ile çağırır ve esptool o süreçte çalışır (flasher.esptool_prefix).
+    raw = sys.argv[1:] if argv is None else list(argv)
+    if raw and raw[0] == "--esptool":
+        from .flasher import esptool_main
+        return esptool_main(raw[1:])
+
     ap = argparse.ArgumentParser(description=f"{APP_NAME} (Prototip 1, J1-J3)")
     ap.add_argument("--mock", action="store_true", help="açılışta MOCK simülatörüne bağlan")
     ap.add_argument("--version", action="version", version=APP_VERSION)

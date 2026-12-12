@@ -19,7 +19,7 @@ def flows():
 
 
 def test_both_workflows_exist(flows):
-    assert set(flows) == {"test.yml", "release.yml"}
+    assert set(flows) == {"test.yml", "release.yml", "firmware.yml"}
 
 
 def test_test_workflow_runs_pytest_and_firmware_profiles(flows):
@@ -49,6 +49,13 @@ def test_release_workflow_publishes_dev_build_on_main(flows):
     assert "tag_name: dev" in r and "prerelease: true" in r
     assert "latest.json" in r and "sha256" in r            # indirme doğrulaması için özet
     assert "hmi/latest.json" in r
+
+
+def test_release_embeds_firmware_images(flows):
+    """Firmware .bin'leri exe'ye gömülsün: elle kopyalamak gerekmesin."""
+    r = flows["release.yml"]
+    assert "needs: firmware" in r and "merge_bin.py" in r
+    assert "hmi/robot_hmi/assets/firmware" in r
 
 
 def test_updater_channel_matches_workflow_tag(flows):

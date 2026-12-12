@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 323 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 351 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -51,11 +51,17 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Inno Setup betiği (`hmi/installer/RobotHMI.iss`) ve tek tıkla derleme (`hmi/build_installer.bat`).
 - [x] Kurulum yöneticilik sormaz, Başlat menüsüne normal ve **MOCK** kısayolu koyar, Program Ekle/Kaldır'da görünür.
 - [x] Kaldırma, kaydedilmiş programları ve ölçülmüş ayarları varsayılan olarak **silmez**; sorar.
-- [x] Betiğin repoyla kayması 16 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi, .bat hata blokları).
-- [x] Paket gerçek Windows'ta derlendi: ISCC 6.7.3 uyarısız geçti, `RobotHMI-Setup-1.3.0.exe` ~62 MiB.
-- [x] Gerçek denemede çıkan iki hata düzeltildi: (1) betik Inno Setup'ı winget'in bıraktığı
-      `%LOCALAPPDATA%\Programs` yolunda aramıyordu; (2) `.bat` hata blokları `^&` kaçışı yüzünden
-      hiç çalışmıyordu, yani "testler geçmezse exe üretilmez" güvencesi sahteydi.
+- [x] Betiğin repoyla kayması 17 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi, .bat hata blokları).
+- [x] **Gerçek Windows'ta uçtan uca denendi:** paket derlendi (ISCC 6.7.3, `RobotHMI-Setup-1.3.0.exe`
+      ~62 MiB), sessiz kurulum yöneticilik sormadan geçti, üç kısayol ve Program Ekle/Kaldır kaydı
+      oluştu, uygulama MOCK'a bağlandı, sessiz kaldırma program klasörünü ve kısayolları temizledi.
+- [x] Denemede çıkan üç gerçek hata düzeltildi:
+  1. **Veri kaybı:** `[Code]` bölümünde düz `MsgBox` kullanılıyordu; `/SUPPRESSMSGBOXES` ile `MsgBox`
+     IDYES döndürdüğü için sessiz kaldırma `%APPDATA%\RobotHMI`'yi **siliyordu**. `SuppressibleMsgBox`
+     + varsayılan `IDNO` ile düzeltildi; tekrar denendiğinde veri korundu.
+  2. Betik Inno Setup'ı winget'in bıraktığı `%LOCALAPPDATA%\Programs` yolunda aramıyordu.
+  3. `.bat` hata blokları `^&` kaçışı yüzünden hiç çalışmıyordu: "testler geçmezse exe üretilmez"
+     güvencesi sahteydi (pytest temizlik adımında düşmesine rağmen paket üretildi).
 
 **12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
 - [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.
@@ -105,6 +111,16 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] `release.yml` artık main'e her itmede de çalışır: testler + exe + kurulum paketi + `latest.json` (sürüm, commit, SHA256) ve `dev` ön-sürümünün tazelenmesi. Etiket kararlı yayın açar.
 - [x] 28 yeni test (sürüm karşılaştırma, kanal, bozuk özet, özeti olmayan dosya, servis sinyalleri, üst bar düğmesi, kurulum engeli, akış betiği).
 
+**12 Aralık 2026: Arayüzden firmware yükleme (HMI v1.7.0)**
+- [x] Ayarlar sayfasında **Firmware yükleme** kartı: profil seç, port seç, **Yükle**. PlatformIO kurmak gerekmez; yükleme `esptool` ile yapılır (`pip install -r requirements.txt` ile gelir).
+- [x] Yüklenen dosya **birleşik imaj**: bootloader + bölüm tablosu + uygulama tek `.bin`, 0x0'a yazılır. `firmware/tools/merge_bin.py` üretir, yanında `manifest.json` (fw sürümü, boyut, sha256).
+- [x] `.bin`'ler GitHub Actions'ta derlenir (`.github/workflows/firmware.yml`, dört profil); artifact olarak iner, `v*` etiketinde Releases'e eklenir. `hmi/robot_hmi/assets/firmware/` içine konursa exe'ye gömülür ve arayüz kendiliğinden bulur. Pakette yoksa `.bin` elle seçilir.
+- [x] Güvenlik: program çalışıyorken veya kol hareket ederken yükleme reddedilir; onay penceresi tork kaybını hatırlatır; yükleme başlarken bağlantı düzgünce kapanır (STOP + BYE), bitince aynı porta geri bağlanır. E-STOP profilinde "buton bağlı değilse sürekli alarm verir" uyarısı kartta yazar.
+- [x] esptool ayrı süreçte çalışır: arayüz donmaz, **İptal** süreci gerçekten öldürür, esptool çıktısı kartta görünür. Hata metinleri Türkçeye çevrilir ("BOOT düğmesini basılı tut", "port başka programda", "esptool kurulu değil").
+- [x] Cihazın `BOOT` satırındaki sürüm artık durum deposunda tutuluyor (`snapshot().fw`).
+- [x] 26 yeni test: komut satırı ve ofset, ilerleme/çip ayrıştırma, iptal, hata çevirisi, manifest ve sha256 denetimi, profil listesinin `platformio.ini` ile kaymaması, ekransız arayüz senaryoları (kilitlenen butonlar, iptal, MOCK'ta geri bağlanmama).
+- Not: gerçek bir ESP32'ye hiç yüklenmedi (donanım yok); testler sahte süreçle koşuyor.
+
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
 
@@ -131,8 +147,8 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `README.md` | GitHub ana sayfası: kısa tanıtım ve bağlantılar |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
-| `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi + `latest.json`; main'de `dev` ön-sürümü, etiketle kararlı yayın) |
-| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`) ve masaüstü simülasyon (`test/host/`) |
+| `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi + `latest.json`; main'de `dev` ön-sürümü, etiketle kararlı yayın), `firmware.yml` (ESP32 `.bin` imajları) |
+| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`), masaüstü simülasyon (`test/host/`) ve birleşik imaj üreteci (`tools/merge_bin.py`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
 ## Yol haritası
@@ -178,10 +194,10 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.7'yi yükle: `cd firmware && pio run -t upload` (buton henüz bağlı değil: varsayılan `esp32dev` profili). Seri ekranda `BOOT robot-kol fw0.7` görünmeli.
+- [ ] (K) fw0.7'yi yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.7` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
-- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `pio run -e esp32dev-estop -t upload` ile yeniden yükle (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
+- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
 - [ ] (K) Buton testi: bas → alarm, EN ~3.3 V; bırak → motorlar kendiliğinden açılmaz; CLEAR FAULT → Motorları aç → home ile geri gelir.
 - [ ] (K) İsteğe bağlı: TMC2209 `DIAG` pinlerini üç boş GPIO'ya bağla, `config.h` içinde `DIAG_PINS` yaz ve `pio run -e esp32dev-diag -t upload` (sürücü arızası alarmı için).
 - [ ] (K) Üç sürücünün Vref'ini ~1.1 V'a ayarla (0.11 Ω sense dirençli modül; kendi modülünü kontrol et).
@@ -235,6 +251,7 @@ flowchart LR
 - [x] (C) Windows kurulum paketi (Inno Setup; derlemesi Windows'ta yapılır).
 - [x] (C) Yörünge ve kinematik: S-curve profil, köşe geçişi (blend), erişim/tekillik denetimi, çalışma hacmi.
 - [x] (C) Kayıt/analiz/dijital ikiz: telemetri kaydını oynatma, hız-ivme-tork grafikleri, çarpışma önizlemesi.
+- [x] (C) Arayüzden ESP32'ye firmware yükleme (esptool, profil seçimi, CI'da birleşik .bin üretimi).
 - [ ] (C) Binary protokol + CRC16 (şu an satır tabanlı ASCII; hatalı satır sorunu görülürse öne alınır).
 - [ ] (C) Ters kinematik ESP32'de (yalnızca HMI'sız çalışma istenirse).
 - [x] (C) Pin kılavuzu, ilk enerji sırası ve sorun giderme: uygulama içi yardım (F1).
@@ -486,6 +503,8 @@ PlatformIO 9.0.0'ı (Arduino core 4.x) çekiyor ve FastAccelStepper 0.31.4 onunl
 (`QUEUES_MCPWM_PCNT was not declared`). Platformu yükseltmek için önce kütüphaneyi yeni çekirdeği
 destekleyen bir sürüme almak gerekir. GitHub Actions dört profili her itmede derleyerek bunu yakalar.
 
+PlatformIO kurmak istemiyorsan aynı profiller **arayüzden** yüklenir: Ayarlar > Firmware yükleme (aşağıda).
+
 ### Masaüstü simülasyon ve uçtan uca test
 
 `firmware/test/host/` sahte bir Arduino + FastAccelStepper modeliyle `src/main.cpp`'yi **değiştirmeden** derler. İki kipi var:
@@ -592,7 +611,32 @@ Paketin davranışı (`hmi/installer/RobotHMI.iss`):
 - **Kaldırma kullanıcı verisini silmez:** `%APPDATA%\RobotHMI` (programlar, ölçülmüş kinematik ayarları, kayıtlar) için onay sorar, varsayılan cevap "Hayır".
 - Sürüm `robot_hmi/config.py` içindeki `APP_VERSION`'dan okunur; iki yerde elle güncellemek gerekmez.
 
-Inno Setup yalnızca Windows'ta çalıştığı için paket burada derlenip denenmedi. `hmi/tests/test_installer.py` betiğin repoyla kaymasını denetler (sürüm, dosya yolları, `--mock` bayrağı, kullanıcı verisinin korunması), ama derlemenin ve kurulumun kendisini **ilk kez Windows'ta deneyeceksin**.
+Paket 12 Aralık 2026'da gerçek bir Windows makinesinde uçtan uca denendi: derleme, sessiz kurulum,
+uygulamanın MOCK ile açılması, sessiz kaldırma ve kullanıcı verisinin korunması. Çıkan üç hata
+düzeltildi (yukarıda "Yapılanlar"da). `hmi/tests/test_installer.py` betiğin repoyla kaymasını
+denetler, ama derlemenin kendisini denetlemez: `RobotHMI.iss` değişirse Windows'ta yeniden denenmeli.
+
+Sessiz kaldırmada (`/SILENT`) soru sorulamadığı için kullanıcı verisi **korunur**. Bu davranış
+`SuppressibleMsgBox`'ın son argümanına bağlı; düz `MsgBox`'a dönülürse veri silinir (test engelliyor).
+
+### Arayüzden firmware yükleme (Ayarlar > Firmware yükleme)
+
+PlatformIO kurmadan ESP32'ye firmware yazmak için. Yükleme `esptool` ile, **ayrı bir süreçte** yapılır; arayüz donmaz ve **İptal** süreci gerçekten durdurur.
+
+1. Profili seç (`esp32dev` varsayılan; E-STOP ve joystick profilleri ilgili donanım bağlıysa).
+2. Portu seç (**Portları tara** listeyi yeniler), **Yükle**, onay penceresini oku.
+3. İlerleme çubuğu ve esptool çıktısı kartta görünür. Bitince aynı porta bağlıydıysan bağlantı geri açılır; Olaylar > seri konsolda `BOOT robot-kol fw0.6` satırı görünmeli.
+
+Kart hangi dosyayı yazar:
+
+- Paketle gelen `hmi/robot_hmi/assets/firmware/<profil>.bin` (varsa). Bu dosyalar **repoda tutulmaz** (`.gitignore`); GitHub Actions'taki **Firmware .bin** iş akışının artifact'inden ya da sürüm (release) dosyalarından indirilip bu klasöre konur, exe derlenirken içine gömülür.
+- Yoksa **Dosyadan .bin seç…** ile elle verilir.
+
+Dosya **birleşik imajdır**: bootloader (0x1000) + bölüm tablosu (0x8000) + boot_app0 (0xe000) + uygulama (0x10000) tek dosyada, flash'a 0x0'dan yazılır. Üreteci `firmware/tools/merge_bin.py`; yanına `manifest.json` koyar (fw sürümü, boyut, sha256) ve arayüz yüklemeden önce sha256'yı denetler.
+
+Güvenlik: program çalışıyorken veya kol hareket ederken yükleme reddedilir. Yükleme sırasında ESP32 yeniden başlar, **sürücüler kapanır ve kol tork kaybeder** (onay penceresi bunu söyler): kolu destekleyin, 24 V'u kapatın. Pencere kapatılırsa yükleme yarıda kesilmeden önce onay sorulur.
+
+Yükleme başarısız olursa kart sebebini Türkçe yazar: kart bulunamadı (BOOT düğmesini basılı tut), port başka programda, esptool kurulu değil. Gerçek bir ESP32'ye **henüz hiç yüklenmedi**; testler sahte süreçle koşuyor.
 
 ### Otomatik güncelleme
 
@@ -605,6 +649,8 @@ Depodaki her değişiklik elle yeniden kurmadan bilgisayara gelir:
    Yeni sürüm varsa paketi indirir, özeti doğrular ve üst barda **Güncelle · v…** düğmesi çıkar.
 4. Düğmeye basınca onay sorulur, paket `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` ile sessizce
    kurulur ve uygulama yeniden açılır. `%APPDATA%\RobotHMI` (programlar, ayarlar, kayıtlar) korunur.
+5. Pakete ESP32 `.bin` imajları da gömülür (`assets/firmware`), yani her güncellemeyle **firmware de
+   tazelenir**: Ayarlar > Firmware yükleme kartı dosyayı kendiliğinden bulur, elle kopyalamak gerekmez.
 
 Kurallar:
 
@@ -644,7 +690,7 @@ Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..7` sayfa, `Ctrl+Z` / `
 | Kayıt | Oturum kaydını aç ve oynat (0.25x–8x, sürükleme), açı / hız / ivme / tork grafiği, kayıttan sürülen 3B ikiz, kayıt özeti (en zorlanan eklem, alarm aralıkları) |
 | Olaylar | Aktif alarmlar (kod + "ne yapmalı" satırı), olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer), **Markdown rapor** |
 | Kalibrasyon | Altı adımlı sihirbaz: redüktör oranı, eklem limitleri, `l3` ve yanal ofset, çok noktalı uyum, özet ve kayıt |
-| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), **güncellemeler** (kanal, otomatik kontrol, şimdi kontrol et), tahrik bilgisi, dosya konumları |
+| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), **güncellemeler** (kanal, otomatik kontrol, şimdi kontrol et), **firmware yükleme** (profil, port, ilerleme, iptal), tahrik bilgisi, dosya konumları |
 
 Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `calibration.json`, `programs\`,
 `recordings\`, `reports\`, `logs\hmi.log`, `hmi.ini`).
@@ -742,17 +788,19 @@ hmi/robot_hmi/
                   EditHistory (geri al/yinele)
   calibration.py  Kalibrasyon matematiği: oran, limit, l3/ofset, Gauss-Newton uyumu (saf numpy)
   report.py       Markdown rapor: durum, model, kalibrasyon, olay geçmişi
+  flasher.py      ESP32 firmware yükleme (esptool ayrı süreçte), birleşik imaj ve manifest denetimi
   recorder.py     Asenkron CSV kaydı
   replay.py       Kayıt geri yükleme ve çözümleme (hız, ivme, tork tahmini)
   collision.py    Yasak bölge kutuları, kendi kendine çarpışma, program önizlemesi (kuru koşu)
   updater.py      GitHub yayınlarından sürüm kontrolü, indirme, SHA256 doğrulama, sessiz kurulum
-  ui/             main_window, help (F1), pages/ (control, program, monitor, record, events,
-                  calibration, settings), widgets, icons, viewer3d
+  ui/             main_window, help (F1), firmware_card, pages/ (control, program, monitor, record,
+                  events, calibration, settings), widgets, icons, viewer3d
 hmi/tests/        pytest: protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
                   firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
                   yörünge/çalışma hacmi (test_workspace.py), kayıt çözümlemesi (test_replay.py),
                   çarpışma ve önizleme (test_collision.py, test_record_ui.py), kalibrasyon, rapor,
-                  yardım metni, GitHub Actions betikleri, güncelleyici (test_updater.py)
+                  yardım metni, GitHub Actions betikleri, güncelleyici (test_updater.py),
+                  firmware yükleme (test_flasher.py, test_firmware_ui.py)
 hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
 firmware/test/host/  Firmware masaüstü test düzeneği (sahte Arduino + FastAccelStepper modeli)
 ```
@@ -766,7 +814,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 **HMI v1.7.0 — 12 Aralık 2026**
 - Bütün açık dallar tek dalda birleştirildi (yörünge/kinematik, güvenlik, kayıt-analiz, kalibrasyon,
-  firmware düzeltmeleri); 323 test geçiyor.
+  firmware düzeltmeleri, arayüzden firmware yükleme); 351 test geçiyor.
 - **Otomatik güncelleme:** uygulama GitHub yayınlarını kontrol eder, paketi indirir, SHA256 doğrular
   ve onayla sessizce kurup kendini yeniden başlatır.
 - Arayüz yedi sayfa oldu (Kayıt ve Kalibrasyon birlikte): `Ctrl+1..7`, Kalibrasyon `Ctrl+6`.
@@ -793,8 +841,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 323 testi koşar; dört firmware profilini derler |
-| `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Testleri koşar, `RobotHMI.exe` + kurulum paketi + `latest.json` üretir. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 351 testi koşar; dört firmware profilini derler |
+| `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
+| `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
 
 Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.5.0 && git push --tags`.
 Windows paketi adımı GitHub'ın hazır Inno Setup kurulumuna dayanır ve **henüz bir kez çalıştırılmadı**;

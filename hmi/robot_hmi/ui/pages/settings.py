@@ -1,4 +1,5 @@
-"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi, dosya konumları."""
+"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi,
+firmware yükleme, dosya konumları."""
 from __future__ import annotations
 
 import os
@@ -14,6 +15,7 @@ from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, RELEASES_PAGE
 from ...workspace import section as workspace_section
 from .. import icons, theme
+from ..firmware_card import FirmwareCard
 from ..widgets import Card, label
 from .base import Ctx, Page
 
@@ -180,6 +182,9 @@ class SettingsPage(Page):
         ru.addStretch(1)
         up.body.addLayout(ru)
         grid.addWidget(up, 2, 0)
+        # firmware yükleme (esptool; ayrıntı robot_hmi/flasher.py)
+        self.fw_card = FirmwareCard(ctx)
+        grid.addWidget(self.fw_card, 3, 0)
 
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
@@ -224,6 +229,9 @@ class SettingsPage(Page):
         w = self.ctx.window
         if hasattr(w, "check_updates") and not w.check_updates(manual=True):
             self.update_status("Kontrol zaten sürüyor ya da güncelleme indirilmiş.")
+
+    def refresh(self, s):
+        self.fw_card.refresh(s)
 
     def _smooth_changed(self, on: bool):
         self.ctx.ctl.smooth_movej = bool(on)

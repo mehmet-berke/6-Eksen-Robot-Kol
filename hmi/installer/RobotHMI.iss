@@ -32,6 +32,8 @@ DisableProgramGroupPage=yes
 ; Yoneticilik gerekmez: {autopf} kullanici klasorune cozulur, UAC penceresi cikmaz.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+; x64 eski bir ad: Inno 6.3+ "x64compatible" tercih edip uyari veriyor, ama x64 her 6.x
+; surumunde calisiyor. Uyari zararsiz; yeni ad eski Inno surumlerinde derlemeyi kirar.
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=Output
@@ -92,8 +94,11 @@ begin
   begin
     DataDir := ExpandConstant('{userappdata}\RobotHMI');
     if DirExists(DataDir) then
-      if MsgBox(FmtMessage(CustomMessage('RemoveData'), [DataDir]),
-                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      // SuppressibleMsgBox, /SILENT veya /SUPPRESSMSGBOXES ile soru sorulamadiginda son
+      // argumandaki cevabi dondurur: IDNO, yani kullanici verisi KALIR. Duz MsgBox bu durumda
+      // IDYES donuyordu ve sessiz kaldirma kaydedilmis programlari siliyordu (gercek denemede goruldu).
+      if SuppressibleMsgBox(FmtMessage(CustomMessage('RemoveData'), [DataDir]),
+                            mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
         DelTree(DataDir, True, True, True);
   end;
 end;

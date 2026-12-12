@@ -617,6 +617,11 @@ class MainWindow(QMainWindow):
             self.control.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def closeEvent(self, ev):
+        if self.settings.fw_card.busy and not self.ctx.confirm(
+                "Çıkış", "Firmware yükleniyor. Yarıda kesilirse ESP32 boş flash'la kalır. Yine de çıkılsın mı?",
+                "Kes ve çık", danger=True):
+            ev.ignore()
+            return
         if self.ctl.runner.active and not self.ctx.confirm("Çıkış", "Program çalışıyor. Durdurup çıkılsın mı?", "Çık"):
             ev.ignore()
             return
@@ -624,6 +629,7 @@ class MainWindow(QMainWindow):
                                                        "Kaydetmeden çık", danger=True):
             ev.ignore()
             return
+        self.settings.fw_card.shutdown()
         self.prefs.setValue("window/geometry", self.saveGeometry())
         self._ui_timer.stop()
         QApplication.instance().removeEventFilter(self._key_filter)
