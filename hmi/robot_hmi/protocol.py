@@ -81,7 +81,7 @@ class Telemetry:
 
 @dataclass(frozen=True)
 class Message:
-    kind: str          # TLM | OK | ERR | ALARM | WARN | BOOT | STAT | JOY | RAW
+    kind: str          # TLM | OK | ERR | ALARM | WARN | BOOT | STAT | JOY | LAST | RAW
     text: str = ""
     tlm: Optional[Telemetry] = None
 
@@ -101,7 +101,7 @@ def parse_line(line: str) -> Optional[Message]:
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
-    if head in ("OK", "ERR", "ALARM", "WARN", "BOOT", "STAT", "JOY"):
+    if head in ("OK", "ERR", "ALARM", "WARN", "BOOT", "STAT", "JOY", "LAST"):
         return Message(head, rest)
     return Message("RAW", line)
 

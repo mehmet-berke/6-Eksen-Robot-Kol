@@ -37,6 +37,8 @@ class RobotSnapshot:
     tlm_stale: bool = True                      # telemetri yok/eski: durum bilinmiyor
     loading: bool = False                       # MoveL noktaları cihaza yükleniyor
     has_tlm: bool = False                       # bu bağlantıda en az bir telemetri alındı
+    last_pose: Optional[Tuple[float, ...]] = None   # cihazın NVS'te sakladığı son poz (fw0.7)
+    last_clean: bool = True                     # son kapanış düzgün duruşta mıydı
 
     @property
     def latched(self) -> bool:

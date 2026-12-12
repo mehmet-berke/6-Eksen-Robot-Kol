@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSlider,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from .. import faults
 from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
@@ -432,9 +433,10 @@ class MainWindow(QMainWindow):
         if key != self._alarm_key:
             self._alarm_key = key
             if s.alarms:
-                first = s.alarms[-1].text
+                a = s.alarms[-1]
                 more = f"   (+{len(s.alarms) - 1} alarm)" if len(s.alarms) > 1 else ""
-                self.alarm_text.setText(f"{first}{more}  —  hareket kilitli, sebebi giderip CLEAR FAULT'a basın.")
+                rem = faults.remedy(a.code) or "Sebebi giderip CLEAR FAULT'a basın."
+                self.alarm_text.setText(f"{a.text}{more}  —  {rem}")
                 self.alarmbar.show()
             else:
                 self.alarmbar.hide()

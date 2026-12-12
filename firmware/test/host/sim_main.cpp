@@ -37,10 +37,30 @@ void emit(const std::string& s) {
   }
 }
 
-// "!PIN <gpio> <değer>" -> pin seviyesi; başka satır -> firmware'in seri tamponuna
+// "!PIN <gpio> <değer>" -> pin seviyesi; "!FREEZE <eksen> <0|1>" -> motor sıkıştı;
+// "!DROP <eksen> <0|1>" -> moveTo komutları sessizce yok sayılır;
+// "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması). Başka satır -> firmware'in seri tamponuna.
 bool feed(const std::string& c) {
   if (c.empty()) return false;
   if (c.rfind("!PIN", 0) == 0) { int pin, v; if (sscanf(c.c_str() + 4, "%d %d", &pin, &v) == 2) pin_level[pin] = v; return true; }
+  if (c.rfind("!FREEZE", 0) == 0) {
+    int j, v;
+    if (sscanf(c.c_str() + 7, "%d %d", &j, &v) == 2 && j >= 0 && j < (int)FastAccelStepperEngine::all().size())
+      FastAccelStepperEngine::all()[j]->freeze(v != 0);
+    return true;
+  }
+  if (c.rfind("!DROP", 0) == 0) {
+    int j, v;
+    if (sscanf(c.c_str() + 5, "%d %d", &j, &v) == 2 && j >= 0 && j < (int)FastAccelStepperEngine::all().size())
+      FastAccelStepperEngine::all()[j]->dropCommands(v != 0);
+    return true;
+  }
+  if (c.rfind("!LOSE", 0) == 0) {
+    int j; double d;
+    if (sscanf(c.c_str() + 5, "%d %lf", &j, &d) == 2 && j >= 0 && j < (int)FastAccelStepperEngine::all().size())
+      FastAccelStepperEngine::all()[j]->losePosition(d);
+    return true;
+  }
   rx += c + "\n";
   return false;
 }

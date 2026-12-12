@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı
 DEFAULT_SPEED_PCT = 25       # açılışta güvenli hız
 SPEED_MIN_PCT, SPEED_MAX_PCT = 10, 100
 
-LATCHED_STATES = ("ESTOP", "FAULT_COMM")
+LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")
 MOTION_STATES = ("MOVING", "JOGGING")
 
 
