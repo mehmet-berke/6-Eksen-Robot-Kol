@@ -39,6 +39,11 @@ _P = {
     "plug": '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
     "check": '<path d="M5 12l5 5L20 7"/>',
     "teach": '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+    "undo": '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.6-7.1L3 9"/>',
+    "calib": '<path d="M3 20h18"/><path d="M6 20v-4M10 20v-7M14 20v-5M18 20v-9"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>'
+            '<path d="M12 17h.01"/>',
+    "redo": '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.6-7.1L21 9"/>',
 }
 
 

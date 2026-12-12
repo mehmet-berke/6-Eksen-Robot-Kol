@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.7.0"
 
 
 @dataclass(frozen=True)
@@ -46,11 +46,14 @@ TX_QUEUE_LIMIT = 64
 LINEAR_MAX_MM_S = 100.0      # MoveL TCP hızı, %100 çarpanda
 XYZ_JOG_MAX_MM_S = 60.0      # XYZ jog TCP hızı, %100 çarpanda
 TRAJ_DT_MS = 50              # MoveL nokta aralığı
+ACC_RISE_S = 0.15            # S-curve: ivmenin tam değere çıkma süresi (jerk sınırı = ivme / bu süre)
+BLEND_MAX_FRAC = 0.45        # köşe yuvarlatma yarıçapı, komşu doğru parçasının en çok bu kadarı
+BLEND_DEFAULT_MM = 0.0       # program adımı varsayılanı (0 = köşede tam dur)
 TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı
 DEFAULT_SPEED_PCT = 25       # açılışta güvenli hız
 SPEED_MIN_PCT, SPEED_MAX_PCT = 10, 100
 
-LATCHED_STATES = ("ESTOP", "FAULT_COMM")
+LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")
 MOTION_STATES = ("MOVING", "JOGGING")
 
 

@@ -3,11 +3,12 @@
 // Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. CLAUDE.md)
 #include <Arduino.h>
 #include <FastAccelStepper.h>
+#include <Preferences.h>
 #include "config.h"
 
 // MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
-enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_ESTOP };
-static const char* STATE_NAME[] = {"NEEDS_HOME", "READY", "MOVING", "JOGGING", "FAULT_COMM", "ESTOP"};
+enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_FAULT_DRV, ST_ESTOP };
+static const char* STATE_NAME[] = {"NEEDS_HOME", "READY", "MOVING", "JOGGING", "FAULT_COMM", "FAULT_DRV", "ESTOP"};
 
 static FastAccelStepperEngine engine;
 static FastAccelStepper* st[3];
@@ -24,6 +25,24 @@ static uint32_t lastTlmMs = 0;
 
 static float jogVel[3] = {0};              // -1..1
 static uint32_t jogEndMs[3] = {0};
+static bool limitWarned[3] = {false};      // yavaşlama bandı uyarısı bir kez verilir
+
+// ---------------- Hareket gözetimi (adım kaybı / sürücü arızası) ----------------
+// Enkoder yok: tek ölçüt kütüphanenin kendi konumu ve hareketin beklenen süresi.
+static bool moveWatch = false;             // MOVEJ hedefleri izleniyor
+static int32_t moveTarget[3] = {0};
+static uint32_t moveDeadlineMs = 0;
+static uint32_t diagSince[3] = {0};
+static bool diagSeen[3] = {false};
+
+// ---------------- Güç kesintisi sonrası (NVS) ----------------
+static Preferences nvs;
+static float lastPose[3] = {0, 0, 0};      // NVS'teki poz (açılışta okunur)
+static bool lastClean = true;              // düzgün duruşta mı kapandı
+static bool lastHomed = false;
+static float savedPose[3] = {0, 0, 0};
+static bool savedClean = true, savedHomed = false;
+static uint32_t nextPoseSaveMs = 0;
 
 static bool jogActive(uint32_t now) {
   for (int i = 0; i < 3; i++) if (jogVel[i] != 0 && (int32_t)(jogEndMs[i] - now) > 0) return true;
@@ -67,6 +86,7 @@ static void stopAll(bool hard) {
     jogVel[i] = 0;
   }
   if (hard) needPrime = true;
+  moveWatch = false;                                 // iptal edilen hareket adım kaybı sayılmaz
   if (tr && !hard && trajPhase == TR_RUN) trajHold = true;   // yol üstünde kalarak yavaşla
   else trajPhase = TR_IDLE;
   moveActive = false;
@@ -79,8 +99,31 @@ static void loseReference(const char* why) {
   Serial.printf("WARN HOME_LOST %s\n", why);
 }
 
+// ---------------- Güç kesintisi sonrası güvenli başlatma ----------------
+// Enkoder yok: poz yalnızca bilgi olarak saklanır, referans kendiliğinden geri GELMEZ.
+// clean=1: kol duruyordu, poz güvenilir. clean=0: enerji hareket/tork sırasında kesildi (kol kaymış olabilir).
+static void savePose(bool clean) {
+  if (!clean) {                                      // hareket başladı: yalnızca bayrak, her turda yazma yok
+    if (!savedClean) return;
+    savedClean = false;
+    nvs.putBool("clean", false);
+    return;
+  }
+  float p[3] = {stepDeg(0), stepDeg(1), stepDeg(2)};
+  bool changed = !savedClean || savedHomed != homed;
+  for (int i = 0; i < 3; i++) if (fabsf(p[i] - savedPose[i]) > POSE_SAVE_DEG) changed = true;
+  if (!changed) return;
+  nvs.putBytes("pose", p, sizeof p);
+  nvs.putBool("clean", true);
+  nvs.putBool("homed", homed);
+  for (int i = 0; i < 3; i++) savedPose[i] = p[i];
+  savedClean = true;
+  savedHomed = homed;
+}
+
 static void setEnable(bool on) {
   if (!on) {
+    if (homed) savePose(false);                     // tork kalkıyor: saklı poz güvenilmez
     stopAll(true);
     if (motorsEnabled) loseReference("DISABLED");   // tork yok: kol kayabilir
   }
@@ -98,6 +141,7 @@ static void triggerEstop(const char* why) {
   bool wasRunning = anyRunning();
   stopAll(true);                 // P0: anında dur (tork tutulur)
   state = ST_ESTOP;
+  if (homed) savePose(false);            // rampasız duruş: saklı poz güvenilmez
   Serial.printf("ALARM ESTOP %s\n", why);
   if (wasRunning) loseReference("ESTOP");   // rampasız duruşta adım kaçabilir
 }
@@ -118,7 +162,15 @@ static void triggerCommFault() {
   Serial.println("ALARM FAULT_COMM_TIMEOUT");
 }
 
-static bool latched() { return state == ST_ESTOP || state == ST_FAULT_COMM; }
+// Sürücü/motor arızası ve adım kaybı: kontrollü duruş, kilitli alarm, referans silinir.
+static void triggerFault(const char* code, int joint) {
+  stopAll(false);
+  state = ST_FAULT_DRV;
+  Serial.printf("ALARM %s J%d\n", code, joint + 1);
+  loseReference(code);
+}
+
+static bool latched() { return state == ST_ESTOP || state == ST_FAULT_COMM || state == ST_FAULT_DRV; }
 
 // ---------------- Jog ----------------
 // Homing sonrası jog, limite giden bir konum hareketidir: rampa üreteci limitte tam durur, aşmaz.
@@ -132,8 +184,17 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
   jogEndMs[j] = now + ttl;
   if (v == 0) { st[j]->stopMove(); return; }
   float pct = speedPct / 100.0f;
+  // Yavaşlama bandı: limitin son LIMIT_SLOW_DEG derecesinde hız kısılır (duvara dayanmak yerine süzülerek durur)
+  float slow = 1.0f;
+  if (homed) {
+    float rem = v > 0 ? MAX_DEG[j] - stepDeg(j) : stepDeg(j) - MIN_DEG[j];
+    if (rem < LIMIT_SLOW_DEG[j]) {
+      slow = max(LIMIT_SLOW_MIN, rem / LIMIT_SLOW_DEG[j]);
+      if (!limitWarned[j]) { limitWarned[j] = true; Serial.printf("WARN LIMIT_NEAR J%d\n", j + 1); }
+    } else limitWarned[j] = false;
+  }
   // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~0.5°)
-  applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct, MAX_ACC_DEG_S2[j] * accScale);
+  applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct * slow, MAX_ACC_DEG_S2[j] * accScale);
   if (homed) st[j]->moveTo(degToSteps(j, v > 0 ? MAX_DEG[j] : MIN_DEG[j]));
   else if (v > 0) st[j]->runForward();
   else st[j]->runBackward();
@@ -178,6 +239,65 @@ static void joystickService(uint32_t now) {
   setJog(joySel, constrain(d / 2000.0f, -1.0f, 1.0f), JOG_TTL_DEFAULT, now);
 }
 
+// ---------------- Hata izleme ----------------
+// Limit aşımı: konum artık güvenilmez (adım kaybı, elle zorlama, yanlış ZERO).
+static void limitService() {
+  if (!homed || latched()) return;
+  for (int i = 0; i < 3; i++) {
+    float d = stepDeg(i);
+    if (d > MAX_DEG[i] + LIMIT_TRIP_DEG || d < MIN_DEG[i] - LIMIT_TRIP_DEG) { triggerFault("SOFT_LIMIT_TRIP", i); return; }
+  }
+}
+
+// MOVEJ gözetimi: süre aşımı (motor dönmüyor/sürücü arızalı) ve bitişte hedefe varamama (adım kaybı).
+static void moveService(uint32_t now) {
+  if (!moveWatch || latched()) return;
+  if (moveActive) {
+    if ((int32_t)(now - moveDeadlineMs) <= 0) return;
+    int j = 0;
+    for (int i = 0; i < 3; i++) if (st[i]->isRunning()) { j = i; break; }
+    moveWatch = false;
+    triggerFault("MOTION_TIMEOUT", j);
+    return;
+  }
+  moveWatch = false;
+  for (int i = 0; i < 3; i++)
+    if (labs(st[i]->getCurrentPosition() - moveTarget[i]) > (int32_t)(POS_ERR_TRIP_DEG * stepsPerDeg(i))) {
+      triggerFault("STEP_MISMATCH", i);
+      return;
+    }
+}
+
+// TMC2209 DIAG: arıza/aşırı sıcaklıkta HIGH. Pin bağlı değilken profil kapalı (bkz. config.h).
+static void diagService(uint32_t now) {
+  if (!DRIVER_DIAG_ENABLED || latched()) return;
+  for (int i = 0; i < 3; i++) {
+    if (digitalRead(DIAG_PIN[i]) != HIGH) { diagSeen[i] = false; continue; }
+    if (!diagSeen[i]) { diagSeen[i] = true; diagSince[i] = now; continue; }
+    if ((int32_t)(now - diagSince[i]) < (int32_t)DIAG_DEBOUNCE_MS) continue;   // loop 1 ms'den sık koşar: işaretsiz fark taşmasın
+    diagSeen[i] = false;
+    setEnable(false);                                 // sürücü arızası: enerjiyi kes
+    state = ST_FAULT_DRV;
+    Serial.printf("ALARM DRIVER_FAULT J%d\n", i + 1);
+    return;
+  }
+}
+
+static void poseService(uint32_t now) {
+  static bool wasMoving = false;
+  if (!homed) return;                                 // referans yok: saklı poz korunur, üzerine yazılmaz
+  if (anyRunning() || jogActive(now)) { wasMoving = true; savePose(false); return; }
+  if (wasMoving) { wasMoving = false; nextPoseSaveMs = now; }
+  if ((int32_t)(now - nextPoseSaveMs) < 0) return;
+  nextPoseSaveMs = now + POSE_SAVE_MS;
+  savePose(true);
+}
+
+static void reportLast() {
+  Serial.printf("LAST %d %.2f %.2f %.2f homed=%d\n", lastClean ? 1 : 0,
+                lastPose[0], lastPose[1], lastPose[2], lastHomed);
+}
+
 // ---------------- Komutlar ----------------
 static void reply(bool ok, const char* msg = "") {
   Serial.printf("%s %s\n", ok ? "OK" : "ERR", msg);
@@ -205,6 +325,9 @@ static void doMoveJ(float* a, int n) {
     st[i]->moveTo(degToSteps(i, a[i]));
     moveActive = true;
   }
+  for (int i = 0; i < 3; i++) moveTarget[i] = degToSteps(i, a[i]);
+  moveWatch = moveActive;
+  moveDeadlineMs = millis() + (uint32_t)(tMax * 1000.0f * MOVE_TIMEOUT_FACTOR) + MOVE_TIMEOUT_EXTRA_MS;
   reply(true, "MOVEJ");
 }
 
@@ -282,9 +405,10 @@ static void trajService() {
       int32_t steps = sliceTarget[i] - st[i]->getPositionAfterCommandsCompleted();
       uint32_t actual = 0;
       uint32_t dur = tick + sliceDebt[i];                 // tamsayı yuvarlama farkı sonraki dilime eklenir
-      int8_t r = st[i]->moveTimed((int16_t)steps, dur, &actual, trajKicked);
+      // Dönüş tipi kütüphanede `enum class MoveTimedResultCode : int8_t`: int8_t'ye kendiliğinden çevrilmez.
+      auto r = st[i]->moveTimed((int16_t)steps, dur, &actual, trajKicked);
       if (r == MOVE_TIMED_OK || r == MOVE_TIMED_EMPTY) { slicePending[i] = false; sliceDebt[i] = (int32_t)(dur - actual); }
-      else if (r < 0) { triggerEstop("TRAJ"); return; }
+      else if ((int8_t)r < 0) { triggerEstop("TRAJ"); return; }
       else pending = true;                                // kuyruk dolu: sonraki turda
     }
     if (pending) return;
@@ -335,8 +459,10 @@ static void handleLine(char* line) {
   if (!strcmp(cmd, "HB")) { lastHbMs = now; hbSeen = true; return; }          // sessiz
   if (!strcmp(cmd, "ESTOP")) { triggerEstop("CMD"); return; }
   if (!argsOk) { reply(false, "ARGS"); return; }
+  if (!strcmp(cmd, "LAST")) { reportLast(); return; }
   if (!strcmp(cmd, "BYE")) {                           // HMI düzgün ayrılıyor: dur, watchdog'u bırak
     if (!latched()) stopAll(false);
+    if (homed && !anyRunning()) savePose(true);
     hbSeen = false; tlmPeriodMs = 0; reply(true, "BYE"); return;
   }
   if (!strcmp(cmd, "STOP")) { stopAll(false); reply(true, "STOP"); return; }
@@ -421,9 +547,11 @@ static void telemetry(uint32_t now) {
 void setup() {
   Serial.setRxBufferSize(2048);                                          // TP satırları peş peşe gelir
   Serial.begin(115200);
-  pinMode(EN_PIN, OUTPUT); digitalWrite(EN_PIN, HIGH);                   // sürücüler kapalı başlar
+  digitalWrite(EN_PIN, HIGH); pinMode(EN_PIN, OUTPUT);                   // sürücüler kapalı başlar
+  digitalWrite(EN_PIN, HIGH);        // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücüler anlık açılır)
   pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
+  if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
   analogReadResolution(12);
   joyCenter = analogRead(JOY_Y);
 
@@ -437,7 +565,22 @@ void setup() {
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
     applySpeed(i, MAX_VEL_DEG_S[i] * 0.5f, MAX_ACC_DEG_S2[i]);
   }
-  Serial.println("BOOT robot-kol fw0.6 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  // Son poz NVS'ten: güç kesintisinden sonra kullanıcıya "kol kaymadıysa bu pozu referans al" denebilir.
+  nvs.begin("robotkol", false);
+  if (nvs.getBytes("pose", lastPose, sizeof lastPose) != sizeof lastPose) {
+    lastPose[0] = lastPose[1] = lastPose[2] = 0.0f;
+    lastClean = true;
+    lastHomed = false;
+  } else {
+    lastClean = nvs.getBool("clean", true);
+    lastHomed = nvs.getBool("homed", false);
+  }
+  for (int i = 0; i < 3; i++) savedPose[i] = lastPose[i];
+  savedClean = lastClean;
+  savedHomed = lastHomed;
+
+  Serial.println("BOOT robot-kol fw0.7 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  reportLast();
 }
 
 void loop() {
@@ -452,6 +595,8 @@ void loop() {
   if (!latched()) joystickService(now);
   jogService(now);
   trajService();
+  diagService(now);
+  limitService();
 
   if (!latched()) {
     bool running = anyRunning();
@@ -460,5 +605,7 @@ void loop() {
     else if (running || jogActive(now)) state = ST_JOGGING;
     else state = homed ? ST_READY : ST_NEEDS_HOME;
   }
+  moveService(now);
+  poseService(now);
   telemetry(now);
 }

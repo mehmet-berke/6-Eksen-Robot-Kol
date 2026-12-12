@@ -11,16 +11,21 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSlider,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from .. import faults
 from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
+from ..updater import CHECK_PERIOD_S, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import icons, theme
+from .help import HelpDialog
 from .pages.base import Ctx
+from .pages.calibration import CalibrationPage
 from .pages.control import ControlPage
 from .pages.events import EventsPage
 from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
+from .pages.record import RecordPage
 from .pages.settings import SettingsPage
 from .widgets import StatePill, StatusLed, label, vsep
 
@@ -50,7 +55,8 @@ class GlobalKeyFilter(QObject):
 
 class MainWindow(QMainWindow):
     PAGES = (("control", "Kontrol"), ("program", "Program"), ("monitor", "İzleme"),
-             ("events", "Olaylar"), ("settings", "Ayarlar"))
+             ("record", "Kayıt"), ("events", "Olaylar"), ("calib", "Kalibrasyon"),
+             ("settings", "Ayarlar"))
 
     def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController,
                  events: EventBuffer | None = None):
@@ -82,16 +88,21 @@ class MainWindow(QMainWindow):
         self.control = ControlPage(self.ctx, self._toggle_connect)
         self.program = ProgramPage(self.ctx)
         self.monitor = MonitorPage(self.ctx)
+        self.record = RecordPage(self.ctx)
         self.events_page = EventsPage(self.ctx)
+        self.calib = CalibrationPage(self.ctx)
         self.settings = SettingsPage(self.ctx)
-        self.pages = [self.control, self.program, self.monitor, self.events_page, self.settings]
+        self.pages = [self.control, self.program, self.monitor, self.record,
+                      self.events_page, self.calib, self.settings]
         for p in self.pages:
             self.stack.addWidget(p)
         body.addWidget(self.stack, 1)
         v.addLayout(body, 1)
         self.control.teach_requested.connect(self._teach)
+        self.program.preview_requested.connect(self._preview)
         self.settings.model_changed.connect(self._apply_model)
         self.control.model_changed.connect(self._apply_model)
+        self.calib.model_changed.connect(self._apply_model)
         self._build_statusbar()
 
         self._key_filter = GlobalKeyFilter(self.do_estop)
@@ -100,6 +111,11 @@ class MainWindow(QMainWindow):
             lambda st: self.control.release_all() if st != Qt.ApplicationActive else None)
         for i in range(len(self.PAGES)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self._goto(i))
+        QShortcut(QKeySequence("F1"), self, activated=self.show_help)
+        # Program düzenleme geri al / yinele: yalnızca Program sayfası açıkken iş yapar
+        for seq, fn in (("Ctrl+Z", self.program.undo), ("Ctrl+Y", self.program.redo),
+                        ("Ctrl+Shift+Z", self.program.redo)):
+            QShortcut(QKeySequence(seq), self, activated=lambda fn=fn: self._program_edit(fn))
 
         self._speed_send = QTimer(self)
         self._speed_send.setSingleShot(True)
@@ -121,6 +137,113 @@ class MainWindow(QMainWindow):
         else:
             self.resize(1440, 880)
         self._show_msg("info", "Hazır. Port seçip Bağlan'a basın; donanımsız denemek için MOCK seçin.")
+        self._build_updates()
+
+    # ============================================================= güncelleme
+    def _build_updates(self):
+        """Otomatik güncelleme: açılışta ve belirli aralıkla kontrol; kurulum robot boştayken."""
+        self.update_ready_path = ""
+        self.updates = UpdateService(
+            channel=str(self.prefs.value("update/channel", "stable")),
+            dest_dir=os.path.join(data_dir(), "updates"), parent=self)
+        self.updates.found.connect(self._update_found)
+        self.updates.ready.connect(self._update_downloaded)
+        self.updates.failed.connect(self._update_failed)
+        self.updates.uptodate.connect(lambda: self.settings.update_status("Sürüm güncel."))
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(int(CHECK_PERIOD_S * 1000))
+        self._update_timer.timeout.connect(lambda: self.check_updates(manual=False))
+        self._update_first = QTimer(self)
+        self._update_first.setSingleShot(True)
+        self._update_first.setInterval(4000)
+        self._update_first.timeout.connect(lambda: self.check_updates(manual=False))
+        if self.auto_update_enabled():
+            self._update_timer.start()
+            self._update_first.start()
+
+    def auto_update_enabled(self) -> bool:
+        return str(self.prefs.value("update/auto", "true")).lower() == "true"
+
+    def set_auto_update(self, on: bool):
+        self.prefs.setValue("update/auto", bool(on))
+        if on:
+            self._update_timer.start()
+        else:
+            self._update_timer.stop()
+
+    def set_update_channel(self, channel: str):
+        self.prefs.setValue("update/channel", channel)
+        self.updates.channel = channel
+        self.update_ready_path = ""
+        self.btn_update.hide()
+
+    def check_updates(self, manual: bool = True) -> bool:
+        if self.update_ready_path:                       # paket zaten indirildi
+            self.settings.update_status("Güncelleme indirildi, kurulmayı bekliyor.")
+            return False
+        started = self.updates.check_async()
+        if started:
+            self.settings.update_status("Kontrol ediliyor…")
+        self._update_manual = manual
+        return started
+
+    def _update_found(self, info):
+        self.settings.update_status(f"Yeni sürüm bulundu: v{info.version} ({info.channel}), indiriliyor…")
+        self.updates.download_async()
+
+    def _update_downloaded(self, path: str):
+        self.update_ready_path = path
+        info = self.updates.info
+        ver = info.version if info else "?"
+        self.btn_update.setText(f"Güncelle · v{ver}")
+        self.btn_update.show()
+        self.settings.update_status(f"v{ver} indirildi ve doğrulandı. Kurmak için üst bardaki düğme.")
+        self.ctx.notify("info", f"Yeni sürüm indirildi: v{ver}. Robot boştayken kurabilirsiniz.")
+
+    def _update_failed(self, msg: str):
+        self.settings.update_status(f"Güncelleme kontrolü başarısız: {msg}")
+        if getattr(self, "_update_manual", False):
+            self.ctx.notify("warn", f"Güncelleme kontrolü başarısız: {msg}")
+        self._update_manual = False
+
+    def update_blocker(self) -> str:
+        """Kurulum neden yapılamaz? Boş metin = yapılabilir."""
+        s = self.store.snapshot()
+        if self.ctl.runner.active:
+            return "program çalışıyor"
+        if s.connected:
+            return "robot bağlı (önce bağlantıyı kesin)"
+        if self.program.dirty:
+            return "program kaydedilmedi"
+        return ""
+
+    def _update_clicked(self):
+        if not self.update_ready_path:
+            self.check_updates()
+            return
+        why = self.update_blocker()
+        if why:
+            self._show_msg("warn", f"Güncelleme şimdi kurulamaz: {why}.")
+            return
+        mode = install_mode()
+        if mode == "source":
+            self._show_msg("info", "Kaynaktan çalışıyorsunuz: güncelleme için depoyu güncelleyin "
+                                   "(git pull) ya da kurulum paketini kullanın.")
+            return
+        if not self.ctx.confirm("Güncelle", "Uygulama kapanıp güncellenecek ve yeniden açılacak. "
+                                            "Programlar ve ayarlar korunur.", "Güncelle"):
+            return
+        try:
+            if mode == "setup" and self.update_ready_path.lower().endswith(".exe") \
+                    and "setup" in os.path.basename(self.update_ready_path).lower():
+                install_setup(self.update_ready_path)
+            else:
+                install_portable(self.update_ready_path)
+        except OSError as e:
+            self._show_msg("error", f"Güncelleme başlatılamadı: {e}")
+            return
+        self._updating = True
+        self.close()
 
     # ================================================================= üst bar
     def _build_topbar(self) -> QFrame:
@@ -202,7 +325,37 @@ class MainWindow(QMainWindow):
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
+        self.btn_update = QPushButton("Güncelleme hazır")
+        self.btn_update.setObjectName("primary")
+        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
+                                   "yeniden açılır (programlar ve ayarlar korunur)")
+        self.btn_update.setFocusPolicy(Qt.NoFocus)
+        self.btn_update.clicked.connect(self._update_clicked)
+        self.btn_update.hide()
+        h.addWidget(self.btn_update)
+        self.btn_help = QToolButton()
+        self.btn_help.setObjectName("nav")
+        self.btn_help.setText("Yardım")
+        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.ACCENT_HI, size=20))
+        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.btn_help.setFixedSize(60, 52)
+        self.btn_help.setFocusPolicy(Qt.NoFocus)
+        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
+        self.btn_help.clicked.connect(lambda: self.show_help())
+        h.addWidget(self.btn_help)
         return bar
+
+    def show_help(self, topic: str = ""):
+        """Yardım penceresi (F1). Modal değil: açıkken robot sürülebilir, E-STOP çalışır."""
+        dlg = getattr(self, "_help", None)
+        if dlg is None:
+            dlg = self._help = HelpDialog(self, topic)
+        elif topic:
+            dlg.show_topic(topic)
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
 
     def _build_alarmbar(self) -> QFrame:
         self.alarmbar = QFrame()
@@ -218,7 +371,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.alarm_text, 1)
         self.btn_alarm_more = QPushButton("Ayrıntılar")
         self.btn_alarm_more.setFocusPolicy(Qt.NoFocus)
-        self.btn_alarm_more.clicked.connect(lambda: self._goto(3))
+        self.btn_alarm_more.clicked.connect(lambda: self._goto(4))
         h.addWidget(self.btn_alarm_more)
         self.btn_clear = QPushButton("CLEAR FAULT")
         self.btn_clear.setObjectName("danger")
@@ -287,6 +440,16 @@ class MainWindow(QMainWindow):
             if i != idx:
                 p.on_shown(False)
 
+    def _preview(self, ok: bool):
+        """Program sayfası kuru koşu önizlemesi başlattı/durdurdu: durum çubuğunda bildir."""
+        self._show_msg("info",
+                       "Kuru koşu önizlemesi oynuyor: hiçbir komut gönderilmiyor." if ok
+                       else "Önizleme kapatıldı.")
+
+    def _program_edit(self, fn):
+        if self.stack.currentWidget() is self.program:
+            fn()
+
     def _teach(self):
         self.program.add_current_pose()
 
@@ -294,6 +457,7 @@ class MainWindow(QMainWindow):
         self.ctl.set_model(model)
         self.control.set_model(model)
         self.program.set_model(model)
+        self.record.set_model(model)
 
     # ================================================================= eylemler
     def do_estop(self):
@@ -424,9 +588,10 @@ class MainWindow(QMainWindow):
         if key != self._alarm_key:
             self._alarm_key = key
             if s.alarms:
-                first = s.alarms[-1].text
+                a = s.alarms[-1]
                 more = f"   (+{len(s.alarms) - 1} alarm)" if len(s.alarms) > 1 else ""
-                self.alarm_text.setText(f"{first}{more}  —  hareket kilitli, sebebi giderip CLEAR FAULT'a basın.")
+                rem = faults.remedy(a.code) or "Sebebi giderip CLEAR FAULT'a basın."
+                self.alarm_text.setText(f"{a.text}{more}  —  {rem}")
                 self.alarmbar.show()
             else:
                 self.alarmbar.hide()
@@ -452,6 +617,11 @@ class MainWindow(QMainWindow):
             self.control.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def closeEvent(self, ev):
+        if self.settings.fw_card.busy and not self.ctx.confirm(
+                "Çıkış", "Firmware yükleniyor. Yarıda kesilirse ESP32 boş flash'la kalır. Yine de çıkılsın mı?",
+                "Kes ve çık", danger=True):
+            ev.ignore()
+            return
         if self.ctl.runner.active and not self.ctx.confirm("Çıkış", "Program çalışıyor. Durdurup çıkılsın mı?", "Çık"):
             ev.ignore()
             return
@@ -459,6 +629,7 @@ class MainWindow(QMainWindow):
                                                        "Kaydetmeden çık", danger=True):
             ev.ignore()
             return
+        self.settings.fw_card.shutdown()
         self.prefs.setValue("window/geometry", self.saveGeometry())
         self._ui_timer.stop()
         QApplication.instance().removeEventFilter(self._key_filter)

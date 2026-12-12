@@ -2,12 +2,18 @@
 
 - Canlı eklem açılarını FK ile kurar ve motorlarla 1:1 çizer; telemetri adımlarını hafifçe yumuşatır.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
+- "Hacim" düğmesi: erişilebilir çalışma hacminin kol düzlemindeki kesiti (koyu = tekillik bölgesi,
+  orada MoveL ve XYZ jog reddedilir). Hedef noktası erişilemiyorsa kırmızı çarpı ile gösterilir.
+- Planlanan yol şeridi (trajectory ribbon) ve çarpışma işaretleri; kuru koşu önizlemesi yolu
+  gerçek hızında oynatır (hiçbir komut gönderilmez).
+- Kayıttan oynatma kipinde telemetri yumuşatması kapalıdır: örnek neyse o çizilir.
 - Yalnızca değişiklik olduğunda yeniden çizer (boşta CPU harcamaz).
 - Fare: sol-sürükle yörünge, sağ/orta-sürükle kaydır, tekerlek yakınlaş, çift tık görünümü sıfırla.
 """
 from __future__ import annotations
 
 import math
+import time
 from typing import Optional
 
 import numpy as np
@@ -16,6 +22,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QToolButton, QWidget
 
 from ..kinematics import KinematicModel, load_model
+from ..workspace import section as workspace_section
 from . import theme
 from .scene3d import TriSink
 
@@ -24,6 +31,8 @@ C_LINK1 = (0.78, 0.81, 0.85)
 C_LINK2 = (0.70, 0.74, 0.79)
 C_JOINT = (0.32, 0.56, 0.80)
 C_GHOST = (0.35, 0.80, 0.55)
+C_PREVIEW = (0.42, 0.62, 0.86)
+PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alınır
 LIGHT = np.array([0.35, -0.45, 0.82]); LIGHT = LIGHT / np.linalg.norm(LIGHT)
 AMBIENT = 0.38
 
@@ -38,6 +47,12 @@ class Viewer3D(QWidget):
         self._disp = np.zeros(3)
         self._target = np.zeros(3)
         self._ghost: Optional[np.ndarray] = None
+        self._ws = False                                  # çalışma hacmi kesiti görünür mü
+        self._ws_section = None
+        self._point: Optional[tuple] = None               # (xyz, erişilebilir mi)
+        self._path: Optional[np.ndarray] = None            # planlanan yol (N,3 mm): şerit
+        self._path_hits: Optional[np.ndarray] = None       # yol üzerinde çarpışan noktalar (M,3 mm)
+        self._preview: Optional[dict] = None               # kuru koşu oynatması
         self._trail: list[np.ndarray] = []
         self._connected = False
         self._homed = False
@@ -64,6 +79,15 @@ class Viewer3D(QWidget):
                 b.setCursor(Qt.PointingHandCursor)
                 b.clicked.connect(lambda _=False, n=name: self.set_view(n))
                 lay.addWidget(b)
+            self.b_ws = QToolButton()
+            self.b_ws.setText("Hacim")
+            self.b_ws.setObjectName("viewbtn")
+            self.b_ws.setCheckable(True)
+            self.b_ws.setFocusPolicy(Qt.NoFocus)
+            self.b_ws.setCursor(Qt.PointingHandCursor)
+            self.b_ws.setToolTip("Erişilebilir çalışma hacminin kol düzlemindeki kesiti")
+            self.b_ws.toggled.connect(self.set_workspace)
+            lay.addWidget(self.b_ws)
             bar.move(10, 10)
             bar.adjustSize()
 
@@ -71,9 +95,30 @@ class Viewer3D(QWidget):
     def set_model(self, model: KinematicModel):
         self.model = model
         self._trail.clear()
+        self._ws_section = None
         self._dirty = True
 
-    def set_angles(self, deg, connected: bool, homed: bool = True):
+    def set_workspace(self, on: bool):
+        """Çalışma hacmi kesitini göster/gizle (kesit model değişince yeniden hesaplanır)."""
+        if on and self._ws_section is None:
+            self._ws_section = workspace_section(self.model)
+        self._ws = bool(on)
+        self._dirty = True
+
+    def set_target_point(self, xyz, ok: Optional[bool] = True):
+        """Kartezyen hedefi işaretle: ok=False ise erişim dışı (kırmızı çarpı). None: işareti kaldır."""
+        p = None if xyz is None else (np.asarray(xyz, float), bool(ok))
+        same = (p is None and self._point is None) or (
+            p is not None and self._point is not None
+            and np.array_equal(p[0], self._point[0]) and p[1] == self._point[1])
+        if not same:
+            self._point = p
+            self._dirty = True
+
+    def set_angles(self, deg, connected: bool, homed: bool = True, immediate: bool = False):
+        """immediate=True: yumuşatma yok (kayıttan oynatma; örnek neyse o çizilir)."""
+        if self._preview is not None:
+            return
         t = np.asarray(deg, float)
         if not np.array_equal(t, self._target) or connected != self._connected or homed != self._homed:
             self._target = t
@@ -81,12 +126,57 @@ class Viewer3D(QWidget):
             if not connected:
                 self._trail.clear()
             self._dirty = True
+        if immediate and not np.array_equal(self._disp, t):
+            self._disp = t.copy()
+            self._dirty = True
 
     def set_ghost(self, deg):
         g = None if deg is None else np.asarray(deg, float)
         if (g is None) != (self._ghost is None) or (g is not None and not np.array_equal(g, self._ghost)):
             self._ghost = g
             self._dirty = True
+
+    def set_path(self, xyz: Optional[np.ndarray], hits: Optional[np.ndarray] = None):
+        """Planlanan yolu şerit olarak göster (mm). None: şeridi kaldır."""
+        p = None
+        if xyz is not None and len(xyz):
+            p = np.asarray(xyz, float).reshape(-1, 3)
+            if len(p) > PATH_MAX_POINTS:
+                p = p[::math.ceil(len(p) / PATH_MAX_POINTS)]
+        self._path = p
+        h = None if hits is None or not len(hits) else np.asarray(hits, float).reshape(-1, 3)
+        if h is not None and len(h) > 200:
+            h = h[::math.ceil(len(h) / 200)]
+        self._path_hits = h
+        self._dirty = True
+
+    def start_preview(self, points_deg, dt_ms: int = 50, tcp=None, hits=None, loop: bool = True,
+                      rate: float = 1.0):
+        """Kuru koşu: yolu verilen adım süresiyle oynat. Telemetri bu sırada ikizi sürmez."""
+        pts = np.asarray(points_deg, float).reshape(-1, 3)
+        if len(pts) < 2:
+            return False
+        self.set_path(tcp if tcp is not None else self.model.fk_many(pts)[1], hits)
+        self._preview = dict(points=pts, dt=max(1, int(dt_ms)) / 1000.0, t0=None, loop=bool(loop),
+                             rate=max(0.1, float(rate)), i=0)
+        self._ghost = None
+        self._trail.clear()
+        self._dirty = True
+        return True
+
+    def stop_preview(self, clear_path: bool = False):
+        self._preview = None
+        if clear_path:
+            self.set_path(None)
+        self._dirty = True
+
+    @property
+    def preview_active(self) -> bool:
+        return self._preview is not None
+
+    def preview_progress(self) -> float:
+        p = self._preview
+        return 0.0 if not p else p["i"] / max(1, len(p["points"]) - 1)
 
     def clear_trail(self):
         self._trail.clear()
@@ -106,6 +196,9 @@ class Viewer3D(QWidget):
 
     # ---- animasyon ----
     def _tick(self):
+        if self._preview is not None:
+            self._tick_preview()
+            return
         d = self._target - self._disp
         if np.any(np.abs(d) > 0.01):
             self._disp = self._disp + d * 0.55
@@ -122,6 +215,30 @@ class Viewer3D(QWidget):
                         self._trail.pop(0)
             self._dirty = False
             self.update()
+
+    def _tick_preview(self):
+        p = self._preview
+        now = time.monotonic()
+        if p["t0"] is None:
+            p["t0"] = now
+        n = len(p["points"])
+        k = int((now - p["t0"]) * p["rate"] / p["dt"])
+        if k >= n:
+            if not p["loop"]:
+                self._preview = None
+                self._dirty = True
+                self.update()
+                return
+            p["t0"] = now
+            k = 0
+        if k == p["i"] and not self._dirty:
+            return                                   # aynı örnek: yeniden çizmeye değmez
+        p["i"] = k
+        self._disp = p["points"][k].copy()
+        self._target = self._disp.copy()
+        self._connected, self._homed = True, True
+        self._dirty = False
+        self.update()
 
     # ---- fare ----
     def mousePressEvent(self, e):
@@ -213,6 +330,8 @@ class Viewer3D(QWidget):
         g.setColorAt(1, QColor(theme.BG2))
         qp.fillRect(self.rect(), g)
         self._draw_grid(qp)
+        if self._ws:
+            self._draw_workspace(qp)
         fk_now = self.model.fk(self._disp)
         self._draw_shadow(qp, fk_now)
         if self._ghost is not None:
@@ -220,7 +339,9 @@ class Viewer3D(QWidget):
             self._draw_tris(qp, gs, alpha=60, cull=True, outline=False)
         rs, fk = self._build(self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
         self._draw_tris(qp, rs, alpha=255 if (self._connected and self._homed) else 200, cull=True)
+        self._draw_path(qp)
         self._draw_trail(qp)
+        self._draw_point(qp)
         self._draw_triad(qp, fk)
         self._draw_gizmo(qp)
         self._draw_hud(qp, fk)
@@ -270,6 +391,77 @@ class Viewer3D(QWidget):
                     abs(pts[k][1] - pts[k + 1][1]) > 1 and pts[k][0] == 0
                 qp.setPen(QPen(QColor(62, 70, 80) if axis else QColor(40, 45, 52), 1))
                 qp.drawLine(QPointF(*scr[k]), QPointF(*scr[k + 1]))
+
+    def _draw_workspace(self, qp):
+        """Erişilebilir hacmin kesiti: kolun şu anki düzleminde, r-z aralıkları olarak."""
+        sec = self._ws_section
+        if sec is None:
+            return
+        fk = self.model.fk(self._disp)
+        u = fk.u
+        v = np.array([-u[1], u[0], 0.0])
+        w = np.array([0.0, 0.0, 1.0])
+        base = v * self.model.lateral
+        half = sec.step / 2
+        for runs, col in ((sec.runs(), QColor(70, 130, 190, 46)), (sec.runs(safe_only=True), QColor(90, 165, 225, 46))):
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(col)
+            P = []
+            for r, z0, z1 in runs:
+                P += [base + u * (r - half) + w * z0, base + u * (r + half) + w * z0,
+                      base + u * (r + half) + w * z1, base + u * (r - half) + w * z1]
+            if not P:
+                continue
+            scr, cz = self._project(np.array(P))
+            for k in range(0, len(scr), 4):
+                if np.all(cz[k:k + 4] > 1):
+                    qp.drawPolygon(QPolygonF([QPointF(*scr[k + i]) for i in range(4)]))
+
+    def _draw_path(self, qp):
+        """Planlanan yol şeridi; çarpışan noktalar kırmızı."""
+        if self._path is None or len(self._path) < 2:
+            return
+        scr, cz = self._project(self._path)
+        col = QColor(107, 158, 219, 170)
+        qp.setPen(QPen(col, 2.0, Qt.SolidLine, Qt.RoundCap))
+        qp.setBrush(Qt.NoBrush)
+        path = None
+        for k in range(len(scr) - 1):
+            if cz[k] > 1 and cz[k + 1] > 1:
+                if path is None:
+                    path = QPainterPath(QPointF(*scr[k]))
+                path.lineTo(QPointF(*scr[k + 1]))
+            else:
+                if path is not None:
+                    qp.drawPath(path)
+                path = None
+        if path is not None:
+            qp.drawPath(path)
+        if self._path_hits is not None and len(self._path_hits):
+            hs, hz = self._project(self._path_hits)
+            qp.setPen(QPen(QColor(theme.ALARM_HI), 1.6))
+            qp.setBrush(QColor(theme.ALARM_HI))
+            for k in range(len(hs)):
+                if hz[k] > 1:
+                    qp.drawEllipse(QPointF(*hs[k]), 3.0, 3.0)
+
+    def _draw_point(self, qp):
+        if self._point is None:
+            return
+        xyz, ok = self._point
+        scr, cz = self._project(xyz[None, :])
+        if cz[0] <= 1:
+            return
+        c = QColor(theme.OK_LED if ok else theme.ALARM)
+        p = QPointF(*scr[0])
+        qp.setPen(QPen(c, 2.0))
+        qp.setBrush(Qt.NoBrush)
+        if ok:
+            qp.drawEllipse(p, 6, 6)
+        else:
+            for dx, dy in ((-6, -6), (-6, 6)):
+                qp.drawLine(QPointF(p.x() + dx, p.y() + dy), QPointF(p.x() - dx, p.y() - dy))
+            qp.drawEllipse(p, 8, 8)
 
     def _draw_shadow(self, qp, fk):
         pts = np.array([fk.base, fk.shoulder, fk.elbow, fk.tcp], float)
@@ -329,7 +521,9 @@ class Viewer3D(QWidget):
         txt = f"TCP  X {T[0]:+6.0f}   Y {T[1]:+6.0f}   Z {T[2]:+6.0f} mm   ·   erişim {fk.reach:.0f} mm"
         qp.drawText(QRectF(70, self.height() - 26, self.width() - 80, 20), Qt.AlignLeft | Qt.AlignVCenter, txt)
         msg = None
-        if not self._connected:
+        if self._preview is not None:
+            msg = f"KURU KOŞU ÖNİZLEMESİ · %{100 * self.preview_progress():.0f} · komut gönderilmiyor"
+        elif not self._connected:
             msg = "BAĞLI DEĞİL · son bilinen poz"
         elif not self._homed:
             msg = "REFERANS YOK · gösterilen poz doğrulanmadı"

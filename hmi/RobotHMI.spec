@@ -2,7 +2,8 @@
 # PyInstaller spec: tek dosya Windows .exe  ->  dist\RobotHMI.exe
 # pyqtgraph kendi PyInstaller kancasını sağlar; elle submodule toplamaya gerek yok.
 
-hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg"]
+# esptool: "RobotHMI.exe --esptool …" ile firmware yükleme (robot_hmi/flasher.py)
+hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets"]
 
 excludes = [
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.Qt3DCore",

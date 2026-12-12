@@ -8,6 +8,13 @@ from typing import Callable, List, Optional
 
 from .config import BAUD, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS
 
+# firmware/src/config.h ile aynı (test_firmware_sim.py denetler)
+LIMIT_SLOW_DEG = 3.0
+LIMIT_SLOW_MIN = 0.15
+LIMIT_TRIP_DEG = 1.5
+MOVE_TIMEOUT_FACTOR = 2.0
+MOVE_TIMEOUT_EXTRA_S = 1.5
+
 
 class TransportError(Exception):
     pass
@@ -109,6 +116,7 @@ class _SimJoint:
         self.target = 0.0
         self.v = 1.0
         self.a = 1.0
+        self.frozen = False      # yalnızca hata enjeksiyonu: motor sıkıştı
 
     @property
     def running(self) -> bool:
@@ -125,6 +133,8 @@ class _SimJoint:
         self.mode, self.vel = "idle", 0.0
 
     def step(self, dt: float):
+        if self.frozen:
+            return
         vd = 0.0
         if self.mode == "run":
             vd = self.dir * self.v
@@ -145,9 +155,9 @@ class _SimJoint:
 
 
 class MockRobotTransport(ITransport):
-    """Firmware fw0.5 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
+    """Firmware fw0.6 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
 
-    Fault injection: drop_heartbeat, pull_cable(), reboot().
+    Fault injection: drop_heartbeat, pull_cable(), reboot(), freeze(j), lose_steps(j, deg).
     """
     name = "MOCK"
     DT = 0.005
@@ -161,10 +171,15 @@ class MockRobotTransport(ITransport):
 
     # -- ITransport -----------------------------------------------------
     def open(self) -> None:
+        last = (getattr(self, "_last_pose", None), getattr(self, "_last_homed", False),
+                getattr(self, "_last_clean", True))
         self._reset()
+        if last[0] is not None:
+            self._last_pose, self._last_homed, self._last_clean = last
         self._open = True
         self._cable_pulled = False
-        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.7 NEEDS_HOME")
+        self._report_last()
 
     def close(self) -> None:
         self._open = False
@@ -188,10 +203,22 @@ class MockRobotTransport(ITransport):
     def pull_cable(self) -> None:
         self._cable_pulled = True
 
-    def reboot(self) -> None:
-        """ESP32 yeniden başlaması (brown-out, reset butonu)."""
+    def reboot(self, power_loss: bool = False) -> None:
+        """ESP32 yeniden başlaması (brown-out, reset butonu). power_loss: enerji hareket sırasında kesildi."""
+        pose, homed = list(self.positions), self._homed
         self._reset()
-        self._lines.append("BOOT mock fw0.5 NEEDS_HOME")
+        self._last_pose, self._last_homed = pose, homed
+        self._last_clean = not power_loss
+        self._lines.append("BOOT mock fw0.7 NEEDS_HOME")
+        self._report_last()
+
+    def freeze(self, joint: int, on: bool = True) -> None:
+        """Motor sıkıştı / bobin kopuk: eklem komutu alır ama dönmez (MOTION_TIMEOUT)."""
+        self.joints[joint].frozen = on
+
+    def lose_steps(self, joint: int, deg: float) -> None:
+        """Adım kaybı veya elle zorlama: konum sıçraması."""
+        self.joints[joint].pos += deg
 
     # -- iç durum --------------------------------------------------------
     def _check(self):
@@ -217,13 +244,32 @@ class MockRobotTransport(ITransport):
         self._last_hb = 0.0
         self._tlm_period = 0.0
         self._next_tlm = 0.0
+        self._limit_warned = [False] * N_JOINTS
+        self._move_watch = False
+        self._move_target = [0.0] * N_JOINTS
+        self._move_deadline = 0.0
+        self._last_pose = [0.0] * N_JOINTS
+        self._last_homed = False
+        self._last_clean = True
 
     @property
     def positions(self) -> List[float]:
         return [j.pos for j in self.joints]
 
     def _latched(self):
-        return self._state in ("ESTOP", "FAULT_COMM")
+        return self._state in ("ESTOP", "FAULT_COMM", "FAULT_DRV")
+
+    def _report_last(self):
+        p = self._last_pose
+        self._lines.append(f"LAST {int(self._last_clean)} {p[0]:.2f} {p[1]:.2f} {p[2]:.2f} "
+                           f"homed={int(self._last_homed)}")
+
+    def _fault(self, code: str, joint: int):
+        """Sürücü/motor hatası: kontrollü duruş, kilitli alarm, referans silinir (firmware ile aynı)."""
+        self._stop_all(hard=False)
+        self._state = "FAULT_DRV"
+        self._lines.append(f"ALARM {code} J{joint + 1}")
+        self._lose_ref(code)
 
     def _any_running(self):
         return self._tr == "run" or any(j.running for j in self.joints)
@@ -242,6 +288,7 @@ class MockRobotTransport(ITransport):
             j.force_stop() if hard else j.stop()
         self._jog_v = [0.0] * N_JOINTS
         self._move_active = False
+        self._move_watch = False
         if self._tr == "run" and not hard:
             self._tr_hold = True               # yol üstünde kalarak 0.5 sn'de yavaşla
         else:
@@ -275,11 +322,34 @@ class MockRobotTransport(ITransport):
                 self._state = "JOGGING"
             else:
                 self._state = "READY" if self._homed else "NEEDS_HOME"
+        self._limit_service()
+        self._move_service(t)
         if self._tlm_period > 0 and t >= self._next_tlm:
             self._next_tlm = t + self._tlm_period
             p = self.positions
             self._lines.append(f"T,{int(t * 1000)},{self._state},{p[0]:.2f},{p[1]:.2f},{p[2]:.2f},"
                                f"{int(self._enabled)},{int(self._homed)},{self._speed}")
+
+    def _limit_service(self):
+        if not self._homed or self._latched():
+            return
+        for i, (jd, jt) in enumerate(zip(JOINTS, self.joints)):
+            if jt.pos > jd.max_deg + LIMIT_TRIP_DEG or jt.pos < jd.min_deg - LIMIT_TRIP_DEG:
+                return self._fault("SOFT_LIMIT_TRIP", i)
+
+    def _move_service(self, t: float):
+        if not self._move_watch or self._latched():
+            return
+        if self._move_active:
+            if t <= self._move_deadline:
+                return
+            j = next((i for i, x in enumerate(self.joints) if x.running), 0)
+            self._move_watch = False
+            return self._fault("MOTION_TIMEOUT", j)
+        self._move_watch = False
+        for i, jt in enumerate(self.joints):
+            if abs(jt.pos - self._move_target[i]) > 1.0:          # POS_ERR_TRIP_DEG
+                return self._fault("STEP_MISMATCH", i)
 
     def _reply(self, ok: bool, msg: str):
         self._lines.append(f"{'OK' if ok else 'ERR'} {msg}")
@@ -322,6 +392,8 @@ class MockRobotTransport(ITransport):
                 self._state = "READY" if self._homed else "NEEDS_HOME"
                 self._hb_seen = False
             return self._reply(True, "CLEAR")
+        if cmd == "LAST":
+            return self._report_last()
         if cmd == "STAT":
             self._lines.append(f"STAT {self._state} homed={int(self._homed)} en={int(self._enabled)} "
                                f"speed={self._speed}")
@@ -473,7 +545,17 @@ class MockRobotTransport(ITransport):
         if v == 0:
             jt.stop(); return
         pct = self._speed / 100.0
-        vel, acc = abs(v) * jd.max_vel * pct, jd.max_acc * acc_scale          # firmware: jog ivmesi ölçeklenmez
+        slow = 1.0
+        if self._homed:                       # limitin son derecelerinde hız kısılır
+            rem = jd.max_deg - jt.pos if v > 0 else jt.pos - jd.min_deg
+            if rem < LIMIT_SLOW_DEG:
+                slow = max(LIMIT_SLOW_MIN, rem / LIMIT_SLOW_DEG)
+                if not self._limit_warned[i]:
+                    self._limit_warned[i] = True
+                    self._lines.append(f"WARN LIMIT_NEAR J{i + 1}")
+            else:
+                self._limit_warned[i] = False
+        vel, acc = abs(v) * jd.max_vel * pct * slow, jd.max_acc * acc_scale   # firmware: jog ivmesi ölçeklenmez
         if self._homed:                       # limite giden konum hareketi: limitte tam durur
             jt.start("target", vel, acc, target=jd.max_deg if v > 0 else jd.min_deg)
         else:
@@ -500,6 +582,9 @@ class MockRobotTransport(ITransport):
             v = dist[i] / tmax if tmax > 0 else j.max_vel * pct
             self.joints[i].start("target", v, j.max_acc * pct * (v / (j.max_vel * pct)), target=a[i])
             self._move_active = True
+        self._move_target = list(a)
+        self._move_watch = self._move_active
+        self._move_deadline = self._sim_t + tmax * MOVE_TIMEOUT_FACTOR + MOVE_TIMEOUT_EXTRA_S
         self._reply(True, "MOVEJ")
 
 

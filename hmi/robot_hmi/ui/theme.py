@@ -185,5 +185,6 @@ STATE_INFO = {
     "MOVING": ("Hareket · MoveJ", ACCENT),
     "JOGGING": ("Jog", ACCENT),
     "FAULT_COMM": ("Haberleşme hatası", ALARM),
+    "FAULT_DRV": ("Sürücü/motor hatası", ALARM),
     "ESTOP": ("ACİL DURUM", ALARM),
 }

@@ -1,0 +1,145 @@
+# Windows exe ve kurulum paketi üretir.
+#   - main'e her itmede: "dev" ön-sürümü tazelenir (uygulamanın geliştirme kanalı buradan güncellenir)
+#   - v* etiketinde: kararlı yayın
+#   - elle ("Run workflow"): yalnızca artifact
+name: Windows paketi
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    # ESP32 .bin imajları: exe'ye gömülsün diye önce burada derlenir (Berke elle kopyalamasın)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: PlatformIO ve esptool
+        run: |
+          python -m pip install --upgrade pip
+          pip install platformio "esptool>=4.7,<5"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Dört profili derle
+        working-directory: firmware
+        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-joystick -e esp32dev-estop-joystick
+      - name: Birleşik imaj + manifest
+        run: python firmware/tools/merge_bin.py --out out/firmware
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-bin
+          path: out/firmware/*
+          if-no-files-found: error
+
+  build:
+    needs: firmware
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: hmi/requirements*.txt
+      - name: Bağımlılıklar
+        working-directory: hmi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Testler (geçmezse paket üretilmez)
+        working-directory: hmi
+        run: python -m pytest -q tests
+      - name: Sürümü oku
+        id: ver
+        working-directory: hmi
+        shell: bash
+        run: |
+          base=$(python -c 'from robot_hmi.config import APP_VERSION; print(APP_VERSION)')
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "v=$base" >> "$GITHUB_OUTPUT"
+          else
+            echo "v=$base.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Firmware imajlarını pakete göm
+        uses: actions/download-artifact@v4
+        with:
+          name: firmware-bin
+          path: hmi/robot_hmi/assets/firmware
+      - name: Tek dosya exe (PyInstaller)
+        working-directory: hmi
+        run: python -m PyInstaller --noconfirm --clean RobotHMI.spec
+      - name: Kurulum paketi (Inno Setup)
+        working-directory: hmi
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.base }} installer\RobotHMI.iss
+      - name: latest.json (sürüm + SHA256)
+        working-directory: hmi
+        shell: bash
+        env:
+          VER: ${{ steps.ver.outputs.v }}
+          CH: ${{ startsWith(github.ref, 'refs/tags/v') && 'stable' || 'dev' }}
+        run: |
+          python - <<'PY'
+          import glob, hashlib, json, os
+          files = ["dist/RobotHMI.exe"] + sorted(glob.glob("installer/Output/RobotHMI-Setup-*.exe"))
+          sha = {}
+          for p in files:
+              h = hashlib.sha256()
+              with open(p, "rb") as f:
+                  for b in iter(lambda: f.read(1 << 20), b""):
+                      h.update(b)
+              sha[os.path.basename(p)] = h.hexdigest()
+          out = {"schema_version": 1, "version": os.environ["VER"], "channel": os.environ["CH"],
+                 "commit": os.environ.get("GITHUB_SHA", ""), "sha256": sha}
+          with open("latest.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, indent=2)
+          print(json.dumps(out, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobotHMI-${{ steps.ver.outputs.v }}
+          path: |
+            hmi/dist/RobotHMI.exe
+            hmi/installer/Output/RobotHMI-Setup-*.exe
+            hmi/latest.json
+          if-no-files-found: error
+      - name: Kararlı yayın (v* etiketi)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            hmi/dist/RobotHMI.exe
+            hmi/installer/Output/RobotHMI-Setup-*.exe
+            hmi/latest.json
+            hmi/robot_hmi/assets/firmware/*
+          body: "Sürüm notları: CLAUDE.md > Sürüm notları bölümü."
+      - name: Geliştirme yayını (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev
+          name: Geliştirme sürümü (main)
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body: |
+            main dalındaki son değişiklikten otomatik üretildi: ${{ steps.ver.outputs.v }}
+            (commit ${{ github.sha }}). Test edilmemiş olabilir; kararlı sürüm için etiketli yayınlara bakın.
+          files: |
+            hmi/dist/RobotHMI.exe
+            hmi/installer/Output/RobotHMI-Setup-*.exe
+            hmi/latest.json

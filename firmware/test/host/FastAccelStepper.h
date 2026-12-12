@@ -7,10 +7,18 @@
 #include <vector>
 
 #define TICKS_PER_S 16000000L
-#define MOVE_TIMED_OK ((int8_t)0)
-#define MOVE_TIMED_BUSY ((int8_t)5)
-#define MOVE_TIMED_EMPTY ((int8_t)6)
-#define MOVE_TIMED_TOO_LARGE_ERROR ((int8_t)-4)
+
+// Gerçek kütüphanedeki (v0.33.5, fas_arch/result_codes.h) tiple birebir aynı: enum class.
+// int8_t'ye kendiliğinden çevrilmemesi, firmware'in yanlış tip kullanmasını burada da yakalar.
+enum class MoveTimedResultCode : int8_t {
+  OK = 0, QueueFull = 1, DirPinIsBusy = 2, WaitForEnablePinActive = 3, DeviceNotReady = 4,
+  ErrorTicksTooLow = -1, ErrorEmptyQueueToStart = -2, ErrorNoDirPinToToggle = -3,
+  MoveBusy = 5, MoveEmpty = 6, ErrorMoveTooLarge = -4,
+};
+#define MOVE_TIMED_OK MoveTimedResultCode::OK
+#define MOVE_TIMED_BUSY MoveTimedResultCode::MoveBusy
+#define MOVE_TIMED_EMPTY MoveTimedResultCode::MoveEmpty
+#define MOVE_TIMED_TOO_LARGE_ERROR MoveTimedResultCode::ErrorMoveTooLarge
 
 class FastAccelStepper {
  public:
@@ -26,8 +34,8 @@ class FastAccelStepper {
   }
   bool hasTicksInQueue(uint32_t t) { double n = 0; for (auto& s : q_) n += s.left; return n * TICKS_PER_S >= t; }
   // Gerçek kütüphane gibi: forceStop sonrası, rampa yeniden çalışana dek komutlar sessizce yok sayılır.
-  int8_t moveTimed(int16_t steps, uint32_t dur, uint32_t* actual, bool start = true) {
-    int8_t ok = q_.empty() ? MOVE_TIMED_EMPTY : MOVE_TIMED_OK;
+  MoveTimedResultCode moveTimed(int16_t steps, uint32_t dur, uint32_t* actual, bool start = true) {
+    MoveTimedResultCode ok = q_.empty() ? MOVE_TIMED_EMPTY : MOVE_TIMED_OK;
     if (steps == 0 && dur == 0) { if (start && !q_.empty()) qrun_ = true; return ok; }
     int n = std::abs((int)steps), cost;
     if (n == 0) cost = dur / 65536 + 1;
@@ -44,7 +52,7 @@ class FastAccelStepper {
     return ok;
   }
   void forceStopAndNewPosition(int32_t p) { q_.clear(); qrun_ = false; mode_ = IDLE; vel_ = 0; pos_ = p; ignore_ = true; }
-  int8_t moveTo(int32_t p, bool = false) { apply(); mode_ = TARGET; target_ = p; return 0; }
+  int8_t moveTo(int32_t p, bool = false) { if (drop_) return 0; apply(); mode_ = TARGET; target_ = p; return 0; }
   int8_t runForward() { apply(); mode_ = RUN; dir_ = 1; return 0; }
   int8_t runBackward() { apply(); mode_ = RUN; dir_ = -1; return 0; }
   void stopMove() { if (mode_ != IDLE) mode_ = STOPPING; }
@@ -52,8 +60,14 @@ class FastAccelStepper {
   bool isRunning() { return mode_ != IDLE || !q_.empty(); }
   double velocity() const { return vel_; }
 
+  // Yalnızca test düzeneği: motor sıkıştı / adım kayboldu (firmware bunu bilmez).
+  void freeze(bool on) { frozen_ = on; }
+  void dropCommands(bool on) { drop_ = on; }   // moveTo sessizce yok sayılır (kütüphane tuzağı)
+  void losePosition(double steps) { pos_ += steps; }
+
   void step(double dt) {
     if (mode_ != IDLE) ignore_ = false;
+    if (frozen_) return;
     if (qrun_) {
       double left = dt;
       while (left > 1e-12 && !q_.empty()) {
@@ -83,7 +97,7 @@ class FastAccelStepper {
  private:
   struct Seg { double steps, left, total; int cost; };
   std::deque<Seg> q_;
-  bool qrun_ = false, ignore_ = false;
+  bool qrun_ = false, ignore_ = false, frozen_ = false, drop_ = false;
   void apply() { v_ = pendV_; a_ = pendA_; }
   Mode mode_ = IDLE;
   double pos_ = 0, vel_ = 0, v_ = 1, a_ = 1;

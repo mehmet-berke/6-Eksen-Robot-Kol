@@ -4,57 +4,52 @@ Derleyici: `ziglang` paketi (requirements-dev.txt) veya CXX ortam değişkeni. Y
 """
 import os
 import re
-import shutil
 import subprocess
 import sys
 
 import pytest
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-FW = os.path.join(ROOT, "firmware")
+from .fwsim import FW, ROOT, build
+
 SPD = 200 * 16 * 38.4 / 360.0      # adım/derece
-
-
-def _compiler():
-    if os.environ.get("CXX"):
-        return [os.environ["CXX"]]
-    try:
-        import ziglang  # noqa: F401
-        return [sys.executable, "-m", "ziglang", "c++"]
-    except ImportError:
-        pass
-    for c in ("g++", "clang++"):
-        if shutil.which(c):
-            return [c]
-    return None
 
 
 @pytest.fixture(scope="module")
 def sim(tmp_path_factory):
-    return _build(tmp_path_factory)
+    return _runner(tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def sim_diag(tmp_path_factory):
+    """TMC2209 DIAG pinleri bağlı derleme. Pinler yalnızca test içindir (gerçek GPIO'lar kullanıcıdan)."""
+    return _runner(tmp_path_factory, "-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,18}")
+
+
+@pytest.fixture(scope="module")
+def sim_nvs(tmp_path_factory):
+    """Aynı NVS dosyasını paylaşan koşturucu: güç kesintisi (süreci yeniden başlatmak) sınanabilir."""
+    exe = build(tmp_path_factory.mktemp("fw_nvs"))
+    nvs = str(tmp_path_factory.mktemp("nvs") / "nvs.txt")
+
+    def run(script: str):
+        env = dict(os.environ, SIM_NVS=nvs)
+        out = subprocess.run([exe], input=script, capture_output=True, text=True, timeout=60, env=env).stdout
+        return Run(out.splitlines())
+    return run
 
 
 @pytest.fixture(scope="module")
 def sim_hw(tmp_path_factory):
     """Fiziksel E-STOP butonu takılı derleme."""
-    return _build(tmp_path_factory, "-DHW_ESTOP_ENABLED=true")
+    return _runner(tmp_path_factory, "-DHW_ESTOP_ENABLED=true")
 
 
-def _build(tmp_path_factory, *flags):
-    cxx = _compiler()
-    if not cxx:
-        pytest.skip("C++ derleyici yok (pip install ziglang)")
-    exe = str(tmp_path_factory.mktemp("fw") / ("fwsim.exe" if os.name == "nt" else "fwsim"))
-    r = subprocess.run(cxx + [*flags, "-std=c++17", "-O1", "-Wall", "-Werror", "-o", exe,
-                              os.path.join(FW, "test", "host", "sim_main.cpp"),
-                              "-I", os.path.join(FW, "test", "host")],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
+def _runner(tmp_path_factory, *flags):
+    exe = build(tmp_path_factory.mktemp("fw"), *flags)
 
     def run(script: str):
         out = subprocess.run([exe], input=script, capture_output=True, text=True, timeout=60).stdout
-        lines = out.splitlines()
-        return Run(lines)
+        return Run(out.splitlines())
     return run
 
 
@@ -360,3 +355,92 @@ def test_hw_estop_open_wire_at_boot_is_alarm(sim_hw):
 def test_hw_estop_disabled_by_default(sim):
     r = sim(START + "100 !PIN 4 1\n200 \n")
     assert r.tlm[-1]["state"] == "READY" and not r.has("ALARM ESTOP HW")
+
+
+# ---------------------------------------------------------------- limit koruması ve hata izleme (fw0.7)
+def test_jog_slows_down_in_limit_band(sim):
+    """Limitin son 3°'sinde hız kısılır: kullanıcı duvara dayanmak yerine süzülerek durur."""
+    s = "0 TLM 20\n5 EN 1\n10 ZERO 166 0 0\n"
+    s += "".join(f"{t} JOG 1 1 150\n" for t in range(20, 3000, 75)) + "4000 \n"
+    r = sim(s)
+    assert r.msgs().count("WARN LIMIT_NEAR J1") == 1          # bir kez uyarır, her tick'te değil
+    assert abs(r.deg[0] - 170.0) < 0.05                       # limitte tam durur
+    t_band = next(x["ms"] for x in r.tlm if x["a"][0] >= 167.0)
+    t_end = next(x["ms"] for x in r.tlm if x["a"][0] >= 169.95)
+    assert t_end - t_band > 3000 / 30.0                       # bantsız 3° ≈ 100 ms; yavaşlatıldı
+
+
+def test_limit_trip_alarms_and_loses_reference(sim):
+    """Konum limitin 1.5° ötesine geçerse (adım kaybı/elle zorlama) kilitli alarm."""
+    r = sim("0 TLM 20\n5 EN 1\n10 ZERO 169 0 0\n20 !LOSE 0 2000\n100 MOVEJ 0 0 0\n200 \n")
+    assert r.has("ALARM SOFT_LIMIT_TRIP J1") and r.has("WARN HOME_LOST SOFT_LIMIT_TRIP")
+    assert r.has("ERR LATCHED") and r.tlm[-1]["state"] == "FAULT_DRV" and not r.tlm[-1]["homed"]
+
+
+def test_motion_timeout_when_motor_stalls(sim):
+    """Motor dönmüyorsa (sıkışma, kopuk bobin, sürücü enerjisiz) hareket zaman aşımına düşer."""
+    r = sim(HOMED + "20 !FREEZE 0 1\n30 MOVEJ 30 0 0\n9000 \n")
+    assert r.has("ALARM MOTION_TIMEOUT J1") and r.tlm[-1]["state"] == "FAULT_DRV"
+    assert r.has("WARN HOME_LOST MOTION_TIMEOUT") and r.en_pin == 0      # tork korunur, enerji kesilmez
+
+
+def test_step_mismatch_when_driver_commands_are_swallowed(sim):
+    """Hareket 'bitti' ama konum hedeften uzak: sürücü komutu yutulmuş (kütüphane tuzağı)."""
+    r = sim(HOMED + "20 !DROP 0 1\n30 MOVEJ 30 0 0\n500 \n")
+    assert r.has("OK MOVEJ") and r.has("ALARM STEP_MISMATCH J1")
+    assert r.tlm[-1]["state"] == "FAULT_DRV" and not r.tlm[-1]["homed"]
+
+
+def test_normal_move_raises_no_fault(sim):
+    r = sim(HOMED + "20 MOVEJ 30 -20 40\n6000 \n")
+    assert not any(m.startswith("ALARM") for m in r.msgs()) and r.tlm[-1]["state"] == "READY"
+
+
+def test_fault_is_latched_until_clear(sim):
+    r = sim(HOMED + "20 !FREEZE 0 1\n30 MOVEJ 30 0 0\n9000 !FREEZE 0 0\n9100 MOVEJ 0 0 0\n"
+            "9200 CLEAR\n9300 EN 1\n9400 ZERO\n9500 MOVEJ 5 0 0\n12000 \n")
+    assert r.msgs().count("ERR LATCHED") == 1 and r.tlm[-1]["state"] == "READY"
+    assert abs(r.deg[0] - 5.0) < 0.05                          # CLEAR + ZERO sonrası yine çalışır
+
+
+def test_driver_diag_cuts_drivers(sim_diag):
+    r = sim_diag("0 TLM 20\n5 EN 1\n10 ZERO 0 20 60\n100 !PIN 16 1\n300 \n")
+    assert r.has("ALARM DRIVER_FAULT J1") and r.en_pin == 1 and not r.tlm[-1]["en"]
+    assert r.tlm[-1]["state"] == "FAULT_DRV" and not r.tlm[-1]["homed"]
+
+
+def test_driver_diag_disabled_by_default(sim):
+    r = sim("0 TLM 20\n5 EN 1\n10 ZERO 0 20 60\n100 !PIN 16 1\n300 \n")
+    assert not r.has("ALARM DRIVER_FAULT J1") and r.tlm[-1]["state"] == "READY"
+
+
+def test_diag_profile_refuses_to_compile_without_pins(tmp_path):
+    """Pin yazılmadan DIAG profili yüklenirse yüzen pin sürekli alarm verirdi: derleme durmalı."""
+    with pytest.raises(AssertionError):
+        build(tmp_path, "-DDRIVER_DIAG_ENABLED=true")
+
+
+# ---------------------------------------------------------------- güç kesintisi sonrası (NVS)
+def test_pose_survives_power_cut(sim_nvs):
+    """Açılışta LAST satırı: referans kendiliğinden gelmez, kullanıcıya son poz bildirilir."""
+    first = sim_nvs(HOMED + "20 MOVEJ 30 -20 40\n6000 \n")
+    assert first.has("LAST 1 0.00 0.00 0.00 homed=0")          # ilk açılışta saklı poz yok
+    r = sim_nvs("0 LAST\n50 \n")
+    last = [m for m in r.msgs() if m.startswith("LAST")]
+    assert last and last[0].startswith("LAST 1 30.00 -20.00 40.00 homed=1")
+    assert r.tlm == [] and r.en_pin == 1                       # sürücüler kapalı, referans yok
+
+
+def test_power_cut_during_motion_is_marked_dirty(sim_nvs):
+    sim_nvs(HOMED + "20 MOVEJ 60 0 0\n800 \n")               # hareket sürerken enerji kesildi
+    r = sim_nvs("0 LAST\n50 \n")
+    assert [m for m in r.msgs() if m.startswith("LAST 0 ")], r.msgs()
+
+
+def test_stored_pose_is_kept_until_rehome(sim_nvs):
+    """Referans alınmadan saklı poz üzerine yazılmaz: kullanıcı onu geri yükleyebilsin."""
+    sim_nvs(HOMED + "20 MOVEJ 10 10 10\n4000 \n")
+    before = [m for m in sim_nvs("0 LAST\n20 \n").msgs() if m.startswith("LAST")][0]
+    sim_nvs("0 EN 1\n10 JOG 1 1 150\n2000 \n")              # referans yok: jog yapıldı, poz korunur
+    after = [m for m in sim_nvs("0 LAST\n20 \n").msgs() if m.startswith("LAST")][0]
+    assert before == after

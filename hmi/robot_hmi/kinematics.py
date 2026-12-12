@@ -70,6 +70,7 @@ class KinematicModel:
     clearance: float = 20.0     # TCP/dirsek ile zemin arasında bırakılacak en az pay, mm
     maps: tuple = field(default_factory=_default_maps)
     home: tuple = (0.0, 0.0, 0.0)           # home pozu, motor açıları (derece; 0 = dik duruş)
+    obstacles: tuple = ()                   # yasak bölge kutuları (collision.Box); varsayılan yok
 
     # ---- motor<->model dönüşümü ----
     def to_model(self, deg_motor: Sequence[float]) -> np.ndarray:
@@ -95,6 +96,34 @@ class KinematicModel:
 
     def tcp(self, deg_motor: Sequence[float]) -> np.ndarray:
         return self.fk(deg_motor).tcp
+
+    # ---- vektörel FK (yörünge ve çalışma hacmi denetimleri için) ----
+    def fk_many(self, deg_motor: np.ndarray) -> tuple:
+        """(n,3) motor açısı -> (dirsek (n,3), TCP (n,3), radyal uzaklık (n,)). fk() ile aynı model."""
+        D = np.asarray(deg_motor, float).reshape(-1, len(self.maps))
+        sign = np.array([m.sign for m in self.maps])
+        off = np.array([m.offset_deg for m in self.maps])
+        Q = np.radians((D - off) * sign)
+        q1, q2, q3 = Q[:, 0], Q[:, 1], Q[:, 2]
+        c1, s1 = np.cos(q1), np.sin(q1)
+        u = np.stack([c1, s1, np.zeros_like(c1)], axis=1)
+        v = np.stack([-s1, c1, np.zeros_like(c1)], axis=1)
+        w = np.array([0.0, 0.0, 1.0])
+        S = u * self.a1 + w * self.h1
+        E = S + self.l2 * (np.sin(q2)[:, None] * u + np.cos(q2)[:, None] * w) + self.lateral * v
+        T = E + self.l3 * (np.sin(q2 + q3)[:, None] * u + np.cos(q2 + q3)[:, None] * w)
+        return E, T, np.einsum("ij,ij->i", T, u)
+
+    def min_height_many(self, deg_motor: np.ndarray) -> np.ndarray:
+        E, T, _ = self.fk_many(deg_motor)
+        return np.minimum(E[:, 2], T[:, 2])
+
+    def singular_mask(self, deg_motor: np.ndarray) -> np.ndarray:
+        """Tekilliğe yakın satırlar True (kol düz veya uç taban ekseninde)."""
+        D = np.asarray(deg_motor, float).reshape(-1, len(self.maps))
+        q3 = np.radians((D[:, 2] - self.maps[2].offset_deg) * self.maps[2].sign)
+        _, _, radial = self.fk_many(D)
+        return (np.abs(np.sin(q3)) < math.sin(math.radians(SING_ELBOW_DEG))) | (np.abs(radial) < SING_RADIUS_MM)
 
     def min_height(self, deg_motor: Sequence[float]) -> float:
         f = self.fk(deg_motor)
@@ -224,9 +253,12 @@ class KinematicModel:
 
     # ---- kalıcılık ----
     def to_dict(self) -> dict:
-        return dict(h1=self.h1, a1=self.a1, l2=self.l2, l3=self.l3, lateral=self.lateral, floor_z=self.floor_z,
-                    clearance=self.clearance, maps=[asdict(m) for m in self.maps],
-                    home=list(self.home))
+        d = dict(h1=self.h1, a1=self.a1, l2=self.l2, l3=self.l3, lateral=self.lateral, floor_z=self.floor_z,
+                 clearance=self.clearance, maps=[asdict(m) for m in self.maps],
+                 home=list(self.home))
+        if self.obstacles:
+            d["obstacles"] = [b.to_dict() for b in self.obstacles]
+        return d
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2)
@@ -252,7 +284,10 @@ class KinematicModel:
         home = tuple(float(a) for a in d.get("home", (0.0, 0.0, 0.0)))
         if len(home) != len(JOINTS) or not all(j.min_deg <= a <= j.max_deg for j, a in zip(JOINTS, home)):
             raise ValueError("home 3 açı içermeli ve eklem limitlerinde olmalı")
-        return cls(h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
+        from .collision import boxes_from_config
+        obstacles = boxes_from_config(d.get("obstacles", ()))
+        return cls(obstacles=obstacles,
+                   h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
                    l2=num("l2", 246.0, 1, 2000), l3=num("l3", 190.0, 1, 2000),
                    lateral=num("lateral", 0.0, -300, 300),
                    floor_z=num("floor_z", 0.0, -2000, 2000), clearance=num("clearance", 20.0, 0, 500),

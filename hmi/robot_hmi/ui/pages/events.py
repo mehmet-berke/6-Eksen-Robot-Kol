@@ -1,6 +1,7 @@
 """Olaylar sayfası: kilitli alarmlar, olay geçmişi, seri konsol."""
 from __future__ import annotations
 
+import os
 import time
 
 from PySide6.QtCore import Qt
@@ -9,7 +10,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import theme
+from ... import faults
+from ...report import build_report, save_report
+from .. import icons, theme
 from ..widgets import Card, label
 from .base import Ctx, Page
 
@@ -37,10 +40,17 @@ class EventsPage(Page):
         self.b_clear.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.clear_fault()))
         a.add_header_widget(self.b_clear)
         self.alarms = QListWidget()
-        self.alarms.setMaximumHeight(160)
+        self.alarms.setWordWrap(True)
+        self.alarms.setMaximumHeight(200)
         a.body.addWidget(self.alarms)
         ll.addWidget(a)
         e = Card("Olay geçmişi")
+        self.b_report = QPushButton("Markdown rapor")
+        self.b_report.setIcon(icons.icon("file", theme.TEXT_DIM))
+        self.b_report.setToolTip("Sürüm, durum, kinematik model ve olay geçmişini tek dosyaya yazar "
+                                 "(sorun bildirirken bunu gönderin)")
+        self.b_report.clicked.connect(self.save_report)
+        e.add_header_widget(self.b_report)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["SAAT", "TÜR", "MESAJ"])
         self.table.verticalHeader().setVisible(False)
@@ -76,6 +86,17 @@ class EventsPage(Page):
         self._ev_seen = 0
         self._alarm_key = None
 
+    def save_report(self) -> str:
+        """Olay geçmişi + durum + model → %APPDATA%\\RobotHMI\\reports\\rapor_<tarih>.md"""
+        text = build_report(self.ctx.ctl.model, self.ctx.events.history(), self.ctx.store.snapshot())
+        try:
+            path = save_report(text)
+        except OSError as exc:
+            self.ctx.notify("error", f"Rapor yazılamadı: {exc}")
+            return ""
+        self.ctx.notify("ok", f"Rapor kaydedildi: {os.path.basename(path)} (reports klasörü)")
+        return path
+
     def _send(self):
         txt = self.cmd.text().strip()
         self.cmd.clear()
@@ -108,7 +129,9 @@ class EventsPage(Page):
             self.alarms.clear()
             if s.alarms:
                 for a in s.alarms:
-                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}")
+                    rem = faults.remedy(a.code)
+                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}"
+                                         + (f"\n     Ne yapmalı: {rem}" if rem else ""))
                     it.setForeground(QColor(theme.ALARM_HI))
                     self.alarms.addItem(it)
             else:

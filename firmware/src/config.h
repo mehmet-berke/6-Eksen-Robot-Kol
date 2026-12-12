@@ -13,14 +13,17 @@ constexpr uint8_t JOY_Y        = 35;             // joystick (elle jog / homing)
 constexpr uint8_t JOY_SW       = 23;             // eklem seçimi
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
-// Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır)
-// Masaüstü testi derlerken -DHW_ESTOP_ENABLED=true verir.
+// Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
+// Buton bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-estop -t upload`.
 #ifndef HW_ESTOP_ENABLED
 #define HW_ESTOP_ENABLED false
 #endif
 
 // Joystick takılı DEĞİLSE false kalmalı: GPIO35 boşta yüzer, rastgele okuma motoru döndürür.
-constexpr bool JOYSTICK_ENABLED = false;
+// Joystick bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-joystick -t upload`.
+#ifndef JOYSTICK_ENABLED
+#define JOYSTICK_ENABLED false
+#endif
 
 // ---------------------------------------------------------------
 // MEKANİK
@@ -63,3 +66,39 @@ constexpr float    TRAJ_HOLD_RATE  = 2.0f;  // STOP: zaman çarpanı 1→0, 0.5 
 
 // Joystick
 constexpr int JOY_DEADZONE = 300;           // 12 bit ADC (0..4095)
+
+// ---------------------------------------------------------------
+// LİMİT KORUMASI VE HATA İZLEME (fw0.7)
+// ---------------------------------------------------------------
+// Limite yaklaşırken hız kısılır: kullanıcı duvara çarpar gibi değil, yavaşlayarak durur.
+constexpr float LIMIT_SLOW_DEG[3] = {3.0f, 3.0f, 3.0f};   // limitin bu kadar içinde yavaşlama bandı
+constexpr float LIMIT_SLOW_MIN    = 0.15f;                // banttaki en düşük hız çarpanı
+// Limit bu kadar aşılırsa konum artık güvenilmez (adım kaybı, elle zorlama, yanlış ZERO).
+constexpr float LIMIT_TRIP_DEG    = 1.5f;
+// MOVEJ bitince hedefe bu kadar uzaktaysa adım kaybı sayılır.
+constexpr float POS_ERR_TRIP_DEG  = 1.0f;
+// Hareket beklenen sürenin bu katı + payı içinde bitmezse sürücü/motor arızası sayılır.
+constexpr float    MOVE_TIMEOUT_FACTOR   = 2.0f;
+constexpr uint32_t MOVE_TIMEOUT_EXTRA_MS = 1500;
+
+// TMC2209 DIAG çıkışı (arıza/aşırı sıcaklıkta HIGH). Pinler bağlanmadı: profil kapalı.
+// Bağlanınca DIAG_PIN değerlerini yaz ve `pio run -e esp32dev-diag -t upload`.
+#ifndef DRIVER_DIAG_ENABLED
+#define DRIVER_DIAG_ENABLED false
+#endif
+#ifndef DIAG_PINS
+#define DIAG_PINS {255, 255, 255}                         // ÖNERİ YOK: gerçek GPIO'lar kullanıcıdan
+#endif
+constexpr uint8_t  DIAG_PIN[3]      = DIAG_PINS;
+#if DRIVER_DIAG_ENABLED
+// Profil, pinler yazılmadan yüklenirse derleme burada durur (yüzen pin sürekli alarm verirdi).
+static_assert(DIAG_PIN[0] < 48 && DIAG_PIN[1] < 48 && DIAG_PIN[2] < 48,
+              "DRIVER_DIAG_ENABLED acik: config.h icinde DIAG_PINS degerlerini yaz");
+#endif
+constexpr uint32_t DIAG_DEBOUNCE_MS = 20;
+
+// ---------------------------------------------------------------
+// GÜÇ KESİNTİSİ SONRASI (NVS'e son poz)
+// ---------------------------------------------------------------
+constexpr uint32_t POSE_SAVE_MS  = 5000;   // duruşta en sık bu aralıkla yazılır (flash ömrü)
+constexpr float    POSE_SAVE_DEG = 0.5f;   // bu kadar değişmeden yazılmaz

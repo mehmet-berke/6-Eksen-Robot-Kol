@@ -1,10 +1,15 @@
 """Teach & Playback: tiplenmiş görev şeması, atomik kayıt/yükleme ve ProgramRunner.
 
+Ayrıca EditHistory: program düzenlemelerinin geri al / yinele yığını (Command Pattern, WP 5.3).
+
 Dosya şeması (JSON):
   {"schema_version": 1, "name": "...", "steps": [
-      {"type": "MOVE_J", "name": "P1", "angles": [j1, j2, j3]},
+      {"type": "MOVE_J", "name": "P1", "angles": [j1, j2, j3], "blend": 0},
       {"type": "MOVE_L", "name": "P2", "angles": [j1, j2, j3]},
       {"type": "WAIT", "name": "Bekle", "seconds": 1.5}]}
+
+blend: bu noktada durmadan köşeyi yuvarlatarak sonraki noktaya geçme payı (MOVE_L'de mm, MOVE_J'de derece).
+0 = köşede tam dur. schema_version 1 dosyalarında alan yoktur, 0 sayılır.
 """
 from __future__ import annotations
 
@@ -18,7 +23,9 @@ from typing import Callable, List, Optional
 from .config import JOINTS, N_JOINTS
 from .kinematics import atomic_write_text
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+ACCEPTED_SCHEMAS = (1, 2)
+BLEND_MAX = 200.0
 MOVE_TYPES = ("MOVE_J", "MOVE_L")          # ikisi de hedef pozu eklem açısı olarak saklar; MOVE_L uca düz çizgi
 STEP_TYPES = MOVE_TYPES + ("WAIT",)
 ARRIVE_TOL_DEG = 0.15
@@ -30,6 +37,7 @@ class Step:
     name: str = ""
     angles: Optional[List[float]] = None
     seconds: float = 0.0
+    blend: float = 0.0          # köşe yuvarlatma payı: MOVE_L mm, MOVE_J derece (0 = tam dur)
 
     def validate(self) -> None:
         if self.type not in STEP_TYPES:
@@ -40,6 +48,8 @@ class Step:
             for j, a in zip(JOINTS, self.angles):
                 if not j.min_deg <= a <= j.max_deg:
                     raise ValueError(f"'{self.name}': {j.key} = {a:.1f}° limit dışı")
+            if not (math.isfinite(self.blend) and 0 <= self.blend <= BLEND_MAX):
+                raise ValueError(f"'{self.name}': blend 0..{BLEND_MAX:.0f} olmalı")
         else:
             if not (math.isfinite(self.seconds) and 0 <= self.seconds <= 3600):
                 raise ValueError(f"'{self.name}': WAIT 0..3600 sn olmalı")
@@ -48,13 +58,18 @@ class Step:
         d = {"type": self.type, "name": self.name}
         if self.type in MOVE_TYPES:
             d["angles"] = [round(a, 3) for a in self.angles]
+            if self.blend > 0:
+                d["blend"] = round(self.blend, 2)
         else:
             d["seconds"] = round(self.seconds, 3)
         return d
 
     def describe(self) -> str:
         if self.type in MOVE_TYPES:
-            return "  ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, self.angles))
+            txt = "  ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, self.angles))
+            if self.blend > 0:
+                txt += f"   ⤳ {self.blend:.0f} {'mm' if self.type == 'MOVE_L' else '°'}"
+            return txt
         return f"{self.seconds:.1f} sn bekle"
 
 
@@ -70,13 +85,13 @@ class Program:
     @classmethod
     def from_json(cls, text: str) -> "Program":
         d = json.loads(text)
-        if not isinstance(d, dict) or d.get("schema_version") != SCHEMA_VERSION:
+        if not isinstance(d, dict) or d.get("schema_version") not in ACCEPTED_SCHEMAS:
             raise ValueError("Desteklenmeyen program dosyası (schema_version)")
         steps = []
         for raw in d.get("steps", []):
             st = Step(type=str(raw.get("type")), name=str(raw.get("name", "")),
                       angles=[float(a) for a in raw["angles"]] if "angles" in raw else None,
-                      seconds=float(raw.get("seconds", 0.0)))
+                      seconds=float(raw.get("seconds", 0.0)), blend=float(raw.get("blend", 0.0)))
             st.validate()
             steps.append(st)
         return cls(name=str(d.get("name", "Program")), steps=steps)
@@ -90,6 +105,118 @@ class Program:
     def load(cls, path: str) -> "Program":
         with open(path, encoding="utf-8") as f:
             return cls.from_json(f.read())
+
+
+class EditCommand:
+    """Bir düzenleme işlemi: adını ve işlemden önceki/sonraki program durumunu taşır.
+
+    Program (en çok birkaç yüz adım) küçük olduğu için her komut tam durumu saklar.
+    Böylece geri alma, her işlem için ayrı bir ters işlem yazmaya gerek kalmadan kesinleşir:
+    bir düzenleme eklenmeyi unutursa yığın bozulmaz, en kötü o işlem geri alınamaz.
+    """
+
+    __slots__ = ("label", "before", "after", "coalesce_key")
+
+    def __init__(self, label: str, before: Program, after: Program, coalesce_key: Optional[str] = None):
+        self.label = label
+        self.before = before
+        self.after = after
+        self.coalesce_key = coalesce_key          # aynı anahtarlı ardışık işlemler tek adımda birleşir
+
+
+class EditHistory:
+    """Geri al / yinele yığını.
+
+    Kullanım: `h.begin()` düzenlemeden önce, `h.commit("etiket")` sonra.
+    `undo()` / `redo()` uygulanacak program durumunu döner (None: yapılacak bir şey yok).
+    `clean` işareti, kaydedilmiş duruma göre 'değişiklik var mı' sorusunu yanıtlar.
+    """
+
+    LIMIT = 100
+
+    def __init__(self, limit: int = LIMIT):
+        self._limit = max(1, limit)
+        self.reset()
+
+    def reset(self):
+        """Yeni veya açılmış program: yığın boşalır, mevcut durum kaydedilmiş sayılır."""
+        self._done: List[EditCommand] = []
+        self._undone: List[EditCommand] = []
+        self._pending: Optional[Program] = None
+        self._clean_depth = 0
+
+    # ---- düzenleme kaydı ----
+    def begin(self, program: Program):
+        self._pending = _clone(program)
+
+    def abort(self):
+        self._pending = None
+
+    def commit(self, program: Program, label: str, coalesce_key: Optional[str] = None) -> bool:
+        """Düzenlemeyi yığına yazar. Durum gerçekten değiştiyse True döner."""
+        before, self._pending = self._pending, None
+        if before is None:
+            return False
+        after = _clone(program)
+        if after.to_json() == before.to_json():
+            return False
+        top = self._done[-1] if self._done else None
+        if (top is not None and coalesce_key is not None and top.coalesce_key == coalesce_key
+                and not self._undone and len(self._done) != self._clean_depth):
+            top.after, top.label = after, label          # ardışık yazım/sürükleme tek adım
+            return True
+        self._undone.clear()
+        self._done.append(EditCommand(label, before, after, coalesce_key))
+        if len(self._done) > self._limit:
+            drop = len(self._done) - self._limit
+            del self._done[:drop]
+            self._clean_depth = max(-1, self._clean_depth - drop)   # -1: kaydedilmiş durum yığından düştü
+        return True
+
+    # ---- geri al / yinele ----
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._done)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._undone)
+
+    @property
+    def undo_label(self) -> str:
+        return self._done[-1].label if self._done else ""
+
+    @property
+    def redo_label(self) -> str:
+        return self._undone[-1].label if self._undone else ""
+
+    def undo(self) -> Optional[Program]:
+        if not self._done:
+            return None
+        cmd = self._done.pop()
+        self._undone.append(cmd)
+        return _clone(cmd.before)
+
+    def redo(self) -> Optional[Program]:
+        if not self._undone:
+            return None
+        cmd = self._undone.pop()
+        self._done.append(cmd)
+        return _clone(cmd.after)
+
+    # ---- kaydedilmiş durum ----
+    def mark_clean(self):
+        self._clean_depth = len(self._done)
+
+    @property
+    def clean(self) -> bool:
+        return len(self._done) == self._clean_depth
+
+
+def _clone(p: Program) -> Program:
+    """Derin kopya: açı listeleri de kopyalanır, yoksa yığındaki durum sonradan değişebilir."""
+    return Program(p.name, [Step(s.type, s.name, list(s.angles) if s.angles else None, s.seconds)
+                            for s in p.steps])
 
 
 def estimate_move_time(start, end, speed_pct: int) -> float:
@@ -109,10 +236,12 @@ class ProgramRunner:
 
     def __init__(self, move_j: Callable, stop_motion: Callable, snapshot: Callable,
                  notify: Callable[[str, str], None], clock: Callable[[], float] = time.monotonic,
-                 move_l: Optional[Callable] = None):
+                 move_l: Optional[Callable] = None, move_chain: Optional[Callable] = None):
         self._move_j, self._stop_motion, self._snapshot = move_j, stop_motion, snapshot
         self._notify, self._clock = notify, clock
         self._move_l = move_l
+        self._move_chain = move_chain          # (kind, targets, blends) -> (Result, süre): blendli zincir
+        self._chain_end = 0
         self._lock = threading.RLock()
         self.state = "IDLE"
         self.program: Optional[Program] = None
@@ -197,16 +326,27 @@ class ProgramRunner:
             if not self._started:
                 self._started = True
                 self._t_start = now
+                self._chain_end = self.index
                 if step.type == "WAIT":
                     self._deadline = now + step.seconds
                 else:
-                    self._target = list(step.angles)
-                    if step.type == "MOVE_L":
-                        r, est = self._move_l(self._target)
-                        est *= 1.6                                # nokta yükleme süresi dahil
+                    end = self._chain_last(self.index)
+                    self._chain_end = end
+                    if end > self.index:                          # köşelerde durmayan blendli zincir
+                        steps = self.program.steps[self.index:end + 1]
+                        kind = "L" if step.type == "MOVE_L" else "J"
+                        blends = [st.blend for st in steps[:-1]] + [0.0]
+                        self._target = list(steps[-1].angles)
+                        r, est = self._move_chain(kind, [st.angles for st in steps], blends)
+                        est *= 1.6
                     else:
-                        r = self._move_j(self._target)
-                        est = estimate_move_time(s.angles, self._target, s.speed_pct)
+                        self._target = list(step.angles)
+                        if step.type == "MOVE_L":
+                            r, est = self._move_l(self._target)
+                            est *= 1.6                            # nokta yükleme süresi dahil
+                        else:
+                            r = self._move_j(self._target)
+                            est = estimate_move_time(s.angles, self._target, s.speed_pct)
                     if not r.ok:
                         return self._fail(r.reason)
                     self._deadline = now + 2 * est + 3.0
@@ -222,8 +362,20 @@ class ProgramRunner:
             elif now > self._deadline:
                 self._fail("zaman aşımı (hedefe varılamadı)")
 
+    def _chain_last(self, i: int) -> int:
+        """i. adımdan başlayan blendli zincirin son adımı (blend yoksa i)."""
+        steps = self.program.steps
+        if self._move_chain is None or self.mode == "step" or steps[i].type not in MOVE_TYPES:
+            return i
+        end = i
+        while (end + 1 < len(steps) and steps[end].blend > 0
+               and steps[end + 1].type == steps[end].type):
+            end += 1
+        return end
+
     def _advance(self):
         self._started = False
+        self.index = max(self.index, self._chain_end)
         self.index += 1
         if self.index >= len(self.program.steps):
             self.index = 0
