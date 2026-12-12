@@ -98,6 +98,18 @@ def test_uninstall_keeps_user_data_by_default(iss):
     assert all("userappdata" not in d for d in deletes), deletes
 
 
+def test_silent_uninstall_keeps_user_data(iss):
+    """Düz MsgBox, /SUPPRESSMSGBOXES ile IDYES döndürür: sessiz kaldırma veriyi SİLER.
+
+    Gerçek Windows denemesinde tam olarak bu oldu; kaydedilmiş programlar uçtu.
+    SuppressibleMsgBox, soru sorulamadığında son argümandaki cevabı (IDNO) döndürür.
+    """
+    code = iss[iss.index("[Code]"):]
+    assert "SuppressibleMsgBox" in code, "düz MsgBox sessiz kaldırmada veriyi siler"
+    assert re.search(r"MB_DEFBUTTON2\s*,\s*IDNO", code), "bastırılmış cevap IDNO olmalı"
+    assert not re.search(r"(?<!Suppressible)\bMsgBox\(", code), "kalan düz MsgBox çağrısı var"
+
+
 def test_build_script_reads_version_from_app():
     with open(os.path.join(HMI, "build_installer.bat"), encoding="utf-8") as f:
         bat = f.read()
