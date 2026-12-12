@@ -70,6 +70,7 @@ class KinematicModel:
     clearance: float = 20.0     # TCP/dirsek ile zemin arasında bırakılacak en az pay, mm
     maps: tuple = field(default_factory=_default_maps)
     home: tuple = (0.0, 0.0, 0.0)           # home pozu, motor açıları (derece; 0 = dik duruş)
+    obstacles: tuple = ()                   # yasak bölge kutuları (collision.Box); varsayılan yok
 
     # ---- motor<->model dönüşümü ----
     def to_model(self, deg_motor: Sequence[float]) -> np.ndarray:
@@ -252,9 +253,12 @@ class KinematicModel:
 
     # ---- kalıcılık ----
     def to_dict(self) -> dict:
-        return dict(h1=self.h1, a1=self.a1, l2=self.l2, l3=self.l3, lateral=self.lateral, floor_z=self.floor_z,
-                    clearance=self.clearance, maps=[asdict(m) for m in self.maps],
-                    home=list(self.home))
+        d = dict(h1=self.h1, a1=self.a1, l2=self.l2, l3=self.l3, lateral=self.lateral, floor_z=self.floor_z,
+                 clearance=self.clearance, maps=[asdict(m) for m in self.maps],
+                 home=list(self.home))
+        if self.obstacles:
+            d["obstacles"] = [b.to_dict() for b in self.obstacles]
+        return d
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2)
@@ -280,7 +284,10 @@ class KinematicModel:
         home = tuple(float(a) for a in d.get("home", (0.0, 0.0, 0.0)))
         if len(home) != len(JOINTS) or not all(j.min_deg <= a <= j.max_deg for j, a in zip(JOINTS, home)):
             raise ValueError("home 3 açı içermeli ve eklem limitlerinde olmalı")
-        return cls(h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
+        from .collision import boxes_from_config
+        obstacles = boxes_from_config(d.get("obstacles", ()))
+        return cls(obstacles=obstacles,
+                   h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
                    l2=num("l2", 246.0, 1, 2000), l3=num("l3", 190.0, 1, 2000),
                    lateral=num("lateral", 0.0, -300, 300),
                    floor_z=num("floor_z", 0.0, -2000, 2000), clearance=num("clearance", 20.0, 0, 500),

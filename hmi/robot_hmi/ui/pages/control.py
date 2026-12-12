@@ -8,6 +8,9 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
+import numpy as np
+
+from ...collision import check_path
 from ...config import JOINTS, N_JOINTS
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
@@ -82,6 +85,7 @@ class ControlPage(Page):
         self.root.setContentsMargins(16, 14, 16, 14)
         self._connect_cb = connect_cb
         self._ghost_goal: Optional[list] = None
+        self._path_warn = ""
         self._goal_moving_seen = False
 
         split = QSplitter(Qt.Horizontal)
@@ -292,25 +296,54 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
             return                                  # hareket sürüyor: hedef ghost'u korunur
         ghost = None
         point = None
+        path = None                                 # planlanan yol (eklem açıları)
         if self.chk_ghost.isChecked():
             if self.tabs.currentIndex() == 0:
                 ghost = [sp.value() for sp in self.spins]
+                path = self._joint_path(ghost)
             elif self.motion.currentIndex() == 1:
                 p = self._plan_l()
                 ghost = list(p.points[-1]) if p.ok else None
                 point = ([sp.value() for sp in self.xyz], p.ok)
+                path = np.asarray(p.points, float) if p.ok else None
                 self.lbl_ik.setText(f"Düz çizgi: {p.length:.0f} mm, ~{p.duration:.1f} sn" if p.ok else
                                     f"<span style='color:{theme.WARN}'>⚠ {p.reason}</span>")
             else:
                 r = self._solve_ik()
                 ghost = r.solution
                 point = ([sp.value() for sp in self.xyz], r.solution is not None)
+                path = self._joint_path(r.solution) if r.solution else None
                 self.lbl_ik.setText(self._ik_text(r))
+        self._show_path(path)
         self.viewer.set_ghost(ghost)
         if point is None:
             self.viewer.set_target_point(None)
         else:
             self.viewer.set_target_point(point[0], point[1])
+
+    def _joint_path(self, target) -> Optional[np.ndarray]:
+        """MoveJ yolu: eklem uzayında doğrusal ara pozlar (firmware de böyle gider)."""
+        if target is None:
+            return None
+        a = np.asarray(self.ctx.store.snapshot().angles, float)
+        b = np.asarray(target, float)
+        if np.max(np.abs(b - a)) < 0.2:
+            return None
+        t = np.linspace(0.0, 1.0, 60)[:, None]
+        return a + (b - a) * t
+
+    def _show_path(self, points) -> None:
+        """Yolu 3B'de şerit olarak çiz; yasak bölgeye giren noktaları kırmızı işaretle."""
+        if points is None or not len(points):
+            self.viewer.set_path(None)
+            self._path_warn = ""
+            return
+        m = self.ctx.ctl.model
+        pts = np.asarray(points, float)
+        tcp = m.fk_many(pts)[1]
+        hit = check_path(m, pts, m.obstacles, stride=max(1, len(pts) // 80))
+        self._path_warn = "" if hit is None else hit[1]
+        self.viewer.set_path(tcp, tcp[hit[0]][None, :] if hit is not None else None)
 
     def _ik_text(self, r) -> str:
         if r.solution is None:
@@ -529,7 +562,10 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         # hedef
         chk = v.check_move(s, [sp.value() for sp in self.spins])
         self.btn_go.setEnabled(chk.ok and not busy)
+        warn = getattr(self, "_path_warn", "")
         self.lbl_move.setText("" if chk.ok else f"⚠ {chk.reason}")
+        if chk.ok and warn:
+            self.lbl_move.setText(f"<span style='color:{theme.WARN}'>⚠ Yol çarpışıyor: {warn}</span>")
         base = v.check_move(s, s.angles)
         self.btn_ik.setEnabled(base.ok and not busy)
 
