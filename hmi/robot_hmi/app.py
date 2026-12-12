@@ -75,6 +75,9 @@ def main(argv=None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setStyle("Fusion")
+    # Fusion'ın varsayılan paleti AÇIK: QSS kuralı olmayan bir bileşen (ör. QTextBrowser gövdesi)
+    # açık zemin + açık metin alıp okunmaz hale geliyordu. Palet de koyuya çekilir.
+    app.setPalette(theme.dark_palette())
     app.setStyleSheet(theme.STYLESHEET)
     app.setWindowIcon(app_icon())
     win = MainWindow(store, ring, logbuf, ctl, events)

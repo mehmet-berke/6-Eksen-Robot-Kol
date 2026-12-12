@@ -8,8 +8,8 @@ import time
 from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
-                               QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSlider,
-                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSizePolicy,
+                               QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .. import faults
 from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
@@ -27,11 +27,9 @@ from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
 from .pages.record import RecordPage
 from .pages.settings import SettingsPage
-from .widgets import StatePill, StatusLed, label, vsep
+from .widgets import StatePill, StatusLed, label, set_css, set_role, vsep
 
 MOCK = "MOCK"
-LEVEL_COLOR = {"info": theme.TEXT_DIM, "ok": theme.OK_LED, "warn": theme.WARN, "error": theme.ALARM_HI}
-LEVEL_ICON = {"info": "check", "ok": "check", "warn": "alert", "error": "alert"}
 
 
 class GlobalKeyFilter(QObject):
@@ -58,6 +56,14 @@ class MainWindow(QMainWindow):
              ("record", "Kayıt"), ("events", "Olaylar"), ("calib", "Kalibrasyon"),
              ("settings", "Ayarlar"))
 
+    @classmethod
+    def index_of(cls, key: str) -> int:
+        """Sayfa anahtarından indeks: sayfa listesi değişince sabit sayı kaymasın."""
+        for i, (k, _) in enumerate(cls.PAGES):
+            if k == key:
+                return i
+        raise KeyError(key)
+
     def __init__(self, store: RobotStateStore, ring: RingBuffer, log: LogBuffer, ctl: RobotController,
                  events: EventBuffer | None = None):
         super().__init__()
@@ -78,7 +84,8 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(root)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        v.addWidget(self._build_topbar())
+        self.topbar = self._build_topbar()
+        v.addWidget(self.topbar)
         v.addWidget(self._build_alarmbar())
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -166,8 +173,8 @@ class MainWindow(QMainWindow):
 
     def set_auto_update(self, on: bool):
         self.prefs.setValue("update/auto", bool(on))
-        if not hasattr(self, "_update_timer"):            # servis henüz kurulmadı
-            return
+        if not hasattr(self, "_update_timer"):
+            return      # pencere henüz kurulurken Ayarlar sayfası sinyal gönderebiliyor
         if on:
             self._update_timer.start()
         else:
@@ -252,35 +259,38 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(16, 10, 16, 10)
-        h.setSpacing(14)
+        h.setContentsMargins(theme.SPACE_4, theme.SPACE_2, theme.SPACE_4, theme.SPACE_2)
+        h.setSpacing(theme.SPACE_2)
 
         logo = QLabel()
         logo.setPixmap(icons.app_icon().pixmap(34, 34))
         h.addWidget(logo)
-        b = QVBoxLayout()
+        self.brand = QWidget()
+        b = QVBoxLayout(self.brand)
+        b.setContentsMargins(0, 0, 0, 0)
         b.setSpacing(0)
         b.addWidget(label("Robot Kol", "brand"))
         b.addWidget(label("HMI · J1–J3", "brandsub"))
-        h.addLayout(b)
-        h.addWidget(vsep())
+        h.addWidget(self.brand)
+        self.brand_sep = vsep()
+        h.addWidget(self.brand_sep)
 
         self.port_combo = QComboBox()
-        self.port_combo.setFixedWidth(210)
+        self.port_combo.setMinimumWidth(110)
+        self.port_combo.setMaximumWidth(240)
+        self.port_combo.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.port_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.port_combo.setToolTip("Seri port (ESP32) veya MOCK simülatör")
         h.addWidget(self.port_combo)
         self.btn_connect = QPushButton("Bağlan")
         self.btn_connect.setObjectName("primary")
         self.btn_connect.setIcon(icons.icon("plug", theme.TEXT))
-        self.btn_connect.setMinimumWidth(140)
-        self.btn_connect.setFocusPolicy(Qt.NoFocus)
+        self.btn_connect.setMinimumWidth(104)
         self.btn_connect.clicked.connect(self._toggle_connect)
         h.addWidget(self.btn_connect)
         h.addWidget(vsep())
 
         self.pill = StatePill()
-        self.pill.setFixedSize(150, 30)
         h.addWidget(self.pill)
         leds = QVBoxLayout()
         leds.setSpacing(1)
@@ -288,9 +298,13 @@ class MainWindow(QMainWindow):
         self.led_home = StatusLed("Referans yok", small=True)
         self.led_tlm = StatusLed("Telemetri —", small=True)
         for led in (self.led_motor, self.led_home, self.led_tlm):
-            led.setMinimumWidth(150)
+            led.setMinimumWidth(112)
             leds.addWidget(led)
         h.addLayout(leds)
+        # Program çalışırken üst barda görünür çip (eskiden yalnız gezinme çubuğunun dibindeydi)
+        self.run_chip = label("", "badge")
+        self.run_chip.hide()
+        h.addWidget(self.run_chip)
         h.addStretch(1)
 
         sp = QVBoxLayout()
@@ -306,8 +320,9 @@ class MainWindow(QMainWindow):
         self.speed.setSingleStep(5)
         self.speed.setPageStep(10)
         self.speed.setValue(self.store.snapshot().speed_pct)
-        self.speed.setFixedWidth(170)
-        self.speed.setFocusPolicy(Qt.NoFocus)
+        self.speed.setMinimumWidth(110)
+        self.speed.setMaximumWidth(190)
+        self.speed.setAccessibleName("Hız çarpanı")
         self.speed.valueChanged.connect(self._on_speed)
         sp.addWidget(self.speed)
         self.lbl_speed_dev = label("", "faint")
@@ -315,37 +330,48 @@ class MainWindow(QMainWindow):
         h.addLayout(sp)
         self._on_speed(self.speed.value(), send=False)
 
+        h.addSpacing(theme.SPACE_2)
+        self.btn_help = QToolButton()
+        self.btn_help.setObjectName("nav")
+        self.btn_help.setText("Yardım")
+        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.TEXT, size=20))
+        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.btn_help.setFixedSize(56, 52)
+        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
+        self.btn_help.clicked.connect(lambda: self.show_help())
+        h.addWidget(self.btn_help)
+        self.btn_update = QPushButton("Güncelleme hazır")
+        self.btn_update.setObjectName("primary")
+        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
+                                   "yeniden açılır (programlar ve ayarlar korunur)")
+        self.btn_update.clicked.connect(self._update_clicked)
+        self.btn_update.hide()
+        h.addWidget(self.btn_update)
+        h.addSpacing(theme.SPACE_2)
+        h.addWidget(vsep())
+        h.addSpacing(theme.SPACE_3)
+
         self.btn_stop = QPushButton("STOP")
         self.btn_stop.setObjectName("stopbtn")
         self.btn_stop.setToolTip("Kontrollü duruş (rampayla). Programı da durdurur.")
-        self.btn_stop.setFocusPolicy(Qt.NoFocus)
         self.btn_stop.clicked.connect(self._stop)
         h.addWidget(self.btn_stop)
+        h.addSpacing(theme.SPACE_6)   # yanlış basmayı önlemek için E-STOP'tan uzak
         self.btn_estop = QPushButton("E-STOP\nEsc · Space")
         self.btn_estop.setObjectName("estop")
         self.btn_estop.setToolTip("Acil durdurma: anında durur, alarm kilitlenir (CLEAR FAULT gerekir)")
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
-        self.btn_update = QPushButton("Güncelleme hazır")
-        self.btn_update.setObjectName("primary")
-        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
-                                   "yeniden açılır (programlar ve ayarlar korunur)")
-        self.btn_update.setFocusPolicy(Qt.NoFocus)
-        self.btn_update.clicked.connect(self._update_clicked)
-        self.btn_update.hide()
-        h.addWidget(self.btn_update)
-        self.btn_help = QToolButton()
-        self.btn_help.setObjectName("nav")
-        self.btn_help.setText("Yardım")
-        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.ACCENT_HI, size=20))
-        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.btn_help.setFixedSize(60, 52)
-        self.btn_help.setFocusPolicy(Qt.NoFocus)
-        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
-        self.btn_help.clicked.connect(lambda: self.show_help())
-        h.addWidget(self.btn_help)
         return bar
+
+    def resizeEvent(self, ev):
+        # Üst barda E-STOP ve STOP hiçbir genişlikte kırpılmamalı: dar pencerede önce
+        # marka bloğu, sonra hız çarpanı etiketi küçülür.
+        super().resizeEvent(ev)
+        wide = self.width() >= 1180
+        self.brand.setVisible(wide)
+        self.brand_sep.setVisible(wide)
 
     def show_help(self, topic: str = ""):
         """Yardım penceresi (F1). Modal değil: açıkken robot sürülebilir, E-STOP çalışır."""
@@ -366,18 +392,18 @@ class MainWindow(QMainWindow):
         h.setContentsMargins(18, 8, 16, 8)
         h.setSpacing(12)
         self.alarm_icon = QLabel()
-        self.alarm_icon.setPixmap(icons.pixmap("alert", theme.ALARM_HI, 20))
+        self.alarm_icon.setPixmap(icons.pixmap("warning", theme.ALARM_TEXT, 20))
         h.addWidget(self.alarm_icon)
         self.alarm_text = QLabel("")
         self.alarm_text.setWordWrap(True)
         h.addWidget(self.alarm_text, 1)
         self.btn_alarm_more = QPushButton("Ayrıntılar")
-        self.btn_alarm_more.setFocusPolicy(Qt.NoFocus)
-        self.btn_alarm_more.clicked.connect(lambda: self._goto(4))
+        self.btn_alarm_more.setObjectName("onband")
+        self.btn_alarm_more.setToolTip("Olaylar sayfası: hata kodu, sebep ve çözüm")
+        self.btn_alarm_more.clicked.connect(lambda: self._goto(self.index_of("events")))
         h.addWidget(self.btn_alarm_more)
         self.btn_clear = QPushButton("CLEAR FAULT")
         self.btn_clear.setObjectName("danger")
-        self.btn_clear.setFocusPolicy(Qt.NoFocus)
         self.btn_clear.clicked.connect(lambda: self.ctx.report(self.ctl.clear_fault()))
         h.addWidget(self.btn_clear)
         self.alarmbar.hide()
@@ -402,8 +428,8 @@ class MainWindow(QMainWindow):
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
             b.setFixedSize(68, 60)
-            b.setFocusPolicy(Qt.NoFocus)
             b.setToolTip(f"{text}  (Ctrl+{i + 1})")
+            b.setAccessibleName(f"{text} sayfası")
             self.nav_group.addButton(b, i)
             v.addWidget(b, 0, Qt.AlignHCenter)
         self.nav_group.idClicked.connect(self._goto)
@@ -473,16 +499,19 @@ class MainWindow(QMainWindow):
         self.ctl.stop()
 
     def _on_speed(self, v: int, send: bool = True):
-        self.lbl_speed.setText(f"%{v}")
-        self.lbl_speed.setStyleSheet(f"color:{theme.WARN};" if v > 50 else "")
+        self.lbl_speed.setText(f"%{v}" + ("  YÜKSEK" if v > 50 else ""))
+        set_role(self.lbl_speed, "readout_warn" if v > 50 else "readout_sm")
         if send:
             self._speed_send.start()
 
     def _show_msg(self, level: str, text: str, secs: float = 8.0):
-        self.msg_icon.setPixmap(icons.pixmap(LEVEL_ICON.get(level, "check"), LEVEL_COLOR.get(level), 16))
-        self.msg_text.setText(text)
-        self.msg_text.setStyleSheet(f"color:{LEVEL_COLOR.get(level, theme.TEXT_DIM)};")
-        self._msg_until = time.monotonic() + secs
+        color, ic, prefix = theme.level_info(level)
+        self.msg_icon.setPixmap(icons.pixmap(ic, color, 16))
+        self.msg_text.setText(f"{prefix}: {text}" if level in ("warn", "error") else text)
+        set_css(self.msg_text, f"color:{color};")
+        self._msg_level = level
+        # Hata mesajı kendiliğinden solmaz: yenisi gelene kadar kalır.
+        self._msg_until = 0.0 if level == "error" else time.monotonic() + secs
 
     # ================================================================= bağlantı
     def _scan_ports(self):
@@ -551,22 +580,20 @@ class MainWindow(QMainWindow):
             self._show_msg(ev.level, ev.text)
         elif self._msg_until and time.monotonic() > self._msg_until:
             self._msg_until = 0.0
-            self.msg_text.setStyleSheet(f"color:{theme.TEXT_FAINT};")
+            set_css(self.msg_text, f"color:{theme.TEXT_FAINT};")
 
         # üst bar
         self.btn_connect.setText("Bağlantıyı kes" if s.connected else ("Bekleyin…" if self._busy_link else "Bağlan"))
         self.btn_connect.setEnabled(not self._busy_link)
-        self.btn_connect.setObjectName("" if s.connected else "primary")
-        self.btn_connect.style().unpolish(self.btn_connect)
-        self.btn_connect.style().polish(self.btn_connect)
+        set_role(self.btn_connect, "" if s.connected else "primary")
         self.port_combo.setEnabled(not s.connected and not self._busy_link)
         fsm = s.fsm
         if s.connected and s.tlm_stale and s.has_tlm:
-            fsm_text, fsm_col = "Telemetri yok", theme.ALARM
+            fsm_text, fsm_col = "Telemetri yok", theme.ALARM_HI
         elif s.connected and not s.has_tlm:
             fsm_text, fsm_col = "Cihaz bekleniyor…", theme.WARN
         else:
-            fsm_text, fsm_col = theme.STATE_INFO.get(fsm, (fsm, theme.TEXT))
+            fsm_text, fsm_col, _ = theme.state_info(fsm)
         self.pill.set_state(fsm_text, fsm_col)
         self.led_motor.set(theme.OK_LED if s.enabled else theme.IDLE_LED, "Motor açık" if s.enabled else "Motor kapalı")
         if not s.connected:
@@ -602,8 +629,13 @@ class MainWindow(QMainWindow):
 
         # gezinme rozeti
         st, idx, _, _ = self.ctl.runner.status()
-        self.nav_badge.setText({"RUNNING": f"▶ Program\nadım {idx + 1}", "PAUSED": "❚❚ Program\nduraklatıldı"}.get(st, ""))
-        self.nav_badge.setStyleSheet(f"color:{theme.ACCENT};" if st == "RUNNING" else f"color:{theme.WARN};")
+        chip = {"RUNNING": f"▶  PROGRAM · ADIM {idx + 1}", "PAUSED": "❚❚  PROGRAM DURAKLATILDI"}.get(st, "")
+        if chip != self.run_chip.text():
+            self.run_chip.setText(chip)
+            self.run_chip.setVisible(bool(chip))
+            set_role(self.run_chip, "badge_warn" if st == "PAUSED" else "badge")
+        self.nav_badge.setText({"RUNNING": f"▶ Program\nadım {idx + 1}",
+                                "PAUSED": "❚❚ Program\nduraklatıldı"}.get(st, ""))
 
         parts = [s.port or "bağlı değil"]
         if self.ctl.recorder.active:

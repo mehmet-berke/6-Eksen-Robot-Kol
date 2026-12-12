@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.7.0, firmware fw0.7, 353 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.8.0, firmware fw0.7, 393 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -16,7 +16,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
-- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Donanım beklenirken onaylanan dört kalem bitti (yörünge/kinematik, güvenlik/hata yönetimi, kayıt-analiz-dijital ikiz, doküman/kullanım kolaylığı); arayüz artık kendini GitHub yayınlarından günceller.
+- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Donanım beklenirken onaylanan dört kalem bitti (yörünge/kinematik, güvenlik/hata yönetimi, kayıt-analiz-dijital ikiz, doküman/kullanım kolaylığı); arayüz artık kendini GitHub yayınlarından günceller. Arayüz tasarım sistemi elden geçirildi (v1.8.0): token tabanlı tema, WCAG AA kontrast, tutarlı bileşenler, odak halkaları.
 - **Ölçümler için hazır araç:** arayüzdeki **Kalibrasyon** sayfası (Ctrl+6) redüktör oranını, eklem limitlerini, `l3` ve yanal ofseti adım adım ölçtürür; `l3` ve ofseti doğrudan ayar dosyasına yazar, diğerlerini rapora. Pin kılavuzu ve ilk enerji sırası uygulama içinde **F1** ile açılır.
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
@@ -120,6 +120,17 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Cihazın `BOOT` satırındaki sürüm artık durum deposunda tutuluyor (`snapshot().fw`).
 - [x] 26 yeni test: komut satırı ve ofset, ilerleme/çip ayrıştırma, iptal, hata çevirisi, manifest ve sha256 denetimi, profil listesinin `platformio.ini` ile kaymaması, ekransız arayüz senaryoları (kilitlenen butonlar, iptal, MOCK'ta geri bağlanmama).
 - Not: gerçek bir ESP32'ye hiç yüklenmedi (donanım yok); testler sahte süreçle koşuyor.
+
+**12 Aralık 2026: Arayüz tasarım sistemi (HMI v1.8.0)**
+- [x] Dört paralel incelemeyle 118 bulguluk UI/UX denetimi: kontrast, odak, tutarsız stiller, güvenlik etkisi.
+- [x] Token tabanlı tasarım sistemi (`theme.py`): 4/8 px ızgara, 6 tipografi adımı, tek kaynaklı durum renkleri, WCAG AA kontrast (en az 4.5:1 metin, 3:1 bileşen sınırı).
+- [x] `* { outline: none; }` ve 17 `setFocusPolicy(NoFocus)` kaldırıldı; klavye odak halkaları geri geldi. E-STOP/STOP ve jog butonları bilerek odaksız kaldı.
+- [x] Fusion paleti koyuya çekildi (`dark_palette()`): `QTextBrowser` ve tema dışı bileşenler artık okunur.
+- [x] Paylaşılan bileşenler: `Card`, `FieldRow`, `KeyValueGrid`, `StatePill`, `Toolbar`, `Segmented`, `badge()`, `empty_state()`, `icon_button()`, `hsep()`. Sayfa içi sert kodlanmış stiller kaldırıldı.
+- [x] Yedi sayfanın tamamı elden geçirildi: program sayfası boş durum/iki satır çalıştırma kartı/"Önizle" ikonu ayrıldı; izleme/kayıt grafiklerinde çizgi deseni ve gösterge; olaylarda alarm rozeti; kalibrasyon/ayarlarda onay diyalogları ve kaydedilmemiş değişiklik koruması; 3B ikiz renkleri token'a bağlandı; firmware kartında odak/ipucu.
+- [x] Üst bar dar pencerede (< 1180 px) marka bloğunu gizleyerek E-STOP taşmasını önler.
+- [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
+- [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
 
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
@@ -675,7 +686,7 @@ Kurallar:
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
-### Arayüz (v1.7)
+### Arayüz (v1.8)
 
 Sol gezinme çubuğu ile yedi sayfa (`Ctrl+1..7`). Üst bar ve alarm bandı her sayfada görünür.
 
@@ -813,6 +824,15 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
+**HMI v1.8.0 — 12 Aralık 2026**
+- Arayüz tasarım sistemi elden geçirildi: token tabanlı tema (`theme.py`), WCAG AA kontrast, odak
+  halkaları, tutarlı bileşenler (`Card`, `FieldRow`, `Toolbar` vb.), renk körü uyumlu grafik serisi.
+- Fusion paleti koyuya çekildi; `QTextBrowser` ve tema dışı bileşenler artık okunur.
+- Yedi sayfanın tamamı gözden geçirildi: program sayfasında boş durum ve iki satır çalıştırma kartı,
+  izleme/kayıtta çizgi deseni, olaylarda alarm rozeti, kalibrasyon/ayarlarda onay diyalogları.
+- Üst bar dar pencerede marka bloğunu gizleyerek E-STOP taşmasını önler.
+- 42 yeni tasarım testi (toplam 393).
+
 **HMI v1.7.0 — 12 Aralık 2026**
 - Bütün açık dallar tek dalda birleştirildi (yörünge/kinematik, güvenlik, kayıt-analiz, kalibrasyon,
   firmware düzeltmeleri, arayüzden firmware yükleme); 353 test geçiyor.
@@ -842,11 +862,11 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 353 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 393 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
 | `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
 
-Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.7.1 && git push --tags`.
+Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.8.0 && git push --tags`.
 
 **İlk yayın 12 Aralık 2026'da main'de çalıştı ve doğrulandı:** `dev` ön-sürümü `RobotHMI.exe`,
 `RobotHMI-Setup-1.7.0.exe` (66.9 MB) ve `latest.json` ile oluştu; manifestteki sürüm `1.7.0.1`

@@ -66,7 +66,9 @@ class CalibrationPage(Page):
 
         body = QHBoxLayout()
         self.steps = QListWidget()
-        self.steps.setFixedWidth(190)
+        self.steps.setMinimumWidth(150)
+        self.steps.setMaximumWidth(220)
+        self.steps.setAccessibleName("Kalibrasyon adımları")
         self.steps.addItems([f"{i + 1}. {t}" for i, t in enumerate(STEPS)])
         self.steps.setSelectionMode(QAbstractItemView.SingleSelection)
         self.steps.currentRowChanged.connect(self._goto)
@@ -81,7 +83,10 @@ class CalibrationPage(Page):
         nav = QHBoxLayout()
         self.hint = label("", "faint", wrap=True)
         self.b_prev = QPushButton("← Geri")
+        self.b_prev.setToolTip("Önceki adım")
         self.b_next = QPushButton("İleri →")
+        self.b_next.setObjectName("primary")
+        self.b_next.setToolTip("Sonraki adım")
         self.b_prev.clicked.connect(lambda: self.steps.setCurrentRow(max(0, self.stack.currentIndex() - 1)))
         self.b_next.clicked.connect(lambda: self.steps.setCurrentRow(
             min(len(STEPS) - 1, self.stack.currentIndex() + 1)))
@@ -189,7 +194,8 @@ class CalibrationPage(Page):
             self.lim_out.append(out)
         c.body.addLayout(g)
         b_clear = QPushButton("Ölçümleri sil")
-        b_clear.clicked.connect(self._limits_clear)
+        b_clear.setIcon(icons.icon("trash", theme.TEXT_DIM))
+        b_clear.clicked.connect(self._limits_clear_asked)
         c.body.addWidget(b_clear, 0, Qt.AlignLeft)
         c.body.addWidget(label(
             "Limitler de kodda sabittir (`MIN_DEG` / `MAX_DEG` ve `config.py` içindeki `JOINTS`); "
@@ -221,6 +227,12 @@ class CalibrationPage(Page):
         self.lim_out[idx].setText(limit_delta(res, idx) or "—")
         self.ctx.notify("ok", f"{key} {'alt' if which == 'min' else 'üst'} sınır {angle:+.2f}° kaydedildi")
         self._refresh_summary()
+
+    def _limits_clear_asked(self):
+        if self.cal.limits and not self.ctx.confirm(
+                "Limit ölçümlerini sil", "Kaydedilen eklem limiti ölçümleri silinsin mi?", "Sil", danger=True):
+            return
+        self._limits_clear()
 
     def _limits_clear(self):
         self.cal.limits.clear()
@@ -254,6 +266,7 @@ class CalibrationPage(Page):
         b_prev = QPushButton("Hesapla (önizleme)")
         b_prev.clicked.connect(self._lengths_preview)
         b_apply = QPushButton("Ayara yaz ve uygula")
+        b_apply.setToolTip("robot_config.json içindeki l3 ve yanal ofseti günceller")
         b_apply.setObjectName("primary")
         b_apply.setIcon(icons.icon("save", theme.TEXT))
         b_apply.clicked.connect(self._lengths_apply)
@@ -283,6 +296,11 @@ class CalibrationPage(Page):
                              "Uygulamak için 'Ayara yaz ve uygula'.")
 
     def _lengths_apply(self):
+        if not self.ctx.confirm("Ayara yaz",
+                                "Ölçülen l3 ve yanal ofset kinematik modele yazılacak; "
+                                "kayıtlı Kartezyen hedefler bu modelle yeniden yorumlanır. Devam?",
+                                "Yaz ve uygula"):
+            return
         try:
             l3, lat = self._lengths_values()
         except ValueError as e:
@@ -327,9 +345,13 @@ class CalibrationPage(Page):
         self.fit_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.fit_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.fit_table.setMinimumHeight(220)
+        self.fit_table.verticalHeader().setDefaultSectionSize(26)
+        self.fit_table.setAlternatingRowColors(True)
+        self.fit_table.setShowGrid(False)
         c.body.addWidget(self.fit_table, 1)
         row = QHBoxLayout()
         b_del = QPushButton("Seçili satırı sil")
+        b_del.setIcon(icons.icon("trash", theme.TEXT_DIM))
         b_del.clicked.connect(self._fit_del)
         b_run = QPushButton("Uyumu hesapla")
         b_run.clicked.connect(self._fit_run)
@@ -424,6 +446,7 @@ class CalibrationPage(Page):
         b_rep.setIcon(icons.icon("file", theme.TEXT))
         b_rep.clicked.connect(self._save_md)
         b_reset = QPushButton("Ölçümleri sıfırla")
+        b_reset.setIcon(icons.icon("trash", theme.TEXT_DIM))
         b_reset.clicked.connect(self._reset)
         row.addWidget(b_reset)
         row.addStretch(1)

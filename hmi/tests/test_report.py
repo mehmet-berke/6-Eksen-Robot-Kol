@@ -125,7 +125,9 @@ def test_help_markdown_covers_every_topic_and_current_limits():
     assert f"{GEAR_RATIO:g}:1" in md and "doğrulanmadı" in md
     for j in JOINTS:
         assert f"{j.min_deg:+.0f} … {j.max_deg:+.0f}°" in md
-    assert "Ctrl+1 … Ctrl+6" in md and "F1" in md
+    # Sayfa sayısı değişince yardım da değişmeli: beklenen aralık PAGES'ten üretilir.
+    from robot_hmi.ui.main_window import MainWindow
+    assert f"Ctrl+1 … Ctrl+{len(MainWindow.PAGES)}" in md and "F1" in md
 
 
 def test_help_warns_that_pins_are_unverified():

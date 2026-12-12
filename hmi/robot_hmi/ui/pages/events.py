@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
 from ... import faults
 from ...report import build_report, save_report
 from .. import icons, theme
-from ..widgets import Card, label
+from ..widgets import Card, badge, label
 from .base import Ctx, Page
 
-LEVEL = {"info": ("Bilgi", theme.TEXT_DIM), "ok": ("Tamam", theme.OK_LED),
-         "warn": ("Uyarı", theme.WARN), "error": ("Hata", theme.ALARM)}
+# Tür yalnızca renkle değil, işaretle de ayrılır (renk körlüğü ve siyah-beyaz çıktı).
+LEVEL = {"info": ("·  Bilgi", theme.TEXT_DIM), "ok": ("✓  Tamam", theme.OK_LED),
+         "warn": ("⚠  Uyarı", theme.WARN), "error": ("✕  Hata", theme.ALARM_HI)}
 
 
 class EventsPage(Page):
@@ -36,12 +37,15 @@ class EventsPage(Page):
         a = Card("Aktif alarmlar · kilitli")
         self.b_clear = QPushButton("CLEAR FAULT")
         self.b_clear.setObjectName("danger")
-        self.b_clear.setFocusPolicy(Qt.NoFocus)
+        self.b_clear.setToolTip("Kilitli alarmı temizler. Sebebi gidermeden temizlemek alarmı geri getirir.")
         self.b_clear.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.clear_fault()))
+        self.alarm_badge = badge("0", "ok")
+        a.add_header_widget(self.alarm_badge)
         a.add_header_widget(self.b_clear)
         self.alarms = QListWidget()
         self.alarms.setWordWrap(True)
-        self.alarms.setMaximumHeight(200)
+        self.alarms.setMinimumHeight(96)
+        self.alarms.setMaximumHeight(220)
         a.body.addWidget(self.alarms)
         ll.addWidget(a)
         e = Card("Olay geçmişi")
@@ -58,6 +62,7 @@ class EventsPage(Page):
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setShowGrid(False)
         self.table.setWordWrap(True)
+        self.table.verticalHeader().setDefaultSectionSize(26)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
@@ -69,10 +74,13 @@ class EventsPage(Page):
         c = Card("Seri konsol")
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
+        self.console.setAccessibleName("Seri konsol çıktısı")
+        self.console.setCenterOnScroll(True)
         self.console.setMaximumBlockCount(1500)
         c.body.addWidget(self.console, 1)
         row = QHBoxLayout()
         self.cmd = QLineEdit()
+        self.cmd.setAccessibleName("Seri komut")
         self.cmd.setPlaceholderText("Komut: STAT · SPEED 50 · MOVEJ 10 0 0 · EN 1 …  (Enter)")
         self.cmd.returnPressed.connect(self._send)
         row.addWidget(self.cmd, 1)
@@ -120,7 +128,9 @@ class EventsPage(Page):
                 items = (time.strftime("%H:%M:%S", time.localtime(ev.ts)), name, ev.text)
                 for c, v in enumerate(items):
                     it = QTableWidgetItem(v)
-                    if c == 1:
+                    if c == 0:
+                        it.setForeground(QColor(theme.TEXT_FAINT))
+                    elif c == 1:
                         it.setForeground(QColor(col))
                     self.table.setItem(r, c, it)
         key = tuple((a.code, a.text) for a in s.alarms)
@@ -139,4 +149,10 @@ class EventsPage(Page):
                 it.setForeground(QColor(theme.TEXT_FAINT))
                 it.setFlags(Qt.NoItemFlags)
                 self.alarms.addItem(it)
+        n = len(s.alarms)
+        self.alarm_badge.setText(str(n))
+        self.alarm_badge.setObjectName("badge_warn" if n else "badge_ok")
+        st = self.alarm_badge.style()
+        st.unpolish(self.alarm_badge)
+        st.polish(self.alarm_badge)
         self.b_clear.setEnabled(s.connected and s.latched)

@@ -6,11 +6,11 @@ VSVersionInfo(
     StringFileInfo([StringTable('041f04b0', [
       StringStruct('CompanyName', '6 Eksen Robot Kol'),
       StringStruct('FileDescription', 'Robot Kol HMI'),
-      StringStruct('FileVersion', '1.7.0'),
+      StringStruct('FileVersion', '1.8.0'),
       StringStruct('InternalName', 'RobotHMI'),
       StringStruct('OriginalFilename', 'RobotHMI.exe'),
       StringStruct('ProductName', 'Robot Kol HMI'),
-      StringStruct('ProductVersion', '1.7.0')])]),
+      StringStruct('ProductVersion', '1.8.0')])]),
     VarFileInfo([VarStruct('Translation', [0x041f, 1200])])
   ]
 )

@@ -5,15 +5,17 @@ import os
 import time
 
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QPushButton
 
 from ...config import JOINTS, data_dir
 from .. import icons, theme
-from ..widgets import Card, label
+from ..widgets import Card, label, set_css, set_role
 from .base import Ctx, Page
 
 WINDOWS = ((10, "10 sn"), (30, "30 sn"))
+# Eğriler yalnızca renkle ayrılmasın: her eklemin kendi çizgi deseni ve başlık işareti var.
+DASHES = ((None, "——"), ([6, 4], "– –"), ([2, 4], "····"))
 
 
 class MonitorPage(Page):
@@ -29,9 +31,9 @@ class MonitorPage(Page):
         stats = QHBoxLayout()
         stats.setSpacing(12)
         self.vals = []
-        for col, j in zip(theme.SERIES, JOINTS):
-            c = Card(f"{j.key} · {j.name}")
-            c.title.setStyleSheet(f"color:{col};")
+        for col, j, (_, glyph) in zip(theme.SERIES, JOINTS, DASHES):
+            c = Card(f"{glyph}  {j.key} · {j.name}")
+            set_css(c.title, f"color:{col};")
             v = label("—", "readout")
             c.body.addWidget(v)
             self.vals.append(v)
@@ -45,19 +47,20 @@ class MonitorPage(Page):
         g = Card("Eklem açıları")
         pg.setConfigOptions(antialias=True)
         self.plot = pg.PlotWidget(background=theme.BG2)
-        self.plot.showGrid(x=True, y=True, alpha=0.15)
+        self.plot.showGrid(x=True, y=True, alpha=theme.GRID_ALPHA)
         for ax in ("left", "bottom"):
-            self.plot.getAxis(ax).setTextPen(theme.TEXT_DIM)
-            self.plot.getAxis(ax).setPen(theme.BORDER_HI)
+            self.plot.getAxis(ax).setTextPen(theme.TEXT)
+            self.plot.getAxis(ax).setPen(theme.BORDER_STRONG)
         self.plot.setLabel("left", "derece", color=theme.TEXT_DIM)
         self.plot.setLabel("bottom", "saniye", color=theme.TEXT_DIM)
         self.plot.setMouseEnabled(False, False)
         self.plot.setMenuEnabled(False)
         self.plot.hideButtons()
-        leg = self.plot.addLegend(offset=(10, 8), labelTextColor=theme.TEXT_DIM)
-        leg.setBrush(pg.mkBrush(28, 32, 38, 200))
-        self.curves = [self.plot.plot(pen=pg.mkPen(col, width=2), name=f"{j.key} {j.name}")
-                       for col, j in zip(theme.SERIES, JOINTS)]
+        leg = self.plot.addLegend(offset=(10, 8), labelTextColor=theme.TEXT)
+        leg.setBrush(pg.mkBrush(QColor(theme.CARD)))
+        leg.setPen(pg.mkPen(QColor(theme.BORDER)))
+        self.curves = [self.plot.plot(pen=pg.mkPen(col, width=2, dash=dash), name=f"{j.key} {j.name}")
+                       for col, j, (dash, _) in zip(theme.SERIES, JOINTS, DASHES)]
         g.body.addWidget(self.plot, 1)
         self.root.addWidget(g, 1)
 
@@ -65,12 +68,14 @@ class MonitorPage(Page):
         rl = QGridLayout()
         self.b_rec = QPushButton("Kaydı başlat")
         self.b_rec.setIcon(icons.icon("record", theme.ALARM))
-        self.b_rec.setFocusPolicy(Qt.NoFocus)
+        self.b_rec.setToolTip("Telemetriyi CSV dosyasına yazar; Kayıt sayfasından geri oynatılır")
         self.b_rec.clicked.connect(self._toggle_rec)
         self.b_open = QPushButton("Klasörü aç")
         self.b_open.setIcon(icons.icon("folder", theme.TEXT_DIM))
-        self.b_open.setFocusPolicy(Qt.NoFocus)
-        self.b_open.clicked.connect(lambda: os.startfile(self._dir()) if hasattr(os, "startfile") else None)
+        self.b_open.clicked.connect(self._open_dir)
+        self.b_open.setEnabled(hasattr(os, "startfile"))
+        self.b_open.setToolTip(f"{self._dir()}" if hasattr(os, "startfile")
+                               else "Klasör açma yalnızca Windows'ta çalışır")
         self.rec_lbl = label("Kayıt kapalı. Telemetri 50 Hz olarak CSV'ye yazılır (ayrı thread).", "faint", wrap=True)
         rl.addWidget(self.b_rec, 0, 0)
         rl.addWidget(self.b_open, 0, 1)
@@ -78,6 +83,10 @@ class MonitorPage(Page):
         rl.setColumnStretch(2, 1)
         rec.body.addLayout(rl)
         self.root.addWidget(rec)
+
+    def _open_dir(self):
+        if hasattr(os, "startfile"):
+            os.startfile(self._dir())          # noqa: S606  (yalnızca Windows)
 
     def _dir(self):
         d = os.path.join(data_dir(), "recordings")
@@ -99,8 +108,10 @@ class MonitorPage(Page):
             self.ctx.notify("info", f"Kayıt başladı: {os.path.basename(path)}")
 
     def refresh(self, s):
+        live = s.connected and not s.tlm_stale
         for v, a in zip(self.vals, s.angles):
             v.setText(f"{a:+.2f}°" if s.connected else "—")
+            set_role(v, "readout" if live else "readout_dim")
         t = self.ctx.ctl.model.tcp(s.angles)
         self.tcp.setText(f"X {t[0]:+.0f}   Y {t[1]:+.0f}   Z {t[2]:+.0f}" if s.connected else "—")
         secs = WINDOWS[self.win.currentIndex()][0]
@@ -115,6 +126,6 @@ class MonitorPage(Page):
         if r.active:
             self.rec_lbl.setText(f"● Kaydediliyor: {os.path.basename(r.path)} · {r.rows} satır"
                                  + (f" · {r.dropped} düştü" if r.dropped else ""))
-            self.rec_lbl.setStyleSheet(f"color:{theme.ALARM_HI};")
+            set_role(self.rec_lbl, "alarmtext")
         else:
-            self.rec_lbl.setStyleSheet("")
+            set_role(self.rec_lbl, "faint")

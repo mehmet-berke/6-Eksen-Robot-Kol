@@ -16,7 +16,7 @@ from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import icons, theme
 from ..viewer3d import Viewer3D
-from ..widgets import Card, CartRow, JointRow, Segmented, label
+from ..widgets import Card, CartRow, JointRow, Segmented, hsep, label, set_css, set_role
 from .base import Ctx, Page
 
 STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
@@ -30,7 +30,7 @@ class SetupStep(QWidget):
         lay.setContentsMargins(0, 2, 0, 2)
         lay.setSpacing(10)
         self.badge = QLabel(str(num))
-        self.badge.setFixedSize(24, 24)
+        self.badge.setFixedSize(26, 26)
         self.badge.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.badge)
         v = QVBoxLayout()
@@ -42,14 +42,12 @@ class SetupStep(QWidget):
         lay.addLayout(v, 1)
         self.btn = QPushButton(action)
         self.btn.setObjectName("primary")
-        self.btn.setFocusPolicy(Qt.NoFocus)
         col = QVBoxLayout()
         col.setSpacing(6)
         col.addWidget(self.btn)
         self.btn2 = None
         if action2:
             self.btn2 = QPushButton(action2)
-            self.btn2.setFocusPolicy(Qt.NoFocus)
             col.addWidget(self.btn2)
         lay.addLayout(col)
         self._state = None
@@ -61,16 +59,18 @@ class SetupStep(QWidget):
             return
         self._state = st
         if done:
-            self.badge.setPixmap(icons.pixmap("check", theme.OK_LED, 14, 2.6))
-            self.badge.setStyleSheet(f"background:rgba(63,179,127,40);border:1px solid {theme.OK_LED};"
-                                     "border-radius:12px;")
+            self.badge.setPixmap(icons.pixmap("check", theme.OK_LED, 14))
+            set_css(self.badge, f"background:{theme.OK_DK};border:1px solid {theme.OK_LED};"
+                                f"border-radius:13px;")
+            self.badge.setAccessibleName(f"{self.num}. adım tamam")
         else:
             self.badge.setPixmap(icons.pixmap("check", "transparent", 1))
             self.badge.setText(str(self.num))
-            col = theme.ACCENT if current else theme.BORDER_HI
-            self.badge.setStyleSheet(f"border:1px solid {col};border-radius:12px;font-weight:700;"
-                                     f"color:{theme.TEXT if current else theme.TEXT_FAINT};")
-        self.title.setStyleSheet(f"color:{theme.TEXT_DIM if done else theme.TEXT};font-weight:600;")
+            col = theme.ACCENT if current else theme.BORDER
+            set_css(self.badge, f"border:1px solid {col};border-radius:13px;font-weight:700;"
+                                f"color:{theme.TEXT if current else theme.TEXT_FAINT};")
+            self.badge.setAccessibleName(f"{self.num}. adım" + (" (sıradaki)" if current else ""))
+        set_css(self.title, f"color:{theme.TEXT_DIM if done else theme.TEXT};font-weight:600;")
         self.btn.setVisible(current and not done)
         if self.btn2:
             self.btn2.setVisible(current and not done)
@@ -95,10 +95,14 @@ class ControlPage(Page):
 
         # ---- 3B
         vcard = Card("3B dijital ikiz")
+        self.chk_ghost = QCheckBox("Hedefi önizle")
+        self.chk_ghost.setChecked(True)
+        self.chk_ghost.setToolTip("Hedef poz ve planlanan yol 3B görünümde gösterilir")
+        vcard.add_header_widget(self.chk_ghost)
         self.viewer = Viewer3D(ctx.ctl.model)
         vcard.body.addWidget(self.viewer, 1)
         vcard.body.addWidget(label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
-                                   "çift tık: sıfırla", "faint"))
+                                   "çift tık: sıfırla", "faint", wrap=True))
         split.addWidget(vcard)
 
         # ---- sağ sütun
@@ -123,24 +127,35 @@ class ControlPage(Page):
         self.steps = [
             SetupStep(1, "Bağlan", "Port seçip bağlanın (donanımsız deneme: MOCK).", "Bağlan"),
             SetupStep(2, "Motorları aç", "Sürücülere enerji verilir, eklemler tork tutar.", "Motorları aç"),
-SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Burayı home yap"),
+            SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.",
+                      "Kol home'da — referansı al", "Bulunduğu pozu home yap"),
         ]
         for st in self.steps:
             self.setup.body.addWidget(st)
+        # Kart gizlenince alttaki kartlar yukarı zıplıyordu: yerine tek satırlık özet kalır.
+        self.ready_line = label("", "oktext")
+        self.ready_line.hide()
         self.steps[0].btn.clicked.connect(self._connect_cb)
         self.steps[1].btn.clicked.connect(lambda: self._set_enable(True))
         self.steps[2].btn.clicked.connect(self._at_home)
         self.steps[2].btn2.clicked.connect(self._set_home)
         cl.addWidget(self.setup)
+        cl.addWidget(self.ready_line)
 
         # jog
         jog = Card("Jog")
-        self.jog_frame = Segmented(["Eklem", "XYZ"])
+        self.jog_frame = Segmented(["Eklem", "XYZ"], name="Jog çerçevesi")
         self.jog_frame.changed.connect(self._jog_frame_changed)
         jog.add_header_widget(self.jog_frame)
-        self.jog_mode = Segmented(["Basılı tut", "0.1°", "1°", "5°"])
+        self.jog_mode = Segmented(["Basılı tut", "0.1°", "1°", "5°"], name="Jog adımı")
         self.jog_mode.changed.connect(self._jog_mode_changed)
-        jog.add_header_widget(self.jog_mode)
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(theme.SPACE_2)
+        mode_row.addWidget(label("ADIM", "h"))
+        mode_row.addWidget(self.jog_mode)
+        mode_row.addStretch(1)
+        jog.body.addLayout(mode_row)
+        jog.body.addWidget(hsep())
         self.rows = []
         for i, j in enumerate(JOINTS):
             row = JointRow(j)
@@ -166,8 +181,6 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
 
         # eksen ve referans işlemleri
         act = Card("Sürücü")
-        ag = QGridLayout()
-        ag.setSpacing(8)
         self.btn_enable = QPushButton("Motorları aç")
         self.btn_enable.setIcon(icons.icon("power", theme.TEXT_DIM))
         self.btn_enable.clicked.connect(lambda: self._set_enable(not ctx.store.snapshot().enabled))
@@ -186,27 +199,28 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.btn_last.setIcon(icons.icon("home", theme.TEXT_DIM))
         self.btn_last.clicked.connect(self._zero_last)
         self.btn_last.hide()
-        for b in (self.btn_enable, self.btn_zero, self.btn_home, self.btn_teach, self.btn_last):
-            b.setFocusPolicy(Qt.NoFocus)
-        ag.addWidget(self.btn_enable, 0, 0)
-        ag.addWidget(self.btn_zero, 0, 1)
-        ag.addWidget(self.btn_last, 2, 0, 1, 2)
-        ag.addWidget(self.btn_home, 1, 0)
-        ag.addWidget(self.btn_teach, 1, 1)
-        act.body.addLayout(ag)
+        row1 = QHBoxLayout()
+        row1.setSpacing(theme.SPACE_2)
+        row1.addWidget(self.btn_enable, 1)
+        row1.addWidget(self.btn_zero, 1)
+        row2 = QHBoxLayout()
+        row2.setSpacing(theme.SPACE_2)
+        row2.addWidget(self.btn_home, 1)
+        row2.addWidget(self.btn_teach, 1)
+        act.body.addLayout(row1)
+        act.body.addLayout(row2)
+        act.body.addWidget(self.btn_last)
         cl.addWidget(act)
 
         # hedef sekmeleri
         mv = Card("Hedefe git")
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_joint_tab(), "Eklem · MoveJ")
-        self.tabs.addTab(self._build_cart_tab(), "Kartezyen · IK")
+        self.tabs.addTab(self._build_joint_tab(), "Eklem hedefi")
+        self.tabs.addTab(self._build_cart_tab(), "Kartezyen hedef")
         self.tabs.currentChanged.connect(lambda _: self._update_preview())
         mv.body.addWidget(self.tabs)
-        self.chk_ghost = QCheckBox("Hedefi 3B'de önizle")
-        self.chk_ghost.setChecked(True)
+        # Etkisi soldaki 3B kartında olduğu için onay kutusu oraya taşındı.
         self.chk_ghost.toggled.connect(lambda _: self._update_preview())
-        mv.body.addWidget(self.chk_ghost)
         cl.addWidget(mv)
         cl.addStretch(1)
 
@@ -247,6 +261,7 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.btn_go.setObjectName("primary")
         self.btn_go.setIcon(icons.icon("play", theme.TEXT))
         self.btn_go.clicked.connect(self._do_move)
+        g.setColumnMinimumWidth(2, 110)
         g.addWidget(b1, N_JOINTS, 0, 1, 2)
         g.addWidget(self.btn_go, N_JOINTS, 2)
         self.lbl_move = label("", "faint", wrap=True)
@@ -262,8 +277,8 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         m = self.ctx.ctl.model
         reach = m.max_reach() + abs(m.a1) + m.h1
         self.xyz = []
-        for i, ax in enumerate("XYZ"):
-            g.addWidget(label(ax, "dim"), i, 0)
+        for i, (ax, nm) in enumerate((("X", "ileri"), ("Y", "sol"), ("Z", "yukarı"))):
+            g.addWidget(label(f"{ax}  ({nm}+)", "dim"), i, 0)
             sp = self._spin(-reach, reach, 0, " mm", 5.0)
             self.xyz.append(sp)
             g.addWidget(sp, i, 1, 1, 2)
@@ -284,6 +299,7 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self.btn_ik.setObjectName("primary")
         self.btn_ik.setIcon(icons.icon("play", theme.TEXT))
         self.btn_ik.clicked.connect(self._do_ik)
+        g.setColumnMinimumWidth(2, 110)
         g.addWidget(bt, 5, 0, 1, 2)
         g.addWidget(self.btn_ik, 5, 2)
         self.lbl_ik = label("", "faint", wrap=True)
@@ -312,14 +328,14 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
                 ghost = list(p.points[-1]) if p.ok else None
                 point = ([sp.value() for sp in self.xyz], p.ok)
                 path = np.asarray(p.points, float) if p.ok else None
-                self.lbl_ik.setText(f"Düz çizgi: {p.length:.0f} mm, ~{p.duration:.1f} sn" if p.ok else
-                                    f"<span style='color:{theme.WARN}'>⚠ {p.reason}</span>")
+                self._set_note(self.lbl_ik, f"Düz çizgi: {p.length:.0f} mm, ~{p.duration:.1f} sn" if p.ok
+                               else f"⚠ {p.reason}", warn=not p.ok)
             else:
                 r = self._solve_ik()
                 ghost = r.solution
                 point = ([sp.value() for sp in self.xyz], r.solution is not None)
                 path = self._joint_path(r.solution) if r.solution else None
-                self.lbl_ik.setText(self._ik_text(r))
+                self._set_note(self.lbl_ik, self._ik_text(r), warn=r.solution is None)
         self._show_path(path)
         self.viewer.set_ghost(ghost)
         if point is None:
@@ -351,9 +367,16 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         self._path_warn = "" if hit is None else hit[1]
         self.viewer.set_path(tcp, tcp[hit[0]][None, :] if hit is not None else None)
 
+    @staticmethod
+    def _set_note(lbl, text: str, warn: bool = False):
+        """Bilgi/uyarı satırı: renk satır içi span yerine tema rolünden gelir."""
+        if lbl.text() != text:
+            lbl.setText(text)
+        set_role(lbl, "warntext" if warn else "faint")
+
     def _ik_text(self, r) -> str:
         if r.solution is None:
-            return f"<span style='color:{theme.WARN}'>⚠ {r.reason}</span>"
+            return f"⚠ {r.reason}"
         e = {"up": "dirsek yukarı", "down": "dirsek aşağı"}.get(r.elbow, "")
         return "Çözüm: " + "   ".join(f"{j.key} {a:+.1f}°" for j, a in zip(JOINTS, r.solution)) + f"   ({e})"
 
@@ -392,7 +415,7 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
                 self._track_goal(list(p.points[-1]))
             return
         r = self._solve_ik()
-        self.lbl_ik.setText(self._ik_text(r))
+        self._set_note(self.lbl_ik, self._ik_text(r), warn=r.solution is None)
         if r.solution is None:
             self.ctx.notify("warn", f"IK: {r.reason}")
             return
@@ -439,6 +462,11 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         tgt = list(s.angles)
         tgt[i] = max(j.min_deg, min(j.max_deg, tgt[i] + d * STEP_SIZES[self.jog_mode.index()]))
         self.ctx.report(self.ctx.ctl.move_j(tgt))
+
+    @property
+    def driving(self) -> bool:
+        """Herhangi bir jog düğmesi basılı mı (dead-man akıyor mu)."""
+        return any(r.driving for r in self.rows + self.cart_rows)
 
     def release_all(self):
         for r in self.rows + self.cart_rows:
@@ -511,6 +539,9 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
         cur = next((i for i, d in enumerate(done) if not d), None)
         self.setup.setVisible(cur is not None)
+        self.ready_line.setVisible(cur is None)
+        if cur is None:
+            self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans alındı")
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
         self.steps[0].btn.setEnabled(not s.connected)
@@ -559,11 +590,14 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
             hint = sing + "."
         else:
             hint = "Bırakınca durur. Limit ve zemin koruması etkin."
-        self.jog_hint.setText(hint)
-        self.jog_hint.setStyleSheet(f"color:{theme.WARN};" if s.connected and s.enabled and (not s.homed or (xyz and sing)) else "")
+        if self.driving:                        # dead-man geri bildirimi: komut aktığı görünsün
+            hint = "Sürülüyor — bırakınca durur."
+        self._set_note(self.jog_hint, hint,
+                       warn=s.connected and s.enabled and (not s.homed or (xyz and sing)))
 
         # sürücü
         self.btn_enable.setText("Motorları kapat" if s.enabled else "Motorları aç")
+        set_role(self.btn_enable, "" if s.enabled else "primary")
         self.btn_enable.setEnabled(v.check_enable(s, not s.enabled).ok and not busy)
         self.btn_zero.setEnabled(s.homed and zero_ok and not busy)      # referans yokken rehberdeki düğmeler kullanılır
         home = self.ctx.ctl.model.home
@@ -584,9 +618,12 @@ SetupStep(3, "Home", "Kolu jog ile home pozuna getirin.", "Kol home'da", "Buray�
         chk = v.check_move(s, [sp.value() for sp in self.spins])
         self.btn_go.setEnabled(chk.ok and not busy)
         warn = getattr(self, "_path_warn", "")
-        self.lbl_move.setText("" if chk.ok else f"⚠ {chk.reason}")
-        if chk.ok and warn:
-            self.lbl_move.setText(f"<span style='color:{theme.WARN}'>⚠ Yol çarpışıyor: {warn}</span>")
+        if not chk.ok:
+            self._set_note(self.lbl_move, f"⚠ {chk.reason}", warn=True)
+        elif warn:
+            self._set_note(self.lbl_move, f"⚠ Yol çarpışıyor: {warn}", warn=True)
+        else:
+            self._set_note(self.lbl_move, "")
         base = v.check_move(s, s.angles)
         self.btn_ik.setEnabled(base.ok and not busy)
 
