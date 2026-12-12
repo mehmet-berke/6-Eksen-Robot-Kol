@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (12 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.5.0, firmware fw0.6, 211 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.5.0, firmware fw0.6, 218 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -44,8 +44,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Inno Setup betiği (`hmi/installer/RobotHMI.iss`) ve tek tıkla derleme (`hmi/build_installer.bat`).
 - [x] Kurulum yöneticilik sormaz, Başlat menüsüne normal ve **MOCK** kısayolu koyar, Program Ekle/Kaldır'da görünür.
 - [x] Kaldırma, kaydedilmiş programları ve ölçülmüş ayarları varsayılan olarak **silmez**; sorar.
-- [x] Betiğin repoyla kayması 9 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi).
-- Not: paket **derlenip denenmedi**; Inno Setup yalnızca Windows'ta çalışır, derlemeyi Berke yapacak.
+- [x] Betiğin repoyla kayması 16 testle denetleniyor (sürüm, dosya yolları, bayrak, kullanıcı verisi, .bat hata blokları).
+- [x] Paket gerçek Windows'ta derlendi: ISCC 6.7.3 uyarısız geçti, `RobotHMI-Setup-1.3.0.exe` ~62 MiB.
+- [x] Gerçek denemede çıkan iki hata düzeltildi: (1) betik Inno Setup'ı winget'in bıraktığı
+      `%LOCALAPPDATA%\Programs` yolunda aramıyordu; (2) `.bat` hata blokları `^&` kaçışı yüzünden
+      hiç çalışmıyordu, yani "testler geçmezse exe üretilmez" güvencesi sahteydi.
 
 **12 Aralık 2026: Program editöründe geri al/yinele (HMI v1.3.0)**
 - [x] Her düzenleme (nokta ekle, bekleme ekle, sırala, düzenle, sil, program adı) geri alınır ve yinelenir.
@@ -67,7 +70,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Uygulama içi yardım (**F1**): başlarken, güvenlik, pin kılavuzu ve ilk enerji sırası, kalibrasyon, komutlar, kısayollar, sorun giderme tablosu.
 - [x] Olaylar sayfasından tek tıkla **Markdown rapor**: sürüm, durum, kinematik model, kalibrasyon ve olay geçmişi tek dosyada (`reports\` klasörü).
 - [x] GitHub Actions: her itmede testler (Linux + Windows) ve dört firmware profilinin derlenmesi; etiketle Windows exe ve kurulum paketi.
-- [x] 55 yeni test (toplam 211): kalibrasyon matematiği, rapor, yardım metninin firmware pin haritasıyla tutarlılığı, sihirbazın arayüz akışı.
+- [x] 55 yeni test (toplam 218): kalibrasyon matematiği, rapor, yardım metninin firmware pin haritasıyla tutarlılığı, sihirbazın arayüz akışı.
 
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
@@ -650,7 +653,7 @@ hmi/robot_hmi/
   recorder.py     Asenkron CSV kaydı
   ui/             main_window, help (F1), pages/ (control, program, monitor, events, calibration,
                   settings), widgets, icons, viewer3d
-hmi/tests/        pytest (211): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
+hmi/tests/        pytest (218): protokol, kuyruk, mock, safety, IK, controller, program, UI (ekransız),
                   firmware simülasyonu, uçtan uca (fwsim.py + test_endtoend.py), kurulum betiği,
                   kalibrasyon, rapor, yardım metni, GitHub Actions betikleri
 hmi/installer/    Windows kurulum paketi betiği (RobotHMI.iss, Inno Setup 6)
@@ -668,7 +671,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 - Kalibrasyon sayfası: redüktör oranı, eklem limitleri, `l3` / yanal ofset, çok noktalı uyum.
 - Uygulama içi yardım (F1) ve Olaylar sayfasından Markdown rapor.
 - GitHub Actions: her itmede testler ve firmware derlemesi; etiketle Windows paketi.
-- 211 test (önceki sürümde 156).
+- 218 test (önceki sürümde 163).
 
 **HMI v1.4.0 — 12 Aralık 2026** (ayrı dal, PR #4)
 - Güvenlik ve hata yönetimi: sürücü hatası izleme, güç kesintisi sonrası kurtarma, hata kodu kataloğu.
@@ -686,7 +689,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 211 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 218 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | `v*` etiketi ya da elle çalıştırma | Testleri koşar, `RobotHMI.exe` ve kurulum paketini üretir; etiketle Releases'e yükler |
 
 Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.5.0 && git push --tags`.
