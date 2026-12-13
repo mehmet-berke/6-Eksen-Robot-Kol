@@ -115,6 +115,7 @@ class RobotController:
         self._run_t = 0.0
         self._fault_t = 0.0
         self._connect_t = now
+        self._boot_seen = False
 
     @property
     def model(self) -> KinematicModel:
@@ -436,7 +437,7 @@ class RobotController:
         if now - self._last_tlm_rx > 1.0 and now >= self._next_tlm_req:
             self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))         # telemetri yok: yeniden iste
             self._next_tlm_req = now + 1.0
-        if now >= self._next_hb:
+        if now >= self._next_hb and self._boot_seen:
             self._tx.put(pr.P1, pr.heartbeat())
             self._next_hb = now + HB_PERIOD_S
         self.runner.tick()
@@ -468,9 +469,15 @@ class RobotController:
         if msg is None:
             return
         if msg.kind == "TLM":
+            self._boot_seen = True
             self._on_tlm(msg.tlm)
             return
         self.log.add(f"← {line.strip()}")
+        if msg.kind in ("BOOT", "LAST"):
+            self._boot_seen = True
+        if msg.kind == "ALARM" and not self._boot_seen:
+            self.log.add(f"  (eski alarm yoksayıldı: henüz BOOT/TLM gelmedi)")
+            return
         if msg.kind == "ALARM":
             code, _, detail = msg.text.partition(" ")
             text = alarm_text(code, detail)

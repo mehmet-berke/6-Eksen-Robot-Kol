@@ -50,6 +50,9 @@ class SerialTransport(ITransport):
         import serial
         try:
             self._ser = serial.Serial(self._port, self._baud, timeout=0, write_timeout=0.2)
+            time.sleep(0.05)
+            self._ser.reset_input_buffer()
+            self._rx = b""
         except (serial.SerialException, OSError, ValueError) as e:
             raise TransportError(str(e)) from e
 
