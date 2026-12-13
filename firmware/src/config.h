@@ -99,6 +99,26 @@ static_assert(DIAG_PIN[0] < 48 && DIAG_PIN[1] < 48 && DIAG_PIN[2] < 48,
 constexpr uint32_t DIAG_DEBOUNCE_MS = 20;
 
 // ---------------------------------------------------------------
+// BOŞTA SÜRÜCÜ BIRAKMA (fw0.10)
+// ---------------------------------------------------------------
+// TMC2209 PDN pini 3V3'te: sürücünün kendi duruş akımı düşürmesi kapalı, UART da yok. Bu yüzden
+// firmware akımı azaltamaz; yapabildiği tek şey boşta kalan eklemin EN'ini bırakmak (akım 0,
+// cızırtı ve ısınma durur, tutma torku da sıfır). Hareket komutu gelince EN önce açılır, sonra adım.
+// Sürücü EN kapalıyken mikroadım sayacını korur: açılınca rotor aynı konumda enerjilenir,
+// referans silinmez (en kötü ±1 tam adım = 0.05° çıkış).
+// J2 ve J3 yerçekimi yükü taşır: bırakılırsa kol düşebilir ve referans bozulur. Varsayılan KAPALI.
+// Kalıcı çözüm donanımda: PDN'i GND'ye bağla (duruşta akım ~yarıya iner, üç eklem de tutar).
+// Varsayılan firmware'de KAPALI (eski davranış aynen). "Akım test yazılımı" profili açar:
+// `pio run -e esp32dev-akim-test -t upload` (IDLE_RELEASE_MS=2000).
+#ifndef IDLE_RELEASE_MS
+#define IDLE_RELEASE_MS 0                     // hareketsiz bu kadar ms sonra bırak; 0 = özellik kapalı
+#endif
+#ifndef IDLE_RELEASE_MASK
+#define IDLE_RELEASE_MASK 0b001               // bit0 = J1, bit1 = J2, bit2 = J3 (ÖNERİ: yalnız J1)
+#endif
+constexpr uint32_t IDLE_WAKE_MS = 2;          // EN açıldıktan sonra ilk adıma kadar bekleme
+
+// ---------------------------------------------------------------
 // GÜÇ KESİNTİSİ SONRASI (NVS'e son poz)
 // ---------------------------------------------------------------
 constexpr uint32_t POSE_SAVE_MS  = 5000;   // duruşta en sık bu aralıkla yazılır (flash ömrü)
