@@ -96,7 +96,11 @@ def parse_release(rel: dict, channel: str, manifest: dict | None = None) -> Upda
         name, url = a.get("name"), a.get("browser_download_url")
         if name and url:
             assets[name] = url
-    setup = next((assets[n] for n in assets if SETUP_RE.match(n)), "")
+    # Birden fazla setup exe varsa manifest'teki SHA256 anahtarına uyanı tercih et
+    setup_matches = [n for n in assets if SETUP_RE.match(n)]
+    sha_keys = set((manifest or {}).get("sha256") or {})
+    setup_name = next((n for n in setup_matches if n in sha_keys), setup_matches[0] if setup_matches else "")
+    setup = assets.get(setup_name, "")
     man = manifest or {}
     version = str(man.get("version") or rel.get("tag_name") or "").lstrip("vV")
     sha = {str(k): str(v).lower() for k, v in (man.get("sha256") or {}).items()}
@@ -113,7 +117,10 @@ def check(channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http
         rel = json.loads(fetch(release_url(channel)).decode("utf-8"))
     except UpdateError:
         raise
-    except Exception as e:                                        # ağ, JSON, 404 hepsi aynı mesaj
+    except Exception as e:                                        # ağ, JSON, 404
+        if channel == "stable" and "404" in str(e):
+            raise UpdateError("kararlı yayın bulunmadı — Ayarlar > Güncellemeler'den "
+                              "kanalı 'Geliştirme' yapın") from e
         raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e})") from e
     manifest = None
     for a in rel.get("assets") or []:

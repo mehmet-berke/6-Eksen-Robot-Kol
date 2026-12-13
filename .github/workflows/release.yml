@@ -127,6 +127,18 @@ jobs:
             hmi/latest.json
             hmi/robot_hmi/assets/firmware/*
           body: "Sürüm notları: CLAUDE.md > Sürüm notları bölümü."
+      - name: Eski dev dosyalarını temizle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Eski sürümün Setup exe'si kalmasın (adı sürüme göre değişir)
+          $ids = gh api repos/${{ github.repository }}/releases/tags/dev --jq '.assets[].id' 2>$null
+          foreach ($id in $ids) {
+            gh api -X DELETE repos/${{ github.repository }}/releases/assets/$id 2>$null
+          }
+        shell: pwsh
+        continue-on-error: true
       - name: Geliştirme yayını (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
