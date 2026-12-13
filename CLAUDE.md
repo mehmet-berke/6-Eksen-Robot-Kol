@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.9, 440 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.10, 447 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -132,6 +132,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
 - [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
 
+**13 Aralık 2026: Akım test yazılımı, boşta sürücü bırakma (fw0.10)**
+- [x] Belirti: motorlar dururken cızırtı, arada rastgele duran motor. Sebep: `PDN` 3V3'te, TMC2209'un duruş akımı düşürmesi kapalı; sürücü dururken tam akım verir, ısınır ve aşırı sıcaklıkta kendini kapatabilir.
+- [x] UART bağlı olmadığı için firmware akımı **düşüremez**; boşta kalan eklemin `EN`'ini bırakabilir (akım 0).
+- [x] Kullanıcının isteğiyle **ayrı imaj**: varsayılan firmware eskisi gibi (tork hep tutulur). Yeni davranış **Akım test yazılımı** profilinde: `esp32dev-akim-test` (`IDLE_RELEASE_MS=2000`, yalnız J1). Ayarlar > Firmware yükleme kartında bu adla seçilir; `BOOT robot-kol fw0.10 akim-test` satırıyla kendini belli eder.
+- [x] Hareket komutu (`JOG`, `JOGV`, `MOVEJ`, `TRUN`, joystick) gelince bırakılmış sürücü **önce** açılır, sonra adım verilir. Referans korunur (sürücü mikroadım sayacını tutar). Protokol ve telemetri değişmedi: `en=1` kalır.
+- [x] J2/J3 varsayılan kapalı: yerçekimi yükü taşırlar, bırakılırsa kol düşer. Onlar için kalıcı çözüm donanımda (`PDN` → GND).
+- [x] Simülasyon sürücü kapalıyken adım verilirse `SIMERR` yazar; tüm senaryolar bunu hata sayar. 7 yeni test (beş profilin derlenmesi dahil).
+
 **13 Aralık 2026: Pin haritası kullanıcının kablolamasına göre (fw0.9)**
 - [x] STEP J1/J2/J3 = 25/14/18, DIR = 26/13/19, EN her sürücüye ayrı = 27/33/21 (eskiden ortak GPIO13). Joystick X/Y/SW = 34/35/32; X henüz kullanılmıyor.
 - [x] Her EN hattına ayrı 10 kΩ pull-up (R1–R3). GPIO14 açılışta kısa PWM verir; pull-up yoksa J2 açılışta adım atabilir.
@@ -222,7 +230,7 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.9'u yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.9` görünmeli.
+- [ ] (K) fw0.10'u yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.10` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
 - [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
@@ -342,6 +350,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 - Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez, böylece basınca bağlantı ve alarm bilgisi korunur. 2. kontak GPIO4'e gider.
 - ESP32, HMI kullanılırken USB'den beslenir. USB ile LM2596 aynı anda beslemesin: USB takılıyken **JP1 sökülü** (bazı kartlarda koruma diyodu yok).
 - TMC2209: `MS1`, `MS2`, `PDN` → VIO (3.3 V). PDN yüksek: dururken akım düşürme kapalı, tutma torku korunur (motor daha çok ısınır).
+- **Öneri (cızırtı/ısınma görülürse):** `PDN`'i GND'ye bağla. Sürücü dururken akımı kendisi yarının biraz üstüne indirir, duruş ısısı üçte birin altına düşer; üç eklem de tutmaya devam eder (38.4:1 redüktör tutma torkunu çarpar). UART'a geçilirse aynı pin UART olur ve akım firmware'den ayarlanır. Bu değişiklik yapılana kadar akım test yazılımı yalnızca J1'i boşta bırakır.
 - Her `EN` hattına ayrı 10 kΩ pull-up (3V3): ESP32 açılırken sürücüler kapalı kalır (J2'nin STEP'i GPIO14 açılışta PWM verir).
 - Önce 24 V, sonra HMI'dan **Motorları aç**. VIO varken VM yoksa sürücüler etkinleştirilmemeli.
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
@@ -353,7 +362,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 | Parça | Adet | Not |
 |---|---|---|
-| ESP32 DevKit | 1 | fw0.9 |
+| ESP32 DevKit | 1 | fw0.10 |
 | TMC2209 modül | 3 | STEP/DIR modu, UART yok |
 | NEMA17 17HS4401 | 3 | 1.7 A, ~1.5 Ω |
 | 24 V 5 A kaynak | 1 | Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
@@ -523,14 +532,15 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
 | `pio run -e esp32dev-joystick -t upload` | Joystick GPIO34/35/32'ye bağlandıktan sonra |
 | `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
+| `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
 | `pio device monitor` | Seri ekran, 115200 |
 
-Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler dört profilin de uyarısız derlendiğini denetler.
+Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
 
 **Platform sürümü sabit:** `platform = espressif32@6.9.0` (Arduino core 2.0.17). Sürümsüz bırakılınca
 PlatformIO 9.0.0'ı (Arduino core 4.x) çekiyor ve FastAccelStepper 0.31.4 onunla derlenmiyor
 (`QUEUES_MCPWM_PCNT was not declared`). Platformu yükseltmek için önce kütüphaneyi yeni çekirdeği
-destekleyen bir sürüme almak gerekir. GitHub Actions dört profili her itmede derleyerek bunu yakalar.
+destekleyen bir sürüme almak gerekir. GitHub Actions beş profili her itmede derleyerek bunu yakalar.
 
 PlatformIO kurmak istemiyorsan aynı profiller **arayüzden** yüklenir: Ayarlar > Firmware yükleme (aşağıda).
 
@@ -556,6 +566,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 - **Hareket gözetimi (fw0.7):** `MOVEJ` beklenen sürenin 2 katı + 1.5 sn içinde bitmezse `ALARM MOTION_TIMEOUT Jx` (motor sıkıştı, bobin kopuk, sürücü enerjisiz). Hareket bittiğinde konum hedeften 1°'den fazla saparsa `ALARM STEP_MISMATCH Jx`. İkisi de tork keserek değil kontrollü duruşla biter; referans silinir.
 - **Sürücü DIAG (fw0.7, kapalı):** `DRIVER_DIAG_ENABLED` profili açıkken TMC2209 `DIAG` çıkışı 20 ms HIGH kalırsa `ALARM DRIVER_FAULT Jx` ve sürücüler kapatılır. Pinler bağlanmadı: `config.h` içindeki `DIAG_PINS` yazılmadan profil derlenmez (`static_assert`).
 - **Güç kesintisi sonrası (fw0.7):** referans varken son açılar NVS'e yazılır (en sık 5 sn'de bir, 0.5°'den küçük değişimde yazılmaz); hareket/tork sırasında `clean=0` işaretlenir. Açılışta `LAST <clean> j1 j2 j3 homed=<0/1>` satırı gelir, `LAST` komutuyla da sorulur. **Referans kendiliğinden geri gelmez** (enkoder yok): kol kaymadıysa kullanıcı tek tıkla o pozu referans alır. Referans yokken saklı poz üzerine yazılmaz.
+- **Boşta sürücü bırakma (fw0.10, yalnız Akım test yazılımı `esp32dev-akim-test`; varsayılanda kapalı):** `IDLE_RELEASE_MASK`'taki eklem (varsayılan yalnız J1) `IDLE_RELEASE_MS` (2 s) hareketsiz kalınca `EN`'i bırakılır: akım ve cızırtı kesilir, tutma torku da. Sonraki hareket komutunda sürücü önce açılır (2 ms), sonra adım verilir. Referans ve `en=1` korunur; `EN 1` hepsini açar. J2/J3'ü maskeye eklemeden önce E-STOP'ta kolun kaymadığını doğrula (Aşama 5), yoksa kol düşer ve referans bozulur. `IDLE_RELEASE_MS=0` (varsayılan) özelliği kapatır.
 - Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~0.5° içinde durur. MoveJ hız ve ivmesi çarpanla ölçeklenir.
 - `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
 - Joystick: `JOYSTICK_ENABLED = false` (takılı değilken GPIO35 yüzer ve motoru döndürürdü). Takılınca true: Y ekseni seçili eklemi sürer, buton eklemi seçer.
@@ -697,7 +708,7 @@ Kurallar:
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` (fw0.9) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
+1. ESP32'de `firmware/` (fw0.10) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
@@ -812,7 +823,7 @@ hmi/robot_hmi/
   safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   faults.py       Hata kodu kataloğu: kod, Türkçe sebep ve çözüm (alarm bandı, Olaylar, günlük)
-  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.9 ile aynı davranış)
+  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.10 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)
@@ -879,6 +890,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 **HMI v1.2.1 — 12 Aralık 2026**
 - Beş sayfalı arayüz, kalıcı home pozu, program kaydet/oynat, MoveL ve XYZ jog, zemin koruması.
 
+**Firmware fw0.10 — 13 Aralık 2026**
+- Yeni **Akım test yazılımı** profili (`esp32dev-akim-test`): boşta kalan J1'in sürücüsü 2 s sonra bırakılır (cızırtı ve ısınma); hareketten önce yeniden açılır. Varsayılan profil eskisi gibi. J2/J3 için `PDN` → GND önerisi.
+
 **Firmware fw0.6 — 12 Aralık 2026**
 - Fiziksel E-STOP (`esp32dev-estop` profili), yörünge yürütme (fw0.5), `ZERO j1 j2 j3` (fw0.4).
 
@@ -886,9 +900,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 440 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 447 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
-| `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
+| `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Beş profili derler, birleşik `.bin` + `manifest.json` üretir |
 
 Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.9.0 && git push --tags`.
 

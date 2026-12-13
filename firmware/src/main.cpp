@@ -27,6 +27,16 @@ static float jogVel[3] = {0};              // -1..1
 static uint32_t jogEndMs[3] = {0};
 static bool limitWarned[3] = {false};      // yavaşlama bandı uyarısı bir kez verilir
 
+// ---------------- Boşta sürücü bırakma (fw0.10, bkz. config.h) ----------------
+// Akım test yazılımı BOOT satırında kendini belli eder (hangi imajın yüklü olduğu arayüzde görünsün).
+#if IDLE_RELEASE_MS > 0
+#define BOOT_TAG " akim-test"
+#else
+#define BOOT_TAG ""
+#endif
+static bool released[3] = {false};         // EN bırakıldı (motorsEnabled hâlâ 1: mantıksal olarak açık)
+static uint32_t idleSince[3] = {0};
+
 // ---------------- Hareket gözetimi (adım kaybı / sürücü arızası) ----------------
 // Enkoder yok: tek ölçüt kütüphanenin kendi konumu ve hareketin beklenen süresi.
 static bool moveWatch = false;             // MOVEJ hedefleri izleniyor
@@ -128,7 +138,35 @@ static void setEnable(bool on) {
     if (motorsEnabled) loseReference("DISABLED");   // tork yok: kol kayabilir
   }
   motorsEnabled = on;
-  for (int i = 0; i < 3; i++) digitalWrite(EN_PIN[i], on ? LOW : HIGH);   // aktif LOW
+  uint32_t now = millis();
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(EN_PIN[i], on ? LOW : HIGH);   // aktif LOW
+    released[i] = false;
+    idleSince[i] = now;
+  }
+}
+
+// Hareket komutundan ÖNCE çağrılır: bırakılmış eklemin sürücüsü açılır, sonra adım gelir.
+static void wakeJoint(int j) {
+  idleSince[j] = millis();
+  if (!released[j] || !motorsEnabled) return;
+  released[j] = false;
+  digitalWrite(EN_PIN[j], LOW);
+  delay(IDLE_WAKE_MS);
+}
+
+static void wakeAll() { for (int i = 0; i < 3; i++) wakeJoint(i); }
+
+// Boşta kalan (ve IDLE_RELEASE_MASK'ta açık) eklemin EN'i IDLE_RELEASE_MS sonra bırakılır.
+static void idleService(uint32_t now) {
+  bool busy = moveActive || trajActive();
+  for (int j = 0; j < 3; j++) {
+    if (!motorsEnabled || busy || st[j]->isRunning() || jogVel[j] != 0) { idleSince[j] = now; continue; }
+    if (IDLE_RELEASE_MS == 0 || !((IDLE_RELEASE_MASK >> j) & 1) || released[j]) continue;
+    if ((int32_t)(now - idleSince[j]) < (int32_t)IDLE_RELEASE_MS) continue;
+    released[j] = true;
+    digitalWrite(EN_PIN[j], HIGH);
+  }
 }
 
 static void applySpeed(int i, float degPerSec, float accDegS2) {
@@ -183,6 +221,7 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
   jogVel[j] = v;
   jogEndMs[j] = now + ttl;
   if (v == 0) { st[j]->stopMove(); return; }
+  wakeJoint(j);
   float pct = speedPct / 100.0f;
   // Yavaşlama bandı: limitin son LIMIT_SLOW_DEG derecesinde hız kısılır (duvara dayanmak yerine süzülerek durur)
   float slow = 1.0f;
@@ -319,6 +358,7 @@ static void doMoveJ(float* a, int n) {
   }
   for (int i = 0; i < 3; i++) {
     if (dist[i] < 0.005f) continue;
+    wakeJoint(i);
     float v = tMax > 0 ? dist[i] / tMax : MAX_VEL_DEG_S[i] * pct;   // aynı anda varış
     float scale = v / (MAX_VEL_DEG_S[i] * pct);
     applySpeed(i, v, MAX_ACC_DEG_S2[i] * pct * scale);
@@ -374,6 +414,7 @@ static void trajRun() {
       prev = d;
     }
   }
+  wakeAll();                                              // yol üç eklemi birlikte sürer
   trajT = 0; trajRate = 1; trajHold = trajKicked = trajLast = false;
   for (int i = 0; i < 3; i++) { slicePending[i] = false; sliceDebt[i] = 0; }
   slicesQueued = 0;
@@ -581,7 +622,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.9 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.10" BOOT_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -601,6 +642,7 @@ void loop() {
   trajService();
   diagService(now);
   limitService();
+  idleService(now);
 
   if (!latched()) {
     bool running = anyRunning();
