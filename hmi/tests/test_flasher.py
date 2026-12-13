@@ -176,6 +176,62 @@ def test_dosyadan_secilen_imaj(tmp_path):
     assert img.source == "file" and "dosyadan" in img.describe()
 
 
+# --------------------------------------------------------------------- --no-stub yedek
+def test_write_argv_no_stub():
+    argv = flasher.write_argv("COM3", Image(path="/tmp/a.bin"), no_stub=True)
+    idx_chip = argv.index("--chip")
+    assert "--no-stub" in argv and argv.index("--no-stub") < idx_chip
+
+
+def test_detect_argv_no_stub():
+    argv = flasher.detect_argv("COM3", no_stub=True)
+    assert "--no-stub" in argv
+
+
+def test_inject_no_stub():
+    argv = ["RobotHMI.exe", "--esptool", "--chip", "esp32", "--port", "COM3", "write_flash"]
+    result = flasher._inject_no_stub(argv)
+    assert "--no-stub" in result and result.index("--no-stub") < result.index("--chip")
+
+
+def test_stub_missing_fallback():
+    """Stub eksik hatası alınca FlashJob --no-stub ile yeniden dener."""
+    call_count = [0]
+
+    def spawn(argv):
+        call_count[0] += 1
+        if "--no-stub" not in argv:
+            return FakeProc(["Chip is ESP32", "A fatal error occurred: Flasher stub data is missing for ESP32."], code=2)
+        return FakeProc(["Chip is ESP32", "Writing at 0x0... (100 %)", "Hash verified."], code=0)
+
+    job = FlashJob(["fake", "--chip", "esp32", "write_flash"], spawn=spawn,
+                   on_line=lambda s: None, on_progress=lambda p: prog.append(p),
+                   on_done=lambda ok, why: done.append((ok, why)))
+    job.run()
+    assert call_count[0] == 2
+    assert done[-1][0] is True
+
+
+def test_stub_missing_no_infinite_retry():
+    """--no-stub zaten varsa tekrar deneme yapılmaz."""
+    job = FlashJob(["fake", "--no-stub", "--chip", "esp32", "write_flash"],
+                   spawn=lambda argv: FakeProc(["stub data is missing"], code=2),
+                   on_line=lambda s: None, on_progress=lambda p: prog.append(p),
+                   on_done=lambda ok, why: done.append((ok, why)))
+    job.run()
+    assert done[-1][0] is False
+
+
+# --------------------------------------------------------------------- spec esptool veri dosyaları
+def test_spec_esptool_datas():
+    """PyInstaller spec'i esptool stub verilerini içermeli."""
+    spec = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "RobotHMI.spec")
+    text = open(spec, encoding="utf-8").read()
+    assert "collect_data_files" in text and "esptool" in text, \
+        "RobotHMI.spec esptool veri dosyalarını (stub) toplamalı"
+    assert "esptool_datas" in text
+
+
 # --------------------------------------------------------------------- repoyla kayma denetimi
 def test_profiller_platformio_ini_ile_ayni():
     text = open(os.path.join(FW_DIR, "platformio.ini"), encoding="utf-8").read()
