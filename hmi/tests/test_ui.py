@@ -309,6 +309,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     QTest.mouseClick(w.control.cart_rows[0].minus, Qt.LeftButton)
     assert pump(app, 4, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[0] - (p[0] - 5)) < 0.2)
+    # Düz çizgi denemesi bilinen duruştan: basılı jog yavaş CI'da değişken yol alıp kolu limite yaklaştırıyordu
+    w.ctl.move_j([0, 20, 60])
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
+    pump(app, 0.15)
     w.control.tabs.setCurrentIndex(1)
     w.control._copy_tcp()
     w.control.motion.setCurrentIndex(1)
