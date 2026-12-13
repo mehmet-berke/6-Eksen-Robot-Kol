@@ -240,10 +240,11 @@ class ProgramPage(Page):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(right)
         scroll.setMinimumWidth(480)
+        scroll.setMaximumWidth(540)     # artan genişlik önizlemeye gitsin (en büyük alan)
         split.addWidget(scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
-        split.setSizes([820, 560])
+        split.setSizes([820, 540])
         self._refresh_table()
 
     # ------------------------------------------------------------ geri al / yinele
