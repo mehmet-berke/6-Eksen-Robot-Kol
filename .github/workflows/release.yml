@@ -85,7 +85,7 @@ jobs:
       - name: Kurulum paketi (Inno Setup)
         working-directory: hmi
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.base }} installer\RobotHMI.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.v }} installer\RobotHMI.iss
       - name: latest.json (sürüm + SHA256)
         working-directory: hmi
         shell: bash
