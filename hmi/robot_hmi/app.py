@@ -7,7 +7,7 @@ import sys
 import threading
 from logging.handlers import RotatingFileHandler
 
-from .config import APP_NAME, APP_VERSION, data_dir
+from .config import APP_NAME, VERSION, data_dir
 from .controller import RobotController
 from .kinematics import load_model
 from .store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
@@ -35,11 +35,11 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(description=f"{APP_NAME} (Prototip 1, J1-J3)")
     ap.add_argument("--mock", action="store_true", help="açılışta MOCK simülatörüne bağlan")
-    ap.add_argument("--version", action="version", version=APP_VERSION)
+    ap.add_argument("--version", action="version", version=VERSION)
     args = ap.parse_args(argv)
 
     log = _setup_logging()
-    log.info("%s v%s başlıyor", APP_NAME, APP_VERSION)
+    log.info("%s v%s başlıyor", APP_NAME, VERSION)
 
     from PySide6.QtWidgets import QApplication
     from .ui import theme
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
             pass
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
-    app.setApplicationVersion(APP_VERSION)
+    app.setApplicationVersion(VERSION)
     app.setStyle("Fusion")
     # Fusion'ın varsayılan paleti AÇIK: QSS kuralı olmayan bir bileşen (ör. QTextBrowser gövdesi)
     # açık zemin + açık metin alıp okunmaz hale geliyordu. Palet de koyuya çekilir.
