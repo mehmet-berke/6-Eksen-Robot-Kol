@@ -8,9 +8,12 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.8.0"
-# CI derlemesinde tam sürüm (ör. "1.8.0.9"); boşsa APP_VERSION kullanılır.
+APP_VERSION = "1.9.0"
+# CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
+# Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
+# APP_VERSION yalnızca taban (kurulum betiği ve version_info.txt bununla denetlenir).
+VERSION = BUILD_VERSION or APP_VERSION
 
 
 @dataclass(frozen=True)

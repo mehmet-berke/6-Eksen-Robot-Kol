@@ -12,7 +12,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QMessageBox,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
-from ..config import APP_VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
+from ..config import VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
 from . import theme
 
 # (sinyal, GPIO, not) — kaynak: firmware/src/config.h. ÖNERİ, donanımda doğrulanmadı.
@@ -227,7 +227,7 @@ def topics() -> List[Tuple[str, str]]:
 
 def help_markdown() -> str:
     """Tüm konular tek metin (rapora eklenebilir / dosyaya yazılabilir)."""
-    head = f"# {('Robot Kol HMI')} v{APP_VERSION} — yardım\n"
+    head = f"# {('Robot Kol HMI')} v{VERSION} — yardım\n"
     return head + "\n\n---\n\n".join(body for _, body in topics()) + "\n"
 
 
@@ -236,7 +236,7 @@ class HelpDialog(QDialog):
 
     def __init__(self, parent=None, start: str = ""):
         super().__init__(parent)
-        self.setWindowTitle(f"Yardım · Robot Kol HMI v{APP_VERSION}")
+        self.setWindowTitle(f"Yardım · Robot Kol HMI v{VERSION}")
         self.setObjectName("page")
         self.resize(940, 680)
         self.setMinimumSize(720, 480)

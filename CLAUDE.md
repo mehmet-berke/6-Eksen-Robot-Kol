@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.8.0, firmware fw0.9, 394 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.9, 440 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -16,7 +16,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
-- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Donanım beklenirken onaylanan dört kalem bitti (yörünge/kinematik, güvenlik/hata yönetimi, kayıt-analiz-dijital ikiz, doküman/kullanım kolaylığı); arayüz artık kendini GitHub yayınlarından günceller. Arayüz tasarım sistemi elden geçirildi (v1.8.0): token tabanlı tema, WCAG AA kontrast, tutarlı bileşenler, odak halkaları.
+- **Claude'un sıradaki işi:** ölçüler gelince `robot_config.json` güncellemesi; parçalar gelince Aşama 2–3'te adım adım eşlik. Donanım beklenirken onaylanan dört kalem bitti (yörünge/kinematik, güvenlik/hata yönetimi, kayıt-analiz-dijital ikiz, doküman/kullanım kolaylığı); arayüz artık kendini GitHub yayınlarından günceller (v1.9.0: depo özel olduğu için Ayarlar > Güncellemeler'e salt-okur erişim anahtarı girilmeli; indirilen sürüm kapanışta kendiliğinden kurulur). Arayüz tasarım sistemi elden geçirildi (v1.8.0): token tabanlı tema, WCAG AA kontrast, tutarlı bileşenler, odak halkaları.
 - **Ölçümler için hazır araç:** arayüzdeki **Kalibrasyon** sayfası (Ctrl+6) redüktör oranını, eklem limitlerini, `l3` ve yanal ofseti adım adım ölçtürür; `l3` ve ofseti doğrudan ayar dosyasına yazar, diğerlerini rapora. Pin kılavuzu ve ilk enerji sırası uygulama içinde **F1** ile açılır.
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
@@ -136,6 +136,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] STEP J1/J2/J3 = 25/14/18, DIR = 26/13/19, EN her sürücüye ayrı = 27/33/21 (eskiden ortak GPIO13). Joystick X/Y/SW = 34/35/32; X henüz kullanılmıyor.
 - [x] Her EN hattına ayrı 10 kΩ pull-up (R1–R3). GPIO14 açılışta kısa PWM verir; pull-up yoksa J2 açılışta adım atabilir.
 - [x] Uygulama içi yardım (F1), firmware yükleme uyarısı ve servo önerisi (16/17/22) yeni haritaya göre. Pin çakışması ve strapping pini kullanımı testle denetleniyor.
+
+**13 Aralık 2026: Kendini güncelleyen HMI (v1.9.0)**
+- [x] **Sürüm tek kaynaktan:** `config.VERSION` (= CI'nın yazdığı `BUILD_VERSION`, yoksa `APP_VERSION`). Ayarlar, yardım, rapor, `--version` ve güncelleme karşılaştırması bunu okur; önceden Ayarlar hep `v1.8.0` gösteriyor ve güncelleyici kurulu derlemeyi `1.8.0` sanıp aynı paketi yeniden "yeni" buluyordu.
+- [x] Sürüm karşılaştırması dört alanlı: `1.8.0` = `1.8.0.0`, `1.9.0.12` > `1.9.0.11`.
+- [x] **Özel depo:** depo private olduğu için GitHub yayınları anahtarsız 404 veriyordu, güncelleme hiç gelmiyordu. Ayarlar > Güncellemeler'e **erişim anahtarı** alanı (fine-grained token, yalnızca bu depo, `Contents: Read-only`). Anahtar varsa dosyalar API varlık adresinden indirilir; anahtar yönlendirilen depolama adresine gönderilmez. 404/401 için açıklayıcı Türkçe mesaj.
+- [x] **Kurulum:** üst bardaki **Güncelle · v…** tek tık (onay penceresi yok; robot boşta değilse yine reddedilir). Düğmeye basılmazsa indirilen paket **uygulama kapanırken** sessizce kurulur (Ayarlar'dan kapatılabilir), bir sonraki açılışta yeni sürüm.
+- [x] **Firmware önerisi:** bağlanınca `BOOT` satırındaki sürüm paketle gelen `.bin`'den eskiyse bir kez uyarı verir, Firmware yükleme kartını işaretler ve portu seçer. Yükleme yine elle ve onayla; **motorlar açıkken reddedilir**. Son yüklenen profil hatırlanır.
+- [x] 35 yeni test (`test_autoupdate.py`).
 
 **13 Aralık 2026: Heartbeat bekçisi düzeltmesi (fw0.8)**
 - [x] fw0.7 bağlanır bağlanmaz rastgele bir anda `ALARM FAULT_COMM_TIMEOUT` (HMI'da E301) veriyordu. Neden: `loop()` başında alınan `now` ile `HB` işlenirken `handleLine()`'ın okuduğu `millis()` farklı milisaniyeye düşerse `now - lastHbMs` işaretsiz farkı ~4·10⁹'a taşıyordu. Bekçi artık `(int32_t)(millis() - lastHbMs)` ile bakıyor; gerçek heartbeat kaybı (600 ms) aynen yakalanır.
@@ -834,6 +842,12 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
+**HMI v1.9.0 — 13 Aralık 2026**
+- Ekranda ve güncelleme karşılaştırmasında tam derleme sürümü (`1.9.0.N`); "hep 1.8 görünüyor" hatası giderildi.
+- Özel depo için erişim anahtarı; indirilen güncelleme kapanışta kendiliğinden kurulur; Güncelle düğmesi tek tık.
+- Karttaki firmware eskiyse uyarı ve yükleme önerisi (motorlar kapalıyken, onayla).
+- 35 yeni test (toplam 440, fw0.8 düzeltmesiyle birlikte).
+
 **HMI v1.8.0 — 12 Aralık 2026**
 - Arayüz tasarım sistemi elden geçirildi: token tabanlı tema (`theme.py`), WCAG AA kontrast, odak
   halkaları, tutarlı bileşenler (`Card`, `FieldRow`, `Toolbar` vb.), renk körü uyumlu grafik serisi.
@@ -872,11 +886,11 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 393 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 440 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
 | `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
 
-Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.8.0 && git push --tags`.
+Yeni sürüm yayınlama: `APP_VERSION`'ı artır, bu bölüme notu ekle, `git tag v1.9.0 && git push --tags`.
 
 **İlk yayın 12 Aralık 2026'da main'de çalıştı ve doğrulandı:** `dev` ön-sürümü `RobotHMI.exe`,
 `RobotHMI-Setup-1.7.0.exe` (66.9 MB) ve `latest.json` ile oluştu; manifestteki sürüm `1.7.0.1`

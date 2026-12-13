@@ -13,7 +13,7 @@ import time
 from typing import Dict, Iterable, List, Optional, Sequence
 
 from .calibration import CalibrationResult, limit_delta
-from .config import APP_NAME, APP_VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
+from .config import APP_NAME, VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
 from .kinematics import KinematicModel, atomic_write_text
 
 LEVEL_TR = {"info": "Bilgi", "ok": "Tamam", "warn": "Uyarı", "error": "Hata"}
@@ -117,7 +117,7 @@ def build_report(model: KinematicModel, events: Sequence = (), snapshot=None,
     """Tek dosyalık Markdown rapor."""
     now = time.time()
     lines = [f"# {title}", "",
-             f"Oluşturulma: {_ts(now)}  ", f"{APP_NAME} v{APP_VERSION}  ",
+             f"Oluşturulma: {_ts(now)}  ", f"{APP_NAME} v{VERSION}  ",
              f"Python {sys.version.split()[0]} · {platform.system()} {platform.release()}  ",
              f"Veri klasörü: `{data_dir()}`", "",
              f"> {UNVERIFIED}", ""]
