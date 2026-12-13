@@ -9,7 +9,7 @@ from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSizePolicy,
-                               QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .. import faults, flasher
 from ..config import APP_NAME, VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
@@ -27,7 +27,7 @@ from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
 from .pages.record import RecordPage
 from .pages.settings import SettingsPage
-from .widgets import StatePill, StatusLed, label, set_css, set_role, vsep
+from .widgets import SpeedBar, StatePill, StatusLed, label, set_css, set_role, vsep
 
 MOCK = "MOCK"
 
@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
         body.setSpacing(0)
         body.addWidget(self._build_nav())
         self.stack = QStackedWidget()
+        self.stack.setObjectName("pages")
         self.control = ControlPage(self.ctx, self._toggle_connect)
         self.program = ProgramPage(self.ctx)
         self.monitor = MonitorPage(self.ctx)
@@ -344,19 +345,20 @@ class MainWindow(QMainWindow):
         self.lbl_speed = label("", "readout_sm")
         cap.addWidget(self.lbl_speed)
         sp.addLayout(cap)
-        self.speed = QSlider(Qt.Horizontal)
+        self.speed = SpeedBar(warn_above=50)
         self.speed.setRange(SPEED_MIN_PCT, SPEED_MAX_PCT)
         self.speed.setSingleStep(5)
         self.speed.setPageStep(10)
         self.speed.setValue(self.store.snapshot().speed_pct)
-        self.speed.setMinimumWidth(110)
-        self.speed.setMaximumWidth(190)
+        self.speed.setMinimumWidth(200)
+        self.speed.setMaximumWidth(320)
+        self.speed.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.speed.setAccessibleName("Hız çarpanı")
         self.speed.valueChanged.connect(self._on_speed)
         sp.addWidget(self.speed)
         self.lbl_speed_dev = label("", "faint")
         sp.addWidget(self.lbl_speed_dev)
-        h.addLayout(sp)
+        h.addLayout(sp, 1)
         self._on_speed(self.speed.value(), send=False)
 
         h.addSpacing(theme.SPACE_2)

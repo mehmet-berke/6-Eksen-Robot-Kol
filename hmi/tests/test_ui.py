@@ -3,10 +3,10 @@ import os
 import time
 
 import pytest
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStackedWidget
 
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import load_model
@@ -474,3 +474,55 @@ def test_driver_fault_shows_code_and_remedy(app, win):
     w.ctl.transport.freeze(0, False)
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
     assert pump(app, 2, lambda: not s().alarms and s().fsm == "NEEDS_HOME")
+
+
+# ------------------------------------------------------------------ yerleşim (13 Ara 2026)
+def _pos(wdg, ref):
+    return wdg.mapTo(ref, QPoint(0, 0))
+
+
+def _px(card, wdg, x, y):
+    """`wdg` içindeki (x, y) noktasının, kart çizildiğinde aldığı renk."""
+    return card.grab().toImage().pixelColor(wdg.mapTo(card, QPoint(x, y))).name()
+
+
+def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, win):
+    w = win
+    w._goto(0)
+    pump(app, 0.3)
+    c = w.control
+    assert _pos(c.btn_enable, w).y() < _pos(c.rows[0], w).y()          # Sürücü, Jog'un üstünde
+    card = c.tabs.parentWidget()
+    stack = c.tabs.findChild(QStackedWidget)
+    # sekme sayfasının üst boşluğu kartın kendi rengi olmalı (eskiden pencere zemini: koyu blok)
+    assert _px(card, stack, stack.width() // 2, 3) == QColor(theme.CARD).name()
+
+
+def test_program_preview_left_steps_right_editor_bottom_right(app, win):
+    w = win
+    w._goto(1)
+    pump(app, 0.3)
+    p = w.program
+    steps = p.table.parentWidget()
+    assert _pos(p.viewer, w).x() + p.viewer.width() <= _pos(steps, w).x()   # önizleme solda
+    assert p.viewer.width() > steps.width()                                  # ve en büyük alan
+    assert _pos(steps, w).y() < _pos(p.ed_card, w).y()                       # seçili adım altta
+    ed = p.editor
+    assert _px(p.ed_card, ed, ed.width() - 3, ed.height() - 3) == QColor(theme.CARD).name()
+
+
+def test_speed_bar_animates_and_keeps_slider_api(app, win):
+    w = win
+    bar = w.speed
+    assert bar.width() >= 200
+    bar.setValue(40)
+    pump(app, 0.4)
+    bar.setValue(90)
+    assert pump(app, 0.5, lambda: 41 < bar.shown_value() < 89)           # yolda: kayarak gidiyor
+    assert pump(app, 1.0, lambda: abs(bar.shown_value() - 90) < 0.01)
+    assert w.lbl_speed.text().startswith("%90")
+    assert bar._fill_color(90).name() == QColor(theme.WARN).name()
+    assert bar._fill_color(40).name() == QColor(theme.ACCENT).name()
+    # tıklanan noktaya gider (5'lik adıma yuvarlanır)
+    QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, QPoint(int(bar._x_of(60)), bar.height() // 2))
+    assert bar.value() == 60

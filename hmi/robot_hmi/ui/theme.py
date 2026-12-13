@@ -115,7 +115,7 @@ def _t(key: str) -> str:
 
 STYLESHEET = f"""
 * {{ font-family: {FONT}; font-size: {TYPE['md'][0]}px; color: {TEXT}; }}
-QMainWindow, QWidget#root, QStackedWidget, QScrollArea, QScrollArea > QWidget > QWidget#page {{ background: {BG}; }}
+QMainWindow, QWidget#root, QStackedWidget#pages, QScrollArea, QScrollArea > QWidget > QWidget#page {{ background: {BG}; }}
 QWidget#page {{ background: {BG}; }}
 
 /* Üst bar ve gezinme */
@@ -271,6 +271,9 @@ QTableWidget::item {{ padding: 4px 6px; }}
 QHeaderView::section {{ background: {CARD}; color: {TEXT_DIM}; border: none;
     border-bottom: 1px solid {BORDER}; padding: 6px; {_t('xs')} font-weight: 700; }}
 QTableCornerButton::section {{ background: {CARD}; border: none; }}
+/* Kart içindeki tablo kartın parçası: zemin kartla aynı, satırları zebra ayırır. */
+QFrame#card QTableWidget {{ background: {CARD}; border: 1px solid transparent; }}
+QFrame#card QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 
 /* Diğer kontroller */
 QSlider::groove:horizontal {{ height: 4px; background: {BORDER_STRONG}; border-radius: 2px; }}
@@ -281,6 +284,9 @@ QSlider::handle:horizontal:hover {{ background: {ACCENT_HI}; }}
 QSlider:focus::handle:horizontal {{ border-color: {ACCENT_HI}; background: {ACCENT_HI}; }}
 
 QTabWidget::pane {{ background: transparent; border: none; top: 0px; }}
+/* Kart içindeki sekme/yığın sayfaları kartla aynı zeminde: ayrı koyu blok görünmesin. */
+QFrame#card QStackedWidget, QFrame#card QStackedWidget > QWidget,
+QFrame#card_ro QStackedWidget, QFrame#card_ro QStackedWidget > QWidget {{ background: transparent; }}
 QTabBar::tab {{ background: transparent; color: {TEXT_DIM}; padding: 7px 14px; border: none;
     border-bottom: 2px solid transparent; font-weight: 600; margin-right: 4px; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
