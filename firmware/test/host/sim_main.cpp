@@ -27,6 +27,8 @@ int pin_level[64] = {0};
 int analog_level[64] = {0};
 std::string rx, tx;
 bool rx_tick = false;
+int ledc_pin[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+uint32_t ledc_duty[16] = {0};
 bool raw_out = false;          // etkileşimli kip: zaman öneki yok, hemen akıtılır
 void emit(const std::string& s) {
   tx += s;
@@ -41,7 +43,8 @@ void emit(const std::string& s) {
 // "!PIN <gpio> <değer>" -> pin seviyesi; "!FREEZE <eksen> <0|1>" -> motor sıkıştı;
 // "!DROP <eksen> <0|1>" -> moveTo komutları sessizce yok sayılır;
 // "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması);
-// "!RXTICK <0|1>" -> satır sonu okununca saat 1 ms ilerler. Başka satır -> firmware'in seri tamponuna.
+// "!RXTICK <0|1>" -> satır sonu okununca saat 1 ms ilerler; "!LEDC <kanal>" -> "SIM LEDC <pin> <görev>".
+// Başka satır -> firmware'in seri tamponuna.
 bool feed(const std::string& c) {
   if (c.empty()) return false;
   if (c.rfind("!PIN", 0) == 0) { int pin, v; if (sscanf(c.c_str() + 4, "%d %d", &pin, &v) == 2) pin_level[pin] = v; return true; }
@@ -61,6 +64,12 @@ bool feed(const std::string& c) {
     int j; double d;
     if (sscanf(c.c_str() + 5, "%d %lf", &j, &d) == 2 && j >= 0 && j < (int)FastAccelStepperEngine::all().size())
       FastAccelStepperEngine::all()[j]->losePosition(d);
+    return true;
+  }
+  if (c.rfind("!LEDC", 0) == 0) {
+    int ch;
+    if (sscanf(c.c_str() + 5, "%d", &ch) == 1 && ch >= 0 && ch < 16)
+      emit("SIM LEDC " + std::to_string(ledc_pin[ch]) + " " + std::to_string(ledc_duty[ch]) + "\n");
     return true;
   }
   if (c.rfind("!RXTICK", 0) == 0) { int v; if (sscanf(c.c_str() + 7, "%d", &v) == 1) rx_tick = v != 0; return true; }

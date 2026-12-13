@@ -58,6 +58,15 @@ TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı
 DEFAULT_SPEED_PCT = 25       # açılışta güvenli hız
 SPEED_MIN_PCT, SPEED_MAX_PCT = 10, 100
 
+# Gripper (fw0.11): firmware/src/config.h GRIPPER_* ile aynı olmalı (tests/test_gripper.py denetler)
+GRIPPER_SPEED_PCT_S = 100.0      # firmware hız sınırı: tam strok 1 sn
+GRIPPER_CLOSED_US = 1000         # varsayılan servo darbesi (kapalı / açık); Ayarlar > Gripper'dan değişir
+GRIPPER_OPEN_US = 2000
+GRIPPER_US_MIN, GRIPPER_US_MAX, GRIPPER_US_MIN_SPAN = 500, 2500, 200
+GRIPPER_TOL_PCT = 1.0            # program adımı: telemetri hedefe bu kadar yakınsa varıldı
+GRIPPER_SETTLE_S = 0.3           # firmware hedefe vardıktan sonra servo mekaniğinin yetişme payı
+GRIPPER_STEP_S = 100.0 / GRIPPER_SPEED_PCT_S + GRIPPER_SETTLE_S   # süre tahmini (en kötü: tam strok)
+
 LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")
 MOTION_STATES = ("MOVING", "JOGGING")
 

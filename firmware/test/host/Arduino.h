@@ -26,7 +26,9 @@ extern uint32_t now_ms;
 extern int pin_level[64];
 extern int analog_level[64];
 extern std::string rx;
-extern bool rx_tick;           // "!RXTICK 1": satır sonu okununca saat 1 ms ilerler (loop ortasında ms sınırı)
+extern bool rx_tick;
+extern int ledc_pin[16];       // kanala bağlı pin, -1 = bağlı değil
+extern uint32_t ledc_duty[16];           // "!RXTICK 1": satır sonu okununca saat 1 ms ilerler (loop ortasında ms sınırı)
 void emit(const std::string& s);
 }
 
@@ -37,6 +39,11 @@ inline void digitalWrite(uint8_t pin, int v) { sim::pin_level[pin] = v; }
 inline int digitalRead(uint8_t pin) { return sim::pin_level[pin]; }
 inline int analogRead(uint8_t pin) { return sim::analog_level[pin]; }
 inline void analogReadResolution(int) {}
+// LEDC (gripper servo PWM). "!LEDC <kanal>" satırı durumu "SIM LEDC <pin> <görev>" olarak yazar.
+inline double ledcSetup(uint8_t, double freq, uint8_t) { return freq; }
+inline void ledcAttachPin(uint8_t pin, uint8_t ch) { sim::ledc_pin[ch] = pin; }
+inline void ledcDetachPin(uint8_t pin) { for (int &p : sim::ledc_pin) if (p == pin) p = -1; }
+inline void ledcWrite(uint8_t ch, uint32_t duty) { sim::ledc_duty[ch] = duty; }
 
 struct FakeSerial {
   void begin(unsigned long) {}

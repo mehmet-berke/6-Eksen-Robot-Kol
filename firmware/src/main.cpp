@@ -1,10 +1,11 @@
 // 6 Eksen Robot Kol - ESP32 firmware iskeleti
-// PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Servo yok.
+// PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Gripper: config.h GRIPPER_TYPE (varsayılan kapalı).
 // Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. CLAUDE.md)
 #include <Arduino.h>
 #include <FastAccelStepper.h>
 #include <Preferences.h>
 #include "config.h"
+#include "gripper.h"
 
 // MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
 enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_FAULT_DRV, ST_ESTOP };
@@ -54,6 +55,55 @@ static float savedPose[3] = {0, 0, 0};
 static bool savedClean = true, savedHomed = false;
 static uint32_t nextPoseSaveMs = 0;
 
+// ---------------- Gripper (fw0.11, bkz. config.h ve gripper.h) ----------------
+// Konum = açıklık yüzdesi (0 kapalı, 100 açık). Hedefe hız sınırıyla gidilir (gripperService).
+// Her duruş (STOP, ESTOP, arıza, EN 0, HB kesintisi) gripper'ı bulunduğu yerde dondurur ve TUTAR:
+// nesne düşmez. Serbest bırakmak yalnızca açık GRIPOFF komutuyla (kilitliyken de çalışır).
+#if GRIPPER_TYPE == GRIPPER_SERVO
+#define GRIP_TAG " gripper-servo"
+#else
+#define GRIP_TAG ""
+#endif
+static bool gripOn = false;                // darbe veriliyor (servo tutuyor)
+static float gripPos = -1;                 // komut edilen anlık açıklık %; -1 = bilinmiyor (bırakılmış)
+static float gripTarget = -1;
+static uint32_t gripLastMs = 0;
+static uint16_t gripClosedUs = GRIPPER_CLOSED_US, gripOpenUs = GRIPPER_OPEN_US;
+
+static void gripperOut() {
+  grip_hw::writeUs(gripClosedUs + (gripOpenUs - (float)gripClosedUs) * gripPos / 100.0f);
+}
+
+static void gripperSet(float pct) {
+  if (!gripOn) {                           // bırakılmışken konum bilinmiyor: servo hedefe kendi hızıyla gider
+    gripPos = pct;
+    gripOn = true;
+  }
+  gripTarget = pct;
+  gripLastMs = millis();
+  gripperOut();
+}
+
+static void gripperHold() { if (gripOn) gripTarget = gripPos; }
+
+static void gripperRelease() {
+  grip_hw::release();
+  gripOn = false;
+  gripPos = gripTarget = -1;
+}
+
+static void gripperService(uint32_t now) {
+  int32_t dt = (int32_t)(now - gripLastMs);
+  if (!GRIPPER_ENABLED || !gripOn || gripPos == gripTarget || dt <= 0) return;
+  gripLastMs = now;
+  float stepPct = GRIPPER_SPEED_PCT_S * dt / 1000.0f;
+  float d = gripTarget - gripPos;
+  gripPos = fabsf(d) <= stepPct ? gripTarget : gripPos + (d > 0 ? stepPct : -stepPct);
+  gripperOut();
+}
+
+static char gripState() { return !gripOn ? 'R' : gripPos != gripTarget ? 'M' : 'H'; }
+
 static bool jogActive(uint32_t now) {
   for (int i = 0; i < 3; i++) if (jogVel[i] != 0 && (int32_t)(jogEndMs[i] - now) > 0) return true;
   return false;
@@ -96,6 +146,7 @@ static void stopAll(bool hard) {
     jogVel[i] = 0;
   }
   if (hard) needPrime = true;
+  gripperHold();                                     // gripper bulunduğu yerde durur ve tutar
   moveWatch = false;                                 // iptal edilen hareket adım kaybı sayılmaz
   if (tr && !hard && trajPhase == TR_RUN) trajHold = true;   // yol üstünde kalarak yavaşla
   else trajPhase = TR_IDLE;
@@ -524,6 +575,21 @@ static void handleLine(char* line) {
 
   // Gücü kesmek alarmda da serbest
   if (!strcmp(cmd, "EN") && n >= 1 && arg[0] == 0) { setEnable(false); reply(true, "EN"); return; }
+  // Gripper'ı serbest bırakmak ve ayarını değiştirmek hareket sayılmaz: kilitliyken de kabul edilir
+  // (ör. E-STOP sonrası sıkışan nesneyi/parmağı kurtarmak).
+  if (!strcmp(cmd, "GRIPOFF")) {
+    if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
+    gripperRelease(); reply(true, "GRIPOFF"); return;
+  }
+  if (!strcmp(cmd, "GRIPCAL")) {                         // GRIPCAL <kapalı_us> <açık_us>
+    if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
+    if (n != 2 || arg[0] < GRIPPER_US_MIN || arg[0] > GRIPPER_US_MAX || arg[1] < GRIPPER_US_MIN ||
+        arg[1] > GRIPPER_US_MAX || fabsf(arg[0] - arg[1]) < GRIPPER_US_MIN_SPAN) { reply(false, "ARGS"); return; }
+    if (gripOn) { reply(false, "GRIP_ACTIVE"); return; }   // tutarken ayar değişirse servo sıçrardı
+    gripClosedUs = (uint16_t)lroundf(arg[0]);
+    gripOpenUs = (uint16_t)lroundf(arg[1]);
+    reply(true, "GRIPCAL"); return;
+  }
 
   if (trajPhase == TR_LOADING && strcmp(cmd, "TP") && strcmp(cmd, "TRUN")) trajPhase = TR_IDLE;   // araya giren komut yüklemeyi iptal eder
 
@@ -560,6 +626,11 @@ static void handleLine(char* line) {
   if (!strcmp(cmd, "TRAJ")) { trajBegin(arg, n); return; }
   if (!strcmp(cmd, "TP")) { trajPoint(arg, n); return; }
   if (!strcmp(cmd, "TRUN")) { trajRun(); return; }
+  if (!strcmp(cmd, "GRIP")) {                            // GRIP <açıklık %>: 0 kapalı, 100 açık
+    if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
+    if (n != 1 || arg[0] < 0 || arg[0] > 100) { reply(false, "ARGS"); return; }
+    gripperSet(arg[0]); reply(true, "GRIP"); return;
+  }
   reply(false, "UNKNOWN");
 }
 
@@ -577,10 +648,17 @@ static void readSerial() {
   }
 }
 
-// T,ms,durum,j1,j2,j3,en,homed,speed
+// T,ms,durum,j1,j2,j3,en,homed,speed[,gripper_%,gripper_durum]  (son ikisi yalnızca gripper'lı derlemede;
+// gripper_% -1 = bilinmiyor, durum R serbest / M gidiyor / H tutuyor)
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
+  if (GRIPPER_ENABLED) {
+    Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u,%ld,%c\n", (unsigned long)now, STATE_NAME[state],
+                  stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct,
+                  gripOn ? (long)lroundf(gripPos) : -1L, gripState());
+    return;
+  }
   Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u\n", (unsigned long)now, STATE_NAME[state],
                 stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
 }
@@ -595,6 +673,7 @@ void setup() {
   pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
+  grip_hw::begin();                                                      // gripper'sız derlemede boş
   analogReadResolution(12);
   joyCenter = analogRead(JOY_Y);
 
@@ -622,7 +701,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.10" BOOT_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.11" BOOT_TAG GRIP_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -643,6 +722,7 @@ void loop() {
   diagService(now);
   limitService();
   idleService(now);
+  gripperService(now);
 
   if (!latched()) {
     bool running = anyRunning();

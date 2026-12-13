@@ -6,7 +6,7 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
-                               QPushButton, QScrollArea, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSlider, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 import numpy as np
 
@@ -87,6 +87,7 @@ class ControlPage(Page):
         self._ghost_goal: Optional[list] = None
         self._path_warn = ""
         self._goal_moving_seen = False
+        self._grip_sync = False                 # telemetriden kaydırıcı güncellenirken komut gönderme
 
         split = QSplitter(Qt.Horizontal)
         split.setHandleWidth(14)
@@ -211,6 +212,45 @@ class ControlPage(Page):
         self.jog_hint = label("", "faint", wrap=True)
         jog.body.addWidget(self.jog_hint)
         cl.addWidget(jog)
+
+        # gripper (fw0.11): yalnızca cihaz telemetride gripper bildirirse görünür
+        self.grip_card = Card("Gripper")
+        self.grip_state = label("", "dim")
+        self.grip_card.add_header_widget(self.grip_state)
+        self.grip_slider = QSlider(Qt.Horizontal)
+        self.grip_slider.setRange(0, 100)
+        self.grip_slider.setSingleStep(5)
+        self.grip_slider.setPageStep(25)
+        self.grip_slider.setAccessibleName("Gripper açıklığı (yüzde)")
+        self.grip_slider.setToolTip("0 = kapalı, 100 = açık. Bırakınca gönderilir.")
+        self.grip_slider.sliderReleased.connect(lambda: self._grip(self.grip_slider.value()))
+        self.grip_slider.valueChanged.connect(self._grip_slider_changed)
+        self.grip_value = label("", "dim")
+        self.grip_value.setMinimumWidth(56)
+        srow = QHBoxLayout()
+        srow.setSpacing(theme.SPACE_2)
+        srow.addWidget(label("KAPALI", "h"))
+        srow.addWidget(self.grip_slider, 1)
+        srow.addWidget(label("AÇIK", "h"))
+        srow.addWidget(self.grip_value)
+        self.btn_grip_close = QPushButton("Kapat")
+        self.btn_grip_close.clicked.connect(lambda: self._grip(0))
+        self.btn_grip_open = QPushButton("Aç")
+        self.btn_grip_open.clicked.connect(lambda: self._grip(100))
+        self.btn_grip_off = QPushButton("Bırak")
+        self.btn_grip_off.setToolTip("Servoya darbe kesilir: tork yok, elle açılabilir (tutulan nesne düşer)")
+        self.btn_grip_off.clicked.connect(self._grip_off)
+        brow = QHBoxLayout()
+        brow.setSpacing(theme.SPACE_2)
+        brow.addWidget(self.btn_grip_close, 1)
+        brow.addWidget(self.btn_grip_open, 1)
+        brow.addWidget(self.btn_grip_off, 1)
+        self.grip_card.body.addLayout(srow)
+        self.grip_card.body.addLayout(brow)
+        self.grip_hint = label("", "faint", wrap=True)
+        self.grip_card.body.addWidget(self.grip_hint)
+        self.grip_card.hide()
+        cl.addWidget(self.grip_card)
 
         # hedef sekmeleri
         mv = Card("Hedefe git")
@@ -422,6 +462,23 @@ class ControlPage(Page):
         self._go(r.solution)
 
     # ------------------------------------------------------------ jog / sürücü
+    # ------------------------------------------------------------ gripper
+    def _grip(self, pct: float):
+        self.ctx.report(self.ctx.ctl.gripper(float(pct)))
+
+    def _grip_slider_changed(self, value: int):
+        self.grip_value.setText(f"%{value}")
+        if not self._grip_sync and not self.grip_slider.isSliderDown():
+            self._grip(value)                      # klavye / tıklama ile adım: hemen gönder
+
+    def _grip_off(self):
+        s = self.ctx.store.snapshot()
+        if s.grip_state == "H" and not self.ctx.confirm(
+                "Gripper bırakılsın mı?", "Servoya darbe kesilir. Gripper bir nesne tutuyorsa nesne düşer.",
+                ok="Bırak", danger=True):
+            return
+        self.ctx.report(self.ctx.ctl.gripper_release(), "Gripper bırakıldı")
+
     def _jog_mode_changed(self, idx: int):
         for r in self.rows + self.cart_rows:
             r.set_hold_mode(STEP_SIZES[idx] is None)
@@ -637,4 +694,36 @@ class ControlPage(Page):
                 self._ghost_goal = None
                 self._update_preview()
 
+        self._refresh_gripper(s, busy)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
+
+    def _refresh_gripper(self, s, busy: bool):
+        show = s.connected and s.has_gripper
+        self.grip_card.setVisible(show)
+        if not show:
+            return
+        ok = self.ctx.ctl.validator.check_gripper(s).ok and not busy
+        for w in (self.grip_slider, self.btn_grip_close, self.btn_grip_open):
+            w.setEnabled(ok)
+        self.btn_grip_off.setEnabled(s.grip_state in ("H", "M") and not busy)    # kilitliyken de
+        pos = s.gripper
+        text = {"R": "serbest", "M": "hareket ediyor", "H": "tutuyor"}.get(s.grip_state, "")
+        self.grip_state.setText(f"%{pos:.0f} · {text}" if pos is not None else text)
+        if pos is not None and not self.grip_slider.isSliderDown() and s.grip_state == "H" \
+                and self.grip_slider.value() != round(pos):
+            self._grip_sync = True                 # program ya da konsol değiştirdi: kaydırıcı izlesin
+            try:
+                self.grip_slider.setValue(round(pos))
+            finally:
+                self._grip_sync = False
+        if not self.grip_value.text():
+            self.grip_value.setText(f"%{self.grip_slider.value()}")
+        if busy:
+            hint = "Program çalışıyor: gripper programdan sürülüyor."
+        elif s.latched:
+            hint = "Kilitli alarm: gripper bulunduğu yerde tutuyor. Bırak ile serbest kalır."
+        elif s.grip_state == "R":
+            hint = "Serbest: ilk komutta servo hedefe kendi hızıyla gider."
+        else:
+            hint = "STOP ve E-STOP gripper'ı bulunduğu yerde dondurur, nesne düşmez."
+        self._set_note(self.grip_hint, hint, warn=bool(s.latched))

@@ -599,3 +599,77 @@ def test_button_pulse_twice_raises_nothing(app, win):
     sb._animate_to(80)
     sb._animate_to(20)
     pump(app, 0.4)
+
+
+# ------------------------------------------------------------------ gripper (fw0.11)
+def test_gripper_card_drives_mock_gripper(app, win):
+    w = win
+    s = w.store.snapshot
+    card = w.control.grip_card
+    assert not card.isVisible()                                         # bağlı değilken yok
+    bring_up(app, w)
+    assert pump(app, 2, lambda: s().has_gripper and card.isVisible()), "MOCK gripper'ı kart göstermedi"
+    QTest.mouseClick(w.control.btn_grip_open, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().gripper == 100 and s().grip_state == "H")
+    QTest.mouseClick(w.control.btn_grip_close, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().gripper == 0 and s().grip_state == "H")
+    assert pump(app, 1, lambda: w.control.grip_slider.value() == 0)
+    w.control.grip_slider.setValue(40)                                  # klavye/tık adımı hemen gider
+    assert pump(app, 3, lambda: s().gripper == 40 and s().grip_state == "H")
+    key(w, Qt.Key_Escape)                                               # E-STOP: gripper tutar, Bırak açık
+    assert pump(app, 2, lambda: s().fsm == "ESTOP")
+    pump(app, 0.1)
+    assert not w.control.btn_grip_open.isEnabled() and w.control.btn_grip_off.isEnabled()
+    QTest.mouseClick(w.control.btn_grip_off, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().grip_state == "R")
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().fsm == "READY")
+
+
+def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
+    from robot_hmi.transport import MockRobotTransport
+    from robot_hmi.ui import main_window
+
+    class NoGripper(MockRobotTransport):
+        def __init__(self, *a, **k):
+            super().__init__()
+
+    monkeypatch.setattr(main_window, "MockRobotTransport", NoGripper)
+    w = win
+    bring_up(app, w)
+    pump(app, 0.3)
+    assert not w.store.snapshot().has_gripper and not w.control.grip_card.isVisible()
+    assert "gripper yok" in w.settings.lbl_grip.text()
+
+
+def test_program_gripper_step_edit_and_run(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    w._goto(1)
+    p = w.program
+    QTest.mouseClick(p.b_grip, Qt.LeftButton)
+    assert [st.type for st in p.program.steps] == ["GRIPPER"] and p.program.steps[0].grip == 0
+    p.table.selectRow(0)
+    pump(app, 0.05)
+    assert p.editor.currentIndex() == 3
+    p.g_pct.setValue(60)
+    p._apply_edit()
+    assert p.program.steps[0].grip == 60 and "Gripper %60 açık" in p.table.item(0, 3).text()
+    click_until(app, p.b_run, lambda: w.ctl.runner.active, msg="Çalıştır")
+    assert pump(app, 8, lambda: not w.ctl.runner.active)
+    assert w.ctl.runner.cycles == 1 and s().gripper == 60
+
+
+def test_settings_gripper_calibration_saved(app, win):
+    w = win
+    bring_up(app, w)
+    w._goto(4)
+    w.settings.sp_grip_closed.setValue(1100)
+    w.settings.sp_grip_open.setValue(1900)
+    w.settings._grip_apply()
+    assert w.ctl.grip_cal == (1100, 1900)
+    w.settings.sp_grip_closed.setValue(1000)
+    w.settings.sp_grip_open.setValue(2000)
+    w.settings._grip_apply()

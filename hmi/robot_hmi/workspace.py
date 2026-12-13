@@ -17,7 +17,7 @@ from typing import NamedTuple, Optional, Sequence
 
 import numpy as np
 
-from .config import JOINTS
+from .config import GRIPPER_STEP_S, JOINTS
 from .kinematics import SING_ELBOW_DEG, SING_RADIUS_MM, KinematicModel
 from .program import MOVE_TYPES
 from .trajectory import plan_cartesian, plan_joint
@@ -175,6 +175,10 @@ def program_duration(m: KinematicModel, steps: Sequence, start_angles: Sequence[
         st = steps[i]
         if st.type == "WAIT":
             total += st.seconds
+            i += 1
+            continue
+        if st.type == "GRIPPER":
+            total += GRIPPER_STEP_S                    # en kötü durum: tam strok + oturma payı
             i += 1
             continue
         if st.type not in MOVE_TYPES or not st.angles:

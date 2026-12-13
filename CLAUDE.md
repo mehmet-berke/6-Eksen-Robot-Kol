@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.10, 455 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.11, yaklaşık 500 test geçiyor. **Gripper altyapısı hazır** (varsayılan derlemede kapalı; donanım gelince aşağıdaki "Gripper" bölümü).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -132,6 +132,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
 - [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
 
+**13 Aralık 2026: Gripper altyapısı (fw0.11)**
+- [x] Kullanıcı isteği: "gripper mekanizması gelince uygulamaya onu da ekliycez, tüm temelleri at". Donanım yok; seçilen varsayılan **hobi servo (PWM)**, sinyal **GPIO22** (boşta, strapping değil).
+- [x] Firmware: `gripper.h` sürücü katmanı (`GRIPPER_TYPE`: `NONE`/`SERVO`; `STEPPER` yeri ayrıldı, seçilirse derleme durur). Komutlar `GRIP`, `GRIPOFF`, `GRIPCAL`; hız sınırı 100 %/s; STOP/E-STOP/`EN 0`/heartbeat kaybı gripper'ı **bulunduğu yerde dondurur** (nesne düşmez). Telemetriye iki alan eklenir.
+- [x] **Varsayılan firmware değişmedi:** gripper komutları `ERR NO_GRIPPER`, telemetri 9 alan, GPIO22'ye dokunulmaz. Gripper ayrı profilde: `esp32dev-gripper` (Ayarlar > Firmware yükleme kartında "Gripper (servo, GPIO22)").
+- [x] HMI: Kontrol sayfasında **Gripper** kartı (yalnız cihaz gripper bildirirse görünür: kaydırıcı, Kapat/Aç/Bırak), Program'a `GRIPPER` adımı (dosya şeması v3; gripper adımı yoksa v2 yazılır, eski sürümler okur), Ayarlar'da servo darbe ayarı (µs), MOCK'ta gripper var.
+- [x] Program düzenleyicide geri al artık köşe yuvarlatmasını (`blend`) silmiyor (`_clone` hatası).
+- [x] 46 yeni test (`test_gripper.py` ve arayüz): iki derlemenin davranışı, MOCK ↔ firmware sözleşmesi, gerçek firmware koduyla al-bırak programı.
+
 **13 Aralık 2026: Akım test yazılımı, boşta sürücü bırakma (fw0.10)**
 - [x] Belirti: motorlar dururken cızırtı, arada rastgele duran motor. Sebep: `PDN` 3V3'te, TMC2209'un duruş akımı düşürmesi kapalı; sürücü dururken tam akım verir, ısınır ve aşırı sıcaklıkta kendini kapatabilir.
 - [x] UART bağlı olmadığı için firmware akımı **düşüremez**; boşta kalan eklemin `EN`'ini bırakabilir (akım 0).
@@ -249,7 +257,7 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.10'u yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.10` görünmeli.
+- [ ] (K) fw0.11'i yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.11` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
 - [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
@@ -293,9 +301,10 @@ flowchart LR
 
 - [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
-- [ ] (C) Firmware: servo çıkışları (GPIO18/19/21), hız sınırlı hareket, E-STOP'ta güvenli duruş.
+- [ ] (C) Firmware: bilek servo çıkışları (GPIO16/17), hız sınırlı hareket, E-STOP'ta güvenli duruş. Gripper servosu (GPIO22) fw0.11'de hazır.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
-- [ ] (C) HMI: servo eklemleri, gripper aç/kapat, program adımı `GRIPPER`.
+- [ ] (C) HMI: servo eklemleri. (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
+- [ ] (K) Gripper geldiğinde: tip (servo mu, step mi), servo modeli ve açık/kapalı uçlarda ölçülen darbe (µs); sonra "Gripper" bölümündeki adımlar.
 - [ ] (C) Pick-and-place: nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`; yaklaşma ve uzaklaşma mesafesi. Bağlantı kabloyla, Wi-Fi yok.
 - **Bitti ölçütü:** bir parçayı 20 kez arka arkaya alıp bırakıyor.
 
@@ -381,7 +390,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 | Parça | Adet | Not |
 |---|---|---|
-| ESP32 DevKit | 1 | fw0.10 |
+| ESP32 DevKit | 1 | fw0.11 |
 | TMC2209 modül | 3 | STEP/DIR modu, UART yok |
 | NEMA17 17HS4401 | 3 | 1.7 A, ~1.5 Ω |
 | 24 V 5 A kaynak | 1 | Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
@@ -496,7 +505,7 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | Joystick X / Y / SW | 34 / 35 / 32 (X henüz kullanılmıyor) |
 | Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
 
-Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 16 / 17 / 22.
+Sonraki prototip için öneri: Servo J4 / J5 = 16 / 17. **Gripper servo sinyali = 22** (fw0.11, yalnız `esp32dev-gripper` profilinde sürülür).
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -552,6 +561,7 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-joystick -t upload` | Joystick GPIO34/35/32'ye bağlandıktan sonra |
 | `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
+| `pio run -e esp32dev-gripper -t upload` | **Gripper (servo, GPIO22):** varsayılanla aynı, ek olarak servo gripper sürülür (aşağıda "Gripper") |
 | `pio device monitor` | Seri ekran, 115200 |
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
@@ -559,7 +569,7 @@ Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık 
 **Platform sürümü sabit:** `platform = espressif32@6.9.0` (Arduino core 2.0.17). Sürümsüz bırakılınca
 PlatformIO 9.0.0'ı (Arduino core 4.x) çekiyor ve FastAccelStepper 0.31.4 onunla derlenmiyor
 (`QUEUES_MCPWM_PCNT was not declared`). Platformu yükseltmek için önce kütüphaneyi yeni çekirdeği
-destekleyen bir sürüme almak gerekir. GitHub Actions beş profili her itmede derleyerek bunu yakalar.
+destekleyen bir sürüme almak gerekir. GitHub Actions altı profili her itmede derleyerek bunu yakalar.
 
 PlatformIO kurmak istemiyorsan aynı profiller **arayüzden** yüklenir: Ayarlar > Firmware yükleme (aşağıda).
 
@@ -619,11 +629,32 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 | `TRUN` | Yüklenen yörüngeyi denetle ve başlat |
 | `MOVEJ a1 a2 a3` | Derece hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
-| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed` |
+| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed`; gripper'lı derlemede sonuna `,grip,gstate` |
+| `GRIP p` | Gripper açıklığı %0 (kapalı)–%100 (açık); kilitliyken `ERR LATCHED` (fw0.11) |
+| `GRIPOFF` | Gripper servosuna darbeyi kes (serbest); kilitliyken de çalışır |
+| `GRIPCAL c o` | Kapalı/açık darbe µs (500–2500, fark ≥ 200; ters takılan servo için c > o olabilir). Yalnız gripper serbestken, yoksa `ERR GRIP_ACTIVE` |
 
 Alarm kodları ve kullanıcıya gösterilen Türkçe karşılıkları `hmi/robot_hmi/faults.py` içindedir (tek kaynak): `E101 ESTOP`, `E201 SOFT_LIMIT_TRIP`, `E301 FAULT_COMM_TIMEOUT`, `E302 LINK_LOST`, `E303 DEVICE_RESET`, `E401 STEPPER_INIT`, `E402 DRIVER_FAULT`, `E403 MOTION_TIMEOUT`, `E404 STEP_MISMATCH`, `E501 HMI_FAULT`; uyarılar `W101 POWER_LOSS`, `W201 HOME_LOST`, `W202 LIMIT_NEAR`.
 
-Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
+Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `NO_GRIPPER`, `GRIP_ACTIVE`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
+
+### Gripper (fw0.11; varsayılan derlemede kapalı)
+
+Altyapı hazır, donanım bekleniyor. Varsayılan seçim hobi servo (MG996R / DS3218 sınıfı).
+
+**Donanım gelince:**
+1. Servo beslemesini **ayrı 5–6 V** kaynaktan ver (XL4016 5.5 V önerisi), ESP32'nin 5 V'undan değil. GND'ler ortak.
+2. Sinyal kablosu **GPIO22**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
+3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Gripper (servo, GPIO22)". Seri ekranda `BOOT robot-kol fw0.11 gripper-servo` görünmeli.
+4. Arayüz telemetriden gripper'ı tanır; Kontrol sayfasında **Gripper** kartı çıkar. Açılışta gripper **serbesttir** (darbe yok, servo oynamaz); ilk komutta servo hedefe kendi hızıyla gider.
+5. Ayarlar > **Gripper**: servonun tam kapalı ve tam açık olduğu darbeyi (µs) küçük adımlarla bul (varsayılan 1000 / 2000). Uçlarda servo zorlanıp vınlıyorsa değer fazla. Ayar cihaza gripper **Bırak** ile serbestken gönderilir.
+6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s) derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
+
+**Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı gripper'ı bulunduğu yerde dondurur; tutulan nesne düşmez. Kilitliyken `GRIP` reddedilir, `GRIPOFF` (Bırak) çalışır. Gripper motor gücüne bağlı değildir: motorlar kapalıyken de açılıp kapanabilir.
+
+**Program:** `GRIPPER` adımı hedef açıklığı gönderir, gripper varıp tutana kadar (± %1) ve 0.3 s oturma süresi bekler; süre aşılırsa program durur. Gripper'sız cihazda gripper adımı olan program başlamaz.
+
+**Step motorlu gripper** gerekirse: `config.h`'da `GRIPPER_STEPPER` için yer ayrıldı (şimdilik derleme durur); `gripper.h`'a sürücü yazılır, protokol ve arayüz aynı kalır.
 
 ### Kullanım akışı
 
@@ -727,7 +758,7 @@ Kurallar:
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` (fw0.10) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
+1. ESP32'de `firmware/` (fw0.11) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
@@ -842,7 +873,7 @@ hmi/robot_hmi/
   safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   faults.py       Hata kodu kataloğu: kod, Türkçe sebep ve çözüm (alarm bandı, Olaylar, günlük)
-  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.10 ile aynı davranış)
+  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.11 ile aynı davranış; gripper=True ile gripper'lı profil)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)
@@ -908,6 +939,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 **HMI v1.2.1 — 12 Aralık 2026**
 - Beş sayfalı arayüz, kalıcı home pozu, program kaydet/oynat, MoveL ve XYZ jog, zemin koruması.
+
+**Firmware fw0.11 — 13 Aralık 2026**
+- Gripper altyapısı: `esp32dev-gripper` profili (servo, GPIO22), `GRIP`/`GRIPOFF`/`GRIPCAL`, telemetride gripper alanları. Varsayılan profil eskisi gibi.
 
 **Firmware fw0.10 — 13 Aralık 2026**
 - Yeni **Akım test yazılımı** profili (`esp32dev-akim-test`): boşta kalan J1'in sürücüsü 2 s sonra bırakılır (cızırtı ve ısınma); hareketten önce yeniden açılır. Varsayılan profil eskisi gibi. J2/J3 için `PDN` → GND önerisi.

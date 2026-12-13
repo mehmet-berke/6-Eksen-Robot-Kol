@@ -345,6 +345,8 @@ def test_estop_during_program_stops_everything(rig, fw_exe):
     ("-DJOYSTICK_ENABLED=true",),                              # env:esp32dev-joystick
     ("-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),    # env:esp32dev-estop-joystick
     ("-DIDLE_RELEASE_MS=2000",),                               # env:esp32dev-akim-test
+    ("-DGRIPPER_TYPE=1",),                                     # env:esp32dev-gripper
+    ("-DGRIPPER_TYPE=1", "-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),   # gripper + diğer donanım
     # env:esp32dev-diag — pinler config.h'de yazılır; buradaki değerler yalnızca derleme testi için
     ("-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,22}"),
 ])
@@ -360,11 +362,13 @@ def test_platformio_profiles_match_build_flags():
     for env, flag in (("esp32dev-estop", "HW_ESTOP_ENABLED=true"),
                       ("esp32dev-joystick", "JOYSTICK_ENABLED=true"),
                       ("esp32dev-diag", "DRIVER_DIAG_ENABLED=true"),
-                      ("esp32dev-akim-test", "IDLE_RELEASE_MS=2000")):
+                      ("esp32dev-akim-test", "IDLE_RELEASE_MS=2000"),
+                      ("esp32dev-gripper", "GRIPPER_TYPE=1")):
         m = re.search(r"^\[env:" + env + r"\]\s*\nbuild_flags = (.+)$", ini, re.M)
         assert m and flag in m.group(1), env
     h = open(os.path.join(FW, "src", "config.h"), encoding="utf-8").read()
-    for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED", "DRIVER_DIAG_ENABLED", "DIAG_PINS", "IDLE_RELEASE_MS"):  # -D ile ezilebilir
+    for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED", "DRIVER_DIAG_ENABLED", "DIAG_PINS", "IDLE_RELEASE_MS",
+                 "GRIPPER_TYPE", "GRIPPER_PIN", "GRIPPER_CLOSED_US", "GRIPPER_OPEN_US", "GRIPPER_SPEED_PCT_S"):  # -D ile ezilebilir
         assert f"#ifndef {name}" in h, name
 
 

@@ -50,8 +50,22 @@ def traj_point(i: int, a: Sequence[float]) -> str: return f"TP {i} " + " ".join(
 def traj_run() -> str: return "TRUN"
 
 
+# Gripper (fw0.11): açıklık yüzdesi, 0 = kapalı, 100 = açık
+def grip(pct: float) -> str:
+    if not (math.isfinite(pct) and 0.0 <= pct <= 100.0):
+        raise ValueError("gripper açıklığı 0..100 olmalı")
+    return f"GRIP {pct:.1f}"
+
+
+def grip_off() -> str: return "GRIPOFF"
+
+
+def grip_cal(closed_us: int, open_us: int) -> str: return f"GRIPCAL {int(closed_us)} {int(open_us)}"
+
+
 JOG_HEADS = ("JOG", "JOGV")
-MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN")
+# STOP gelince kuyruktaki bu komutlar atılır (GRIP de hareket: durduktan sonra çalışmamalı)
+MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN", "GRIP")
 
 
 def head_of(cmd: str) -> str:
@@ -77,6 +91,8 @@ class Telemetry:
     enabled: bool
     homed: bool
     speed: Optional[int] = None       # fw0.3+
+    gripper: Optional[float] = None   # fw0.11, yalnızca gripper'lı derleme: açıklık %, None = bilinmiyor
+    grip_state: Optional[str] = None  # "R" serbest, "M" gidiyor, "H" tutuyor; None = gripper yok
 
 
 @dataclass(frozen=True)
@@ -97,7 +113,17 @@ def parse_line(line: str) -> Optional[Message]:
             if not all(math.isfinite(a) for a in angles) or p[6] not in "01" or p[7] not in "01":
                 raise ValueError
             spd = int(p[8]) if len(p) > 8 else None
-            return Message("TLM", tlm=Telemetry(int(p[1]), p[2], angles, p[6] == "1", p[7] == "1", spd))
+            gpos = gst = None
+            if len(p) > 10:
+                if p[10] not in ("R", "M", "H"):
+                    raise ValueError
+                g = float(p[9])
+                if not math.isfinite(g):
+                    raise ValueError
+                gst = p[10]
+                gpos = None if g < 0 else g
+            return Message("TLM", tlm=Telemetry(int(p[1]), p[2], angles, p[6] == "1", p[7] == "1", spd,
+                                                gpos, gst))
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
@@ -121,6 +147,8 @@ ERR_TEXT = {
     "TRAJ_START": "kol MoveL başlangıç noktasında değil",
     "TRAJ_SPEED": "MoveL eklem hız/ivme limitini aşıyor",
     "HW_ESTOP_PRESSED": "donanım E-Stop butonu basılı",
+    "NO_GRIPPER": "cihaz yazılımında gripper yok (Gripper profilini yükleyin)",
+    "GRIP_ACTIVE": "gripper tutarken ayar değiştirilemez, önce Bırak",
 }
 
 

@@ -6,7 +6,8 @@ import math
 import time
 from typing import Callable, List, Optional
 
-from .config import BAUD, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS
+from .config import (BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SPEED_PCT_S, GRIPPER_US_MAX,
+                     GRIPPER_US_MIN, GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS)
 
 # firmware/src/config.h ile aynı (test_firmware_sim.py denetler)
 LIMIT_SLOW_DEG = 3.0
@@ -158,15 +159,18 @@ class _SimJoint:
 
 
 class MockRobotTransport(ITransport):
-    """Firmware fw0.6 davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
+    """Firmware davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
 
+    gripper=False: varsayılan firmware (gripper komutları ERR NO_GRIPPER, telemetri 9 alan).
+    gripper=True: Gripper profili (fw0.11, env:esp32dev-gripper) gibi davranır.
     Fault injection: drop_heartbeat, pull_cable(), reboot(), freeze(j), lose_steps(j, deg).
     """
     name = "MOCK"
     DT = 0.005
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, clock: Callable[[], float] = time.monotonic, gripper: bool = False):
         self._clock = clock
+        self.gripper = gripper
         self._open = False
         self.drop_heartbeat = False
         self._cable_pulled = False
@@ -181,7 +185,7 @@ class MockRobotTransport(ITransport):
             self._last_pose, self._last_homed, self._last_clean = last
         self._open = True
         self._cable_pulled = False
-        self._lines.append("BOOT mock fw0.10 NEEDS_HOME")
+        self._lines.append(self._boot_line())
         self._report_last()
 
     def close(self) -> None:
@@ -212,8 +216,19 @@ class MockRobotTransport(ITransport):
         self._reset()
         self._last_pose, self._last_homed = pose, homed
         self._last_clean = not power_loss
-        self._lines.append("BOOT mock fw0.10 NEEDS_HOME")
+        self._lines.append(self._boot_line())
         self._report_last()
+
+    def _boot_line(self) -> str:
+        return "BOOT mock fw0.11" + (" gripper-servo" if self.gripper else "") + " NEEDS_HOME"
+
+    @property
+    def grip_us(self) -> Optional[float]:
+        """Servoya giden darbe (µs); None = darbe yok (serbest). Testler için."""
+        if not self._grip_on:
+            return None
+        c, o = self._grip_cal
+        return c + (o - c) * self._grip_pos / 100.0
 
     def freeze(self, joint: int, on: bool = True) -> None:
         """Motor sıkıştı / bobin kopuk: eklem komutu alır ama dönmez (MOTION_TIMEOUT)."""
@@ -254,6 +269,9 @@ class MockRobotTransport(ITransport):
         self._last_pose = [0.0] * N_JOINTS
         self._last_homed = False
         self._last_clean = True
+        self._grip_on = False                  # firmware ile aynı: açılışta darbe yok
+        self._grip_pos = self._grip_target = -1.0
+        self._grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)
 
     @property
     def positions(self) -> List[float]:
@@ -292,6 +310,8 @@ class MockRobotTransport(ITransport):
         self._jog_v = [0.0] * N_JOINTS
         self._move_active = False
         self._move_watch = False
+        if self._grip_on:
+            self._grip_target = self._grip_pos   # gripper bulunduğu yerde durur ve tutar
         if self._tr == "run" and not hard:
             self._tr_hold = True               # yol üstünde kalarak 0.5 sn'de yavaşla
         else:
@@ -327,11 +347,19 @@ class MockRobotTransport(ITransport):
                 self._state = "READY" if self._homed else "NEEDS_HOME"
         self._limit_service()
         self._move_service(t)
+        if self._grip_on and self._grip_pos != self._grip_target:
+            d, lim = self._grip_target - self._grip_pos, GRIPPER_SPEED_PCT_S * dt
+            self._grip_pos = self._grip_target if abs(d) <= lim else self._grip_pos + math.copysign(lim, d)
         if self._tlm_period > 0 and t >= self._next_tlm:
             self._next_tlm = t + self._tlm_period
             p = self.positions
-            self._lines.append(f"T,{int(t * 1000)},{self._state},{p[0]:.2f},{p[1]:.2f},{p[2]:.2f},"
-                               f"{int(self._enabled)},{int(self._homed)},{self._speed}")
+            line = (f"T,{int(t * 1000)},{self._state},{p[0]:.2f},{p[1]:.2f},{p[2]:.2f},"
+                    f"{int(self._enabled)},{int(self._homed)},{self._speed}")
+            if self.gripper:
+                pos = int(math.floor(self._grip_pos + 0.5)) if self._grip_on else -1
+                st = "R" if not self._grip_on else ("M" if self._grip_pos != self._grip_target else "H")
+                line += f",{pos},{st}"
+            self._lines.append(line)
 
     def _limit_service(self):
         if not self._homed or self._latched():
@@ -415,6 +443,21 @@ class MockRobotTransport(ITransport):
             if was_on:
                 self._lose_ref("DISABLED")
             return self._reply(True, "EN")
+        if cmd == "GRIPOFF":                       # kilitliyken de serbest (firmware ile aynı)
+            if not self.gripper:
+                return self._reply(False, "NO_GRIPPER")
+            self._grip_on, self._grip_pos, self._grip_target = False, -1.0, -1.0
+            return self._reply(True, "GRIPOFF")
+        if cmd == "GRIPCAL":
+            if not self.gripper:
+                return self._reply(False, "NO_GRIPPER")
+            if (len(f) != 2 or not all(GRIPPER_US_MIN <= v <= GRIPPER_US_MAX for v in f)
+                    or abs(f[0] - f[1]) < GRIPPER_US_MIN_SPAN):
+                return self._reply(False, "ARGS")
+            if self._grip_on:
+                return self._reply(False, "GRIP_ACTIVE")
+            self._grip_cal = (round(f[0]), round(f[1]))
+            return self._reply(True, "GRIPCAL")
         if self._latched():
             return self._reply(False, "LATCHED")
         if self._tr == "load" and cmd not in ("TP", "TRUN"):
@@ -449,6 +492,15 @@ class MockRobotTransport(ITransport):
             self._traj_point(f)
         elif cmd == "TRUN":
             self._traj_run()
+        elif cmd == "GRIP":
+            if not self.gripper:
+                return self._reply(False, "NO_GRIPPER")
+            if len(f) != 1 or not 0 <= f[0] <= 100:
+                return self._reply(False, "ARGS")
+            if not self._grip_on:                  # bırakılmışken konum bilinmiyor: doğrudan hedef
+                self._grip_on, self._grip_pos = True, f[0]
+            self._grip_target = f[0]
+            self._reply(True, "GRIP")
         else:
             self._reply(False, "UNKNOWN")
 
@@ -592,4 +644,4 @@ class MockRobotTransport(ITransport):
 
 
 def make_transport(port: str, mock_label: Optional[str] = None) -> ITransport:
-    return MockRobotTransport() if port == (mock_label or "MOCK") else SerialTransport(port)
+    return MockRobotTransport(gripper=True) if port == (mock_label or "MOCK") else SerialTransport(port)

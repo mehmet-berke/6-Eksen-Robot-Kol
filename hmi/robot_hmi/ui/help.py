@@ -22,7 +22,8 @@ PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("J3 STEP / DIR / EN", "18 / 19 / 21", "TMC2209 #3; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
     ("Donanım E-STOP", "4", "NC buton → GND, INPUT_PULLUP; `esp32dev-estop` profili"),
     ("Joystick X / Y / SW", "34 / 35 / 32", "X henüz kullanılmıyor; takılı değilse kapalı; `esp32dev-joystick` profili"),
-    ("Servo J4 / J5 / Gripper", "16 / 17 / 22", "öneri, prototip 2, henüz kullanılmıyor"),
+    ("Servo J4 / J5", "16 / 17", "öneri, prototip 2, henüz kullanılmıyor"),
+    ("Gripper (servo sinyali)", "22", "`esp32dev-gripper` profili (fw0.11); servo beslemesi ayrı 5–6 V, GND ortak"),
 )
 
 VOLTAGE_RULES = (
@@ -40,7 +41,7 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.10` görünmeli.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.11` görünmeli.",
     "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
@@ -194,7 +195,7 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.10 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.10` satırını arayın."),
+             "Firmware fw0.11 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.11` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
              "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin."),
             ("MoveL / XYZ jog reddediliyor",

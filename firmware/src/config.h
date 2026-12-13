@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-// PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Servo ve gripper yok.
+// PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Gripper altyapısı hazır, varsayılan derlemede KAPALI (fw0.11).
 
 // ---------------------------------------------------------------
 // PIN HARİTASI (ESP32 DevKit) - kullanıcının kablolaması, 13 Aralık 2026 (fw0.9)
@@ -123,3 +123,43 @@ constexpr uint32_t IDLE_WAKE_MS = 2;          // EN açıldıktan sonra ilk adı
 // ---------------------------------------------------------------
 constexpr uint32_t POSE_SAVE_MS  = 5000;   // duruşta en sık bu aralıkla yazılır (flash ömrü)
 constexpr float    POSE_SAVE_DEG = 0.5f;   // bu kadar değişmeden yazılmaz
+
+// ---------------------------------------------------------------
+// GRIPPER (fw0.11) - altyapı hazır, donanım gelene dek KAPALI
+// ---------------------------------------------------------------
+// Varsayılan firmware gripper'sız derlenir: komutlar ERR NO_GRIPPER döner, telemetri eskisiyle aynıdır.
+// Servo gripper takılınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-gripper -t upload`.
+// Konum = açıklık yüzdesi: 0 = tam kapalı, 100 = tam açık. Ayrıntı: CLAUDE.md "Gripper" bölümü.
+#define GRIPPER_NONE    0
+#define GRIPPER_SERVO   1                     // hobi servo (SG90/MG996R/DS3218), 50 Hz PWM
+#define GRIPPER_STEPPER 2                     // yer ayrıldı, sürücüsü henüz yazılmadı
+#ifndef GRIPPER_TYPE
+#define GRIPPER_TYPE GRIPPER_NONE
+#endif
+static_assert(GRIPPER_TYPE == GRIPPER_NONE || GRIPPER_TYPE == GRIPPER_SERVO,
+              "GRIPPER_TYPE: yalnizca NONE (0) ve SERVO (1) yazildi; STEPPER surucusu henuz yok");
+constexpr bool GRIPPER_ENABLED = GRIPPER_TYPE != GRIPPER_NONE;
+
+// Sinyal pini: GPIO22 boşta ve açılış (strapping) pini değil. Servo besleme 5-6 V AYRI kaynaktan,
+// GND'ler ortak. ESP32 3.3 V sinyali çoğu servoda yeterli.
+#ifndef GRIPPER_PIN
+#define GRIPPER_PIN 22
+#endif
+// Darbe genişliği (µs), servoya ve mekanizmaya göre ayarlanır. HMI Ayarlar sayfasından GRIPCAL ile
+// çalışırken de değiştirilebilir (RAM'de, açılışta HMI tekrar gönderir). Kapalı > açık da olabilir (ters servo).
+#ifndef GRIPPER_CLOSED_US
+#define GRIPPER_CLOSED_US 1000                // ÖNERİ: mekanizma kapalıyken servo zorlanmasın
+#endif
+#ifndef GRIPPER_OPEN_US
+#define GRIPPER_OPEN_US 2000
+#endif
+constexpr uint16_t GRIPPER_US_MIN       = 500;    // GRIPCAL kabul aralığı
+constexpr uint16_t GRIPPER_US_MAX       = 2500;
+constexpr uint16_t GRIPPER_US_MIN_SPAN  = 200;    // kapalı-açık en az bu kadar ayrı
+constexpr uint32_t GRIPPER_PWM_HZ       = 50;
+constexpr uint8_t  GRIPPER_LEDC_CH      = 0;      // FastAccelStepper LEDC kullanmaz (MCPWM/PCNT + RMT)
+constexpr uint8_t  GRIPPER_LEDC_BITS    = 16;
+// Hız sınırı: tam strok (0->100) bu kadar %/s ile; servo kendi hızında sert çarpmaz, nesne fırlamaz.
+#ifndef GRIPPER_SPEED_PCT_S
+#define GRIPPER_SPEED_PCT_S 100.0f            // ÖNERİ: tam açma/kapama 1 sn
+#endif

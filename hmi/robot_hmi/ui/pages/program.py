@@ -21,7 +21,7 @@ from ..widgets import Card, empty_state, hsep, label, set_role
 from .base import Ctx, Page
 
 MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
-TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle"}
+TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle", "GRIPPER": "Gripper"}
 
 
 def _btn(text, icon=None, obj="", tip=""):
@@ -51,7 +51,7 @@ class ProgramPage(Page):
         self._loading = False          # _on_select alanları doldururken kirli işareti çıkmasın
         self._ed_dirty = False
 
-        h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT).")
+        h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT / GRIPPER).")
         self.b_undo = _btn("", "undo", tip="Geri al  (Ctrl+Z)")
         self.b_undo.clicked.connect(self.undo)
         self.b_redo = _btn("", "redo", tip="Yinele  (Ctrl+Y)")
@@ -102,13 +102,15 @@ class ProgramPage(Page):
         self.b_teach.clicked.connect(self.add_current_pose)
         self.b_wait = _btn("Bekleme", "plus")
         self.b_wait.clicked.connect(lambda: self._insert(Step("WAIT", "Bekle", seconds=1.0)))
+        self.b_grip = _btn("Gripper", "plus", tip="Gripper aç/kapat adımı ekler (varsayılan: kapat)")
+        self.b_grip.clicked.connect(lambda: self._insert(Step("GRIPPER", "Kapat", grip=0.0)))
         self.b_up = _btn("", "up", tip="Yukarı taşı")
         self.b_up.clicked.connect(lambda: self._move_sel(-1))
         self.b_down = _btn("", "down", tip="Aşağı taşı")
         self.b_down.clicked.connect(lambda: self._move_sel(+1))
         self.b_del = _btn("", "trash", tip="Sil")
         self.b_del.clicked.connect(self._delete_sel)
-        for b in (self.b_teach, self.b_wait):
+        for b in (self.b_teach, self.b_wait, self.b_grip):
             tb.addWidget(b)
         tb.addStretch(1)
         for b in (self.b_up, self.b_down, self.b_del):
@@ -221,9 +223,37 @@ class ProgramPage(Page):
         g2.addWidget(self.w_sec, 1, 1)
         g2.addWidget(b_apply2, 2, 1)
         self.editor.addWidget(wt)
+        # GRIPPER düzenleyici (açıklık %: 0 kapalı, 100 açık)
+        gt = QWidget()
+        g3 = QGridLayout(gt)
+        g3.setContentsMargins(0, 0, 0, 0)
+        self.g_name = QLineEdit()
+        self.g_pct = QDoubleSpinBox()
+        self.g_pct.setRange(0, 100)
+        self.g_pct.setDecimals(0)
+        self.g_pct.setSuffix(" % açık")
+        self.g_pct.setSingleStep(10)
+        b_gclose = _btn("Kapalı")
+        b_gclose.clicked.connect(lambda: self.g_pct.setValue(0))
+        b_gopen = _btn("Açık")
+        b_gopen.clicked.connect(lambda: self.g_pct.setValue(100))
+        b_apply3 = _btn("Uygula", "check")
+        b_apply3.clicked.connect(self._apply_edit)
+        quick = QHBoxLayout()
+        quick.setSpacing(theme.SPACE_2)
+        quick.addWidget(b_gclose)
+        quick.addWidget(b_gopen)
+        quick.addStretch(1)
+        g3.addWidget(label("Ad", "dim"), 0, 0)
+        g3.addWidget(self.g_name, 0, 1)
+        g3.addWidget(label("Açıklık", "dim"), 1, 0)
+        g3.addWidget(self.g_pct, 1, 1)
+        g3.addLayout(quick, 2, 1)
+        g3.addWidget(b_apply3, 3, 1)
+        self.editor.addWidget(gt)
         ed.body.addWidget(self.editor)
         self.ed_card = ed
-        for wdg in [self.e_name, self.e_blend, self.w_name, self.w_sec] + self.e_ang:
+        for wdg in [self.e_name, self.e_blend, self.w_name, self.w_sec, self.g_name, self.g_pct] + self.e_ang:
             sig = getattr(wdg, "textEdited", None) or wdg.valueChanged
             sig.connect(self._mark_editor_dirty)
         rl.addWidget(ed)
@@ -416,6 +446,9 @@ class ProgramPage(Page):
                 st.name = self.e_name.text().strip() or st.name
                 st.angles = [round(sp.value(), 3) for sp in self.e_ang]
                 st.blend = round(self.e_blend.value(), 2)
+            elif st.type == "GRIPPER":
+                st.name = self.g_name.text().strip() or st.name
+                st.grip = float(self.g_pct.value())
             else:
                 st.name = self.w_name.text().strip() or st.name
                 st.seconds = self.w_sec.value()
@@ -510,6 +543,11 @@ class ProgramPage(Page):
             self.e_blend.setValue(s.blend)
             self.e_blend.setSuffix(" mm" if s.type == "MOVE_L" else " °")
             self.viewer.set_ghost(s.angles)
+        elif s.type == "GRIPPER":
+            self.editor.setCurrentIndex(3)
+            self.g_name.setText(s.name)
+            self.g_pct.setValue(s.grip)
+            self.viewer.set_ghost(None)
         else:
             self.editor.setCurrentIndex(2)
             self.w_name.setText(s.name)
@@ -570,7 +608,7 @@ class ProgramPage(Page):
         pv = program_preview(m, self.program.steps, start, s.speed_pct, m.obstacles)
         if pv.n < 2:
             self.ctx.notify("warn", "Önizlenecek hareket yok: " +
-                            (pv.issues[0].text if pv.issues else "program yalnızca bekleme içeriyor"))
+                            (pv.issues[0].text if pv.issues else "program hareket adımı içermiyor"))
             return
         hits = pv.tcp[list(pv.hits)] if pv.hits else None
         self.viewer.start_preview(pv.points, pv.dt_ms, pv.tcp, hits, loop=True)
@@ -612,7 +650,7 @@ class ProgramPage(Page):
         self.b_pause.setText("Devam" if state == "PAUSED" else "Duraklat")
         self.b_pause.setIcon(icons.icon("play" if state == "PAUSED" else "pause", theme.TEXT_DIM))
         self.b_abort.setEnabled(active)
-        for b in (self.b_wait, self.b_up, self.b_down, self.b_del):
+        for b in (self.b_wait, self.b_grip, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not active)
         self.b_check.setEnabled(not active and bool(self.program.steps))
         self.b_preview.setEnabled(bool(self.program.steps) or self.viewer.preview_active)
