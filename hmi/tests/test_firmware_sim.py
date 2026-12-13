@@ -457,59 +457,62 @@ def test_stored_pose_is_kept_until_rehome(sim_nvs):
     assert before == after
 
 
-# ---------------- Boşta sürücü bırakma (fw0.10) ----------------
-# PDN 3V3'te olduğu için sürücü dururken akımı kendisi düşürmüyor (cızırtı, ısınma). Firmware boşta kalan
-# eklemin EN'ini bırakır; varsayılan yalnızca J1 (J2/J3 yerçekimi yükü taşır).
-
-@pytest.fixture(scope="module")
-def sim_idle_all(tmp_path_factory):
-    return _runner(tmp_path_factory, "-DIDLE_RELEASE_MASK=0b111")
+# ---------------- Boşta sürücü bırakma: akım test yazılımı (fw0.10, env:esp32dev-akim-test) ----------------
+# PDN 3V3'te olduğu için sürücü dururken akımı kendisi düşürmüyor (cızırtı, ısınma). Akım test yazılımı boşta
+# kalan eklemin EN'ini bırakır; yalnızca J1 (J2/J3 yerçekimi yükü taşır). Varsayılan firmware'de kapalı.
+AKIM = "-DIDLE_RELEASE_MS=2000"
 
 
 @pytest.fixture(scope="module")
-def sim_idle_off(tmp_path_factory):
-    return _runner(tmp_path_factory, "-DIDLE_RELEASE_MS=0")
+def sim_akim(tmp_path_factory):
+    return _runner(tmp_path_factory, AKIM)
 
 
-def test_idle_release_only_j1_by_default(sim):
-    r = sim(HOMED + "1900 \n")
+@pytest.fixture(scope="module")
+def sim_akim_all(tmp_path_factory):
+    return _runner(tmp_path_factory, AKIM, "-DIDLE_RELEASE_MASK=0b111")
+
+
+def test_default_firmware_never_releases(sim):
+    r = sim(HOMED + "5000 \n")
+    assert r.en_pins == [0, 0, 0]                                    # eski davranış aynen: tork hep tutulur
+    assert r.has("BOOT robot-kol fw0.10 NEEDS_HOME")                 # etiket yok
+
+
+def test_idle_release_only_j1(sim_akim):
+    r = sim_akim(HOMED + "1900 \n")
     assert r.en_pins == [0, 0, 0]                                    # 2 s dolmadan bırakılmaz
-    r = sim(HOMED + "2100 STAT\n2200 \n")
+    r = sim_akim(HOMED + "2100 STAT\n2200 \n")
+    assert r.has("BOOT robot-kol fw0.10 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
     assert r.en_pins == [1, 0, 0]                                    # J1 bırakıldı, J2/J3 tork tutuyor
     assert r.has("STAT READY homed=1 en=1")                          # mantıksal olarak açık, referans korunur
     assert not r.has("WARN HOME_LOST") and r.tlm[-1]["en"] and r.tlm[-1]["homed"]
 
 
-def test_idle_wake_before_jog_and_movej(sim):
+def test_idle_wake_before_jog_and_movej(sim_akim):
     jog = "".join(f"{t} JOG 1 1 150\n" for t in range(3000, 3500, 75))
-    r = sim(HOMED + jog + "3600 \n")
+    r = sim_akim(HOMED + jog + "3600 \n")
     assert r.en_pins[0] == 0 and r.deg[0] > 1.0                      # sürücü önce açıldı, sonra adım (SIMERR yok)
-    r = sim(HOMED + "3000 MOVEJ 10 -5 0\n3300 \n")
+    r = sim_akim(HOMED + "3000 MOVEJ 10 -5 0\n3300 \n")
     assert r.en_pins == [0, 0, 0] and r.has("OK MOVEJ") and 0 < r.deg[0] < 10
 
 
-def test_idle_rerelease_after_motion(sim):
-    r = sim(HOMED + "3000 MOVEJ 5 0 0\n7000 \n")                   # ~1.3 s hareket, sonra tekrar 2 s boşta
+def test_idle_rerelease_after_motion(sim_akim):
+    r = sim_akim(HOMED + "3000 MOVEJ 5 0 0\n7000 \n")             # ~1.3 s hareket, sonra tekrar 2 s boşta
     assert abs(r.deg[0] - 5) < 0.01 and r.en_pins == [1, 0, 0]
     assert r.has("OK MOVEJ") and not r.has("ALARM")
 
 
-def test_idle_release_all_joints_and_trajectory(sim_idle_all):
-    r = sim_idle_all(HOMED + "2500 \n")
+def test_idle_release_all_joints_and_trajectory(sim_akim_all):
+    r = sim_akim_all(HOMED + "2500 \n")
     assert r.en_pins == [1, 1, 1] and r.tlm[-1]["en"]
     pts = "".join(f"{3000 + k} TP {k} {k * 0.5:.1f} {k * 0.25:.2f} 0\n" for k in range(5))
-    r = sim_idle_all(HOMED + "2900 TRAJ 5 100\n" + pts + "3010 TRUN\n3400 \n")
+    r = sim_akim_all(HOMED + "2900 TRAJ 5 100\n" + pts + "3010 TRUN\n3400 \n")
     assert r.has("OK TRUN") and r.en_pins == [0, 0, 0]               # yörünge üç eklemi birlikte uyandırır
 
 
-def test_idle_release_disabled(sim_idle_off):
-    r = sim_idle_off(HOMED + "5000 \n")
-    assert r.en_pins == [0, 0, 0]
-
-
-def test_idle_release_cleared_by_en(sim):
-    r = sim(HOMED + "2500 EN 0\n2600 EN 1\n2700 \n")
+def test_idle_release_cleared_by_en(sim_akim):
+    r = sim_akim(HOMED + "2500 EN 0\n2600 EN 1\n2700 \n")
     assert r.en_pins == [0, 0, 0]                                    # EN 1 üç sürücüyü de açar
-    r = sim(HOMED + "2500 EN 0\n2700 \n")
+    r = sim_akim(HOMED + "2500 EN 0\n2700 \n")
     assert r.en_pins == [1, 1, 1] and r.has("WARN HOME_LOST DISABLED")
-

@@ -28,6 +28,12 @@ static uint32_t jogEndMs[3] = {0};
 static bool limitWarned[3] = {false};      // yavaşlama bandı uyarısı bir kez verilir
 
 // ---------------- Boşta sürücü bırakma (fw0.10, bkz. config.h) ----------------
+// Akım test yazılımı BOOT satırında kendini belli eder (hangi imajın yüklü olduğu arayüzde görünsün).
+#if IDLE_RELEASE_MS > 0
+#define BOOT_TAG " akim-test"
+#else
+#define BOOT_TAG ""
+#endif
 static bool released[3] = {false};         // EN bırakıldı (motorsEnabled hâlâ 1: mantıksal olarak açık)
 static uint32_t idleSince[3] = {0};
 
@@ -616,7 +622,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.10 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.10" BOOT_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 

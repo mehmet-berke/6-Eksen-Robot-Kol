@@ -40,6 +40,9 @@ PROFILES = (
             "Joystick GPIO34/35/32'ye bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
     Profile("esp32dev-estop-joystick", "E-STOP + joystick",
             "İkisi de bağlı olmalı; eksik olan pin yüzer."),
+    Profile("esp32dev-akim-test", "Akım test yazılımı",
+            "Varsayılanla aynı; ek olarak boşta kalan J1'in sürücüsü 2 sn sonra bırakılır (cızırtı/ısınma "
+            "denemesi). Bırakılmışken J1'i elle itmeyin. J2/J3 bırakılmaz."),
 )
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 # platformio.ini'deki esp32dev-diag profili listede yok: config.h içindeki DIAG_PINS yazılmadan

@@ -207,7 +207,8 @@ def _trouble_md() -> str:
              "Bobin çiftleri karışmış: enerjisizken çiftleri ölçün (çift arası ~1.5 Ω)."),
             ("Motor dururken cızırdıyor, sürücü ısınıyor, motor arada duruyor",
              "PDN 3V3'te olduğu için sürücü dururken tam akım veriyor; aşırı ısınınca kendini kapatabilir. "
-             "fw0.10 boşta kalan J1'i 2 s sonra bırakır. J2/J3 için kalıcı çözüm: PDN'i GND'ye bağlayın "
+             "Firmware yükleme kartındaki **Akım test yazılımı** boşta kalan J1'i 2 sn sonra bırakır. "
+             "J2/J3 için kalıcı çözüm: PDN'i GND'ye bağlayın "
              "(duruşta akım ~yarıya iner), soğutucu takın, Vref'i ~1.1 V'a ayarlayın."),
             ("Adım kaçırıyor / ısınıyor",
              "Vref'i kademeli artırın (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşürün, soğutucu/fan ekleyin."),

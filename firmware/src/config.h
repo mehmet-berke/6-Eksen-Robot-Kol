@@ -108,8 +108,10 @@ constexpr uint32_t DIAG_DEBOUNCE_MS = 20;
 // referans silinmez (en kötü ±1 tam adım = 0.05° çıkış).
 // J2 ve J3 yerçekimi yükü taşır: bırakılırsa kol düşebilir ve referans bozulur. Varsayılan KAPALI.
 // Kalıcı çözüm donanımda: PDN'i GND'ye bağla (duruşta akım ~yarıya iner, üç eklem de tutar).
+// Varsayılan firmware'de KAPALI (eski davranış aynen). "Akım test yazılımı" profili açar:
+// `pio run -e esp32dev-akim-test -t upload` (IDLE_RELEASE_MS=2000).
 #ifndef IDLE_RELEASE_MS
-#define IDLE_RELEASE_MS 2000                  // hareketsiz bu kadar ms sonra bırak; 0 = özellik kapalı
+#define IDLE_RELEASE_MS 0                     // hareketsiz bu kadar ms sonra bırak; 0 = özellik kapalı
 #endif
 #ifndef IDLE_RELEASE_MASK
 #define IDLE_RELEASE_MASK 0b001               // bit0 = J1, bit1 = J2, bit2 = J3 (ÖNERİ: yalnız J1)
