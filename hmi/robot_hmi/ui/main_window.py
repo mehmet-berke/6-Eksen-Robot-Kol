@@ -17,7 +17,7 @@ from ..controller import RobotController
 from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
-from . import icons, theme
+from . import fx, icons, theme
 from .help import HelpDialog
 from .pages.base import Ctx
 from .pages.calibration import CalibrationPage
@@ -74,6 +74,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{APP_NAME}  ·  Prototip 1 (J1–J3)")
         self.setWindowIcon(icons.app_icon())
         self.setMinimumSize(1280, 740)
+        fx.install()                    # buton parlaması (E-STOP/STOP/jog hariç)
         self._busy_link = False
         self._ev_seen = 0
         self._msg_until = 0.0
@@ -493,6 +494,8 @@ class MainWindow(QMainWindow):
         if old != idx:
             self.pages[old].on_shown(False)
         self.stack.setCurrentIndex(idx)
+        if old != idx:
+            fx.slide_in(self.stack.currentWidget())
         self.nav_group.button(idx).setChecked(True)
         self.pages[idx].on_shown(True)
         for i, p in enumerate(self.pages):

@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QStackedWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
 
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import load_model
@@ -309,6 +309,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     QTest.mouseClick(w.control.cart_rows[0].minus, Qt.LeftButton)
     assert pump(app, 4, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[0] - (p[0] - 5)) < 0.2)
+    # Düz çizgi denemesi bilinen duruştan: basılı jog yavaş CI'da değişken yol alıp kolu limite yaklaştırıyordu
+    w.ctl.move_j([0, 20, 60])
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
+    pump(app, 0.15)
     w.control.tabs.setCurrentIndex(1)
     w.control._copy_tcp()
     w.control.motion.setCurrentIndex(1)
@@ -529,3 +533,35 @@ def test_speed_bar_animates_and_keeps_slider_api(app, win):
     # tıklanan noktaya gider (5'lik adıma yuvarlanır)
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, QPoint(int(bar._x_of(60)), bar.height() // 2))
     assert bar.value() == 60
+
+
+# ------------------------------------------------------------------ efektler
+def test_button_glow_fades_in_and_is_removed_after_leave(app, win):
+    from robot_hmi.ui import fx
+    btn = QPushButton("Dene", win)
+    btn.setObjectName("primary")
+    btn.show()
+    QApplication.sendEvent(btn, QEvent(QEvent.Enter))
+    eff = fx.ButtonGlow.effect(btn, create=False)
+    assert eff is not None
+    assert pump(app, 1.0, lambda: float(eff.property("lvl")) > 0.99)
+    assert eff.color().alpha() > 100
+    QApplication.sendEvent(btn, QEvent(QEvent.Leave))
+    assert pump(app, 1.0, lambda: btn.graphicsEffect() is None)       # boşta efekt kalmaz
+
+
+def test_safety_buttons_never_get_effects(app, win):
+    for b in (win.btn_estop, win.btn_stop, win.control.rows[0].plus):
+        QApplication.sendEvent(b, QEvent(QEvent.Enter))
+        pump(app, 0.05)
+        assert b.graphicsEffect() is None, b.objectName()
+
+
+def test_page_switch_slides_in_and_settles(app, win):
+    w = win
+    w._goto(0)
+    pump(app, 0.4)
+    w._goto(1)
+    page = w.stack.currentWidget()
+    assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
+    assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor

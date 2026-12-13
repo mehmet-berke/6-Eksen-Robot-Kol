@@ -177,6 +177,16 @@ def test_every_icon_name_renders_and_is_unique():
     assert app is not None
 
 
+def test_icons_come_from_qtawesome_and_every_name_is_mapped():
+    """requirements.txt QtAwesome'ı kurar; ikon adı eksik ya da yazım hatalıysa sessizce SVG'ye düşmesin."""
+    app = QApplication.instance() or QApplication([])
+    assert icons.backend() == "qtawesome"
+    assert set(icons.QTA) == set(icons.NAMES)
+    for name in icons.NAMES:
+        assert icons._render_qta(name, theme.TEXT, 18, 1.0) is not None, name
+    assert app is not None
+
+
 def test_state_and_level_tables_cover_every_value():
     from robot_hmi import faults
     for fsm in ("NEEDS_HOME", "READY", "MOVING", "MOVEJ", "JOGGING", "FAULT_COMM", "FAULT_DRV", "ESTOP"):
