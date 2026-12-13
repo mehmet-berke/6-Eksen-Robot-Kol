@@ -40,7 +40,7 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.9` görünmeli.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.10` görünmeli.",
     "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
@@ -194,7 +194,7 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.9 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.9` satırını arayın."),
+             "Firmware fw0.10 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.10` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
              "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin."),
             ("MoveL / XYZ jog reddediliyor",
@@ -205,6 +205,10 @@ def _trouble_md() -> str:
              "`l3`, yanal ofset veya eklem yön/ofseti yanlış: Kalibrasyon sayfasını çalıştırın."),
             ("Motor titriyor, dönmüyor",
              "Bobin çiftleri karışmış: enerjisizken çiftleri ölçün (çift arası ~1.5 Ω)."),
+            ("Motor dururken cızırdıyor, sürücü ısınıyor, motor arada duruyor",
+             "PDN 3V3'te olduğu için sürücü dururken tam akım veriyor; aşırı ısınınca kendini kapatabilir. "
+             "fw0.10 boşta kalan J1'i 2 s sonra bırakır. J2/J3 için kalıcı çözüm: PDN'i GND'ye bağlayın "
+             "(duruşta akım ~yarıya iner), soğutucu takın, Vref'i ~1.1 V'a ayarlayın."),
             ("Adım kaçırıyor / ısınıyor",
              "Vref'i kademeli artırın (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşürün, soğutucu/fan ekleyin."),
             ("Arayüz kapandı",
