@@ -639,7 +639,7 @@ def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
     bring_up(app, w)
     pump(app, 0.3)
     assert not w.store.snapshot().has_gripper and not w.control.grip_card.isVisible()
-    w._goto(4)                                                          # sayfa yalnız görünürken yenilenir
+    w._goto(w.pages.index(w.settings))                                  # sayfa yalnız görünürken yenilenir
     assert pump(app, 2, lambda: "gripper yok" in w.settings.lbl_grip.text())
 
 
