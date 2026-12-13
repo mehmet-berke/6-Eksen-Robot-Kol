@@ -110,6 +110,18 @@ def test_silent_uninstall_keeps_user_data(iss):
     assert not re.search(r"(?<!Suppressible)\bMsgBox\(", code), "kalan düz MsgBox çağrısı var"
 
 
+def test_version_info_matches_app():
+    """version_info.txt içindeki sürüm APP_VERSION ile aynı olmalı."""
+    vi = os.path.join(HMI, "version_info.txt")
+    with open(vi, encoding="utf-8") as f:
+        txt = f.read()
+    major, minor, patch = (int(x) for x in APP_VERSION.split("."))
+    assert f"filevers=({major}, {minor}, {patch}," in txt
+    assert f"prodvers=({major}, {minor}, {patch}," in txt
+    assert f"'FileVersion', '{APP_VERSION}'" in txt
+    assert f"'ProductVersion', '{APP_VERSION}'" in txt
+
+
 def test_build_script_reads_version_from_app():
     with open(os.path.join(HMI, "build_installer.bat"), encoding="utf-8") as f:
         bat = f.read()

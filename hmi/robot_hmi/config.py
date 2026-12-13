@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
 APP_VERSION = "1.8.0"
+# CI derlemesinde tam sürüm (ör. "1.8.0.9"); boşsa APP_VERSION kullanılır.
+BUILD_VERSION = ""
 
 
 @dataclass(frozen=True)
