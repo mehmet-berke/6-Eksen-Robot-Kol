@@ -107,12 +107,17 @@ def test_help_pin_map_matches_firmware_config():
         return re.search(name + r"\s*=\s*(\d+)", src).group(1)
 
     pins = dict((row[0], row[1]) for row in PIN_MAP)
-    step, dirs = arr("STEP_PIN"), arr("DIR_PIN")
+    step, dirs, ens = arr("STEP_PIN"), arr("DIR_PIN"), arr("EN_PIN")
     for i in range(3):
-        assert pins[f"J{i + 1} STEP / DIR"] == f"{step[i]} / {dirs[i]}"
-    assert pins["Sürücü EN (ortak)"] == scalar("EN_PIN")
+        assert pins[f"J{i + 1} STEP / DIR / EN"] == f"{step[i]} / {dirs[i]} / {ens[i]}"
     assert pins["Donanım E-STOP"] == scalar("ESTOP_PIN")
-    assert pins["Joystick Y / SW"] == f"{scalar('JOY_Y')} / {scalar('JOY_SW')}"
+    assert pins["Joystick X / Y / SW"] == f"{scalar('JOY_X')} / {scalar('JOY_Y')} / {scalar('JOY_SW')}"
+
+    # Aynı GPIO iki işe verilmemeli; 34-39 yalnızca giriş, strapping pinleri (0, 2, 5, 12, 15) kullanılmamalı.
+    outs = [int(v) for v in step + dirs + ens]
+    ins = [int(scalar(n)) for n in ("JOY_X", "JOY_Y", "JOY_SW", "ESTOP_PIN")]
+    assert len(set(outs + ins)) == len(outs + ins)
+    assert all(p < 34 for p in outs) and not set(outs + ins) & {0, 2, 5, 12, 15}
 
 
 def test_help_markdown_covers_every_topic_and_current_limits():

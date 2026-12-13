@@ -136,7 +136,10 @@ int main(int argc, char** argv) {
     for (auto* s : FastAccelStepperEngine::all()) s->step(0.001);
     loop();
   }
-  std::cout << "END " << end << " EN=" << sim::pin_level[EN_PIN];
+  // EN: üç sürücü aynı seviyedeyse o seviye, değilse 2 (testler bunu hata sayar)
+  int en = sim::pin_level[EN_PIN[0]];
+  for (int i = 1; i < 3; i++) if (sim::pin_level[EN_PIN[i]] != en) en = 2;
+  std::cout << "END " << end << " EN=" << en;
   for (auto* s : FastAccelStepperEngine::all()) std::cout << " " << s->getCurrentPosition();
   std::cout << "\n";
   return 0;

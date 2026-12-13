@@ -4,13 +4,14 @@
 // PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Servo ve gripper yok.
 
 // ---------------------------------------------------------------
-// PIN HARİTASI (ÖNERİ, ESP32 DevKit) - henüz onaylanmadı
+// PIN HARİTASI (ESP32 DevKit) - kullanıcının kablolaması, 13 Aralık 2026 (fw0.9)
 // ---------------------------------------------------------------
-constexpr uint8_t STEP_PIN[3]  = {25, 27, 32};   // J1, J2, J3
-constexpr uint8_t DIR_PIN[3]   = {26, 14, 33};
-constexpr uint8_t EN_PIN       = 13;             // ortak, aktif LOW
-constexpr uint8_t JOY_Y        = 35;             // joystick (elle jog / homing)
-constexpr uint8_t JOY_SW       = 23;             // eklem seçimi
+constexpr uint8_t STEP_PIN[3]  = {25, 14, 18};   // J1, J2, J3 (GPIO14 açılışta kısa PWM verir: EN pull-up şart)
+constexpr uint8_t DIR_PIN[3]   = {26, 13, 19};
+constexpr uint8_t EN_PIN[3]    = {27, 33, 21};   // her sürücüye ayrı, aktif LOW, 10 kΩ pull-up 3V3'e
+constexpr uint8_t JOY_X        = 34;             // joystick sağ-sol (ADC1); firmware henüz kullanmıyor
+constexpr uint8_t JOY_Y        = 35;             // joystick yukarı-aşağı (ADC1): seçili eklemi sürer
+constexpr uint8_t JOY_SW       = 32;             // motor (eklem) seçim butonu, INPUT_PULLUP
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).

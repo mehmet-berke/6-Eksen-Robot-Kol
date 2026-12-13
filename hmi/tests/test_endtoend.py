@@ -35,7 +35,7 @@ def fw_exe_hw(tmp_path_factory):
 def fw_exe_diag(tmp_path_factory):
     """TMC2209 DIAG pinleri bağlı derleme (pinler yalnızca test içindir)."""
     return build(tmp_path_factory.mktemp("fw_e2e_diag"), "-DDRIVER_DIAG_ENABLED=true",
-                 "-DDIAG_PINS={16,17,18}")
+                 "-DDIAG_PINS={16,17,22}")
 
 
 @pytest.fixture
@@ -344,7 +344,7 @@ def test_estop_during_program_stops_everything(rig, fw_exe):
     ("-DJOYSTICK_ENABLED=true",),                              # env:esp32dev-joystick
     ("-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),    # env:esp32dev-estop-joystick
     # env:esp32dev-diag — pinler config.h'de yazılır; buradaki değerler yalnızca derleme testi için
-    ("-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,18}"),
+    ("-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,22}"),
 ])
 def test_every_build_profile_compiles(tmp_path, flags):
     """platformio.ini profillerinin hepsi uyarısız derlenmeli (kaynakta değer değiştirmeye gerek yok)."""
@@ -383,7 +383,7 @@ def test_fastaccelstepper_version_has_movetimed():
 def test_driver_diag_fault_reaches_hmi_with_code(rig, fw_exe_diag):
     """Gerçek firmware DIAG pinini okur, gerçek arayüz kodu kataloğuyla açıklar ve hareketi kilitler."""
     c, st, ev, log, w = rig
-    t = FirmwareSimTransport(fw_exe_diag, init_lines=("!PIN 16 0", "!PIN 17 0", "!PIN 18 0"))
+    t = FirmwareSimTransport(fw_exe_diag, init_lines=("!PIN 16 0", "!PIN 17 0", "!PIN 22 0"))
     assert c.connect(t).ok
     assert w(lambda: st.snapshot().has_tlm and not st.snapshot().tlm_stale), "telemetri gelmedi"
     assert c.set_enable(True).ok

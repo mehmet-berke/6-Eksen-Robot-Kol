@@ -128,7 +128,7 @@ static void setEnable(bool on) {
     if (motorsEnabled) loseReference("DISABLED");   // tork yok: kol kayabilir
   }
   motorsEnabled = on;
-  digitalWrite(EN_PIN, on ? LOW : HIGH);   // aktif LOW
+  for (int i = 0; i < 3; i++) digitalWrite(EN_PIN[i], on ? LOW : HIGH);   // aktif LOW
 }
 
 static void applySpeed(int i, float degPerSec, float accDegS2) {
@@ -547,8 +547,10 @@ static void telemetry(uint32_t now) {
 void setup() {
   Serial.setRxBufferSize(2048);                                          // TP satırları peş peşe gelir
   Serial.begin(115200);
-  digitalWrite(EN_PIN, HIGH); pinMode(EN_PIN, OUTPUT);                   // sürücüler kapalı başlar
-  digitalWrite(EN_PIN, HIGH);        // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücüler anlık açılır)
+  for (int i = 0; i < 3; i++) {                                          // sürücüler kapalı başlar
+    digitalWrite(EN_PIN[i], HIGH); pinMode(EN_PIN[i], OUTPUT);
+    digitalWrite(EN_PIN[i], HIGH);   // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücü anlık açılır)
+  }
   pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
@@ -579,7 +581,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.8 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.9 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 

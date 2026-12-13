@@ -22,7 +22,7 @@ def sim(tmp_path_factory):
 @pytest.fixture(scope="module")
 def sim_diag(tmp_path_factory):
     """TMC2209 DIAG pinleri bağlı derleme. Pinler yalnızca test içindir (gerçek GPIO'lar kullanıcıdan)."""
-    return _runner(tmp_path_factory, "-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,18}")
+    return _runner(tmp_path_factory, "-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,22}")
 
 
 @pytest.fixture(scope="module")
