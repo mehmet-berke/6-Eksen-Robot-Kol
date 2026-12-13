@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.10, 447 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.10, 455 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -145,6 +145,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Program: **Önizleme** solda büyük alan; sağ sütunda Çalıştır, Adımlar ve en altta Seçili adım (kısa pencerede sağ sütun kayar). Kart içindeki tablolar kartla aynı zeminde, satırları zebra ayırır.
 - [x] Üst bar hız çarpanı `SpeedBar`: 200–320 px, dolgu ve tutamaç yeni değere kayarak gider, üzerine gelince tutamaç büyür ve hale belirir, %50 üstünde dolgu uyarı rengine geçer; zemin boyanmaz.
 - [x] 3 yeni arayüz testi (yerleşim sırası, kart zemini piksel denetimi, hız çubuğu animasyonu ve tıklama).
+
+**13 Aralık 2026: Buton efekti kendiliğinden E-STOP tetikliyordu (v1.9.0.16 hatası)**
+- [x] Belirti: aynı butona ikinci basışta (ör. Bağlan) Olaylar'da "Beklenmeyen hata (TypeError): acil duruş gönderildi" ve ESTOP x3.
+- [x] Sebep: `fx.py` nabız animasyonunun anahtar değerleri tek tek kurulurken Qt bitmiş animasyonda ara adımda geçersiz değer (None) yayınlıyor, `float(None)` TypeError atıyor; yakalanmayan hata kancası da güvenlik gereği E-STOP gönderiyor.
+- [x] Düzeltme: anahtarlar tek seferde veriliyor, efekt ve hız çubuğu geçersiz değeri atlıyor.
+- [x] Arayüz testlerine kanca denetimi: slot/olay süzgecindeki yakalanmayan her hata artık testi düşürüyor (önceden Qt'de sessizce geçiyordu).
 
 **13 Aralık 2026: İkonlar ve animasyonlar (QtAwesome)**
 - [x] Kullanıcı kararı: mevcut tema korunur, QFluentWidgets kullanılmaz (tüm arayüzü yeniden yazdırır; ticari olmayan kullanımda GPLv3, ticari kullanımda ücretli lisans).

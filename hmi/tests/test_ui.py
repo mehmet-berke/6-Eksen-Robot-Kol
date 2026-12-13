@@ -22,6 +22,21 @@ def app():
     return a
 
 
+@pytest.fixture(autouse=True)
+def no_uncaught_errors(monkeypatch):
+    """Slot/olay süzgecindeki hata Qt'de testi düşürmez, yalnızca sys.excepthook'a gider.
+
+    Uygulamada aynı kanca acil duruş gönderir; bu yüzden yakalanmayan her hata testi düşürür.
+    """
+    import sys
+    import traceback
+    errors = []
+    monkeypatch.setattr(sys, "excepthook",
+                        lambda et, ev, tb: errors.append("".join(traceback.format_exception(et, ev, tb))))
+    yield
+    assert not errors, "yakalanmayan hata (uygulamada E-STOP tetikler):\n" + errors[0]
+
+
 @pytest.fixture
 def win(app, monkeypatch):
     from robot_hmi.ui.main_window import MainWindow
@@ -565,3 +580,22 @@ def test_page_switch_slides_in_and_settles(app, win):
     page = w.stack.currentWidget()
     assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
     assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
+
+
+def test_button_pulse_twice_raises_nothing(app, win):
+    """Aynı butona ikinci basış (ör. Bağlan): v1.9.0.16'da efekt TypeError atıyor, kanca E-STOP gönderiyordu."""
+    from robot_hmi.ui import fx
+    glow = fx.install(app)
+    btn = win.btn_connect
+    glow.pulse(btn)
+    pump(app, 0.5)                       # ilk nabız bitsin: ikincisi bitmiş animasyonu yeniden kurar
+    glow.pulse(btn)
+    pump(app, 0.05)
+    glow.animate(btn, 0.0, 50)
+    pump(app, 0.3)
+    glow.pulse(btn)
+    pump(app, 0.5)
+    sb = win.speed
+    sb._animate_to(80)
+    sb._animate_to(20)
+    pump(app, 0.4)

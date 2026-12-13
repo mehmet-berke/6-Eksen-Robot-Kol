@@ -79,7 +79,7 @@ class ButtonGlow(QObject):
         if anim is None:
             anim = QVariantAnimation(btn)
             anim.setObjectName(GLOW_NAME)
-            anim.valueChanged.connect(lambda v, b=btn: self._step(b, float(v)))
+            anim.valueChanged.connect(lambda v, b=btn: self._step(b, v))
             anim.finished.connect(lambda b=btn: self._done(b))
         anim.stop()
         return anim
@@ -91,9 +91,9 @@ class ButtonGlow(QObject):
         anim = self._anim(btn)
         anim.setDuration(ms)
         anim.setEasingCurve(QEasingCurve.OutCubic)
-        anim.setKeyValues([])
-        anim.setStartValue(float(eff.property("lvl") or 0.0))
-        anim.setEndValue(float(target))
+        # Anahtarlar tek seferde verilir: tek tek kurarken (bitmiş animasyonda) Qt ara adımda
+        # geçersiz değer yayınlıyordu.
+        anim.setKeyValues([(0.0, float(eff.property("lvl") or 0.0)), (1.0, float(target))])
         anim.start()
 
     def pulse(self, btn: QWidget):
@@ -104,16 +104,17 @@ class ButtonGlow(QObject):
         cur = float(eff.property("lvl") or 0.0)
         anim.setDuration(PULSE_MS)
         anim.setEasingCurve(QEasingCurve.Linear)
-        anim.setKeyValues([])
-        anim.setKeyValueAt(0.0, cur)
-        anim.setKeyValueAt(0.3, 1.6)
-        anim.setKeyValueAt(1.0, 1.0 if btn.underMouse() else 0.0)
+        anim.setKeyValues([(0.0, cur), (0.3, 1.6), (1.0, 1.0 if btn.underMouse() else 0.0)])
         anim.start()
 
-    def _step(self, btn: QWidget, lvl: float):
+    def _step(self, btn: QWidget, lvl):
+        # Anahtar değerler sıfırlanırken Qt geçersiz değer (None) yollar: atla. Süs efekti asla
+        # hata fırlatmamalı; yakalanmayan her hata güvenlik gereği acil duruş gönderir.
+        if lvl is None:
+            return
         eff = self.effect(btn, create=False)
         if eff is not None:
-            _apply(btn, eff, lvl)
+            _apply(btn, eff, float(lvl))
 
     def _done(self, btn: QWidget):
         eff = self.effect(btn, create=False)

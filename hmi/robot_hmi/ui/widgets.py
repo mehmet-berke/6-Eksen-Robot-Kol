@@ -585,10 +585,14 @@ class SpeedBar(QSlider):
 
     # ---------------------------------------------------------------- animasyon
     def _set_shown(self, v):
+        if v is None:                          # animasyon sıfırlanırken gelen geçersiz değer
+            return
         self._shown = float(v)
         self.update()
 
     def _set_hover(self, v):
+        if v is None:
+            return
         self._hover = float(v)
         self.update()
 
