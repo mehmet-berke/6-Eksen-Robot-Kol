@@ -240,3 +240,15 @@ def test_power_cut_during_motion_is_flagged(rig):
     assert w(lambda: st.snapshot().last_pose is not None), texts(ev)
     assert not st.snapshot().last_clean and "W101" in texts(ev)
     assert not st.snapshot().alarms or all(a.code != "POWER_LOSS" for a in st.snapshot().alarms)
+
+
+def test_stale_alarm_ignored_before_boot(rig):
+    """Port açılışında tamponda kalan eski ALARM, BOOT gelmeden yoksayılır."""
+    c, st, ev, log, w = rig
+    m = MockRobotTransport()
+    m._lines.append("ALARM FAULT_COMM_TIMEOUT")
+    assert c.connect(m).ok
+    time.sleep(0.1)
+    assert not st.snapshot().alarms, "BOOT öncesi gelen eski alarm kilitlememeliydi"
+    assert w(lambda: st.snapshot().has_tlm and not st.snapshot().tlm_stale)
+    assert not st.snapshot().alarms
