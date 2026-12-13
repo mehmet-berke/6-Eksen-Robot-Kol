@@ -113,7 +113,10 @@ def check(channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http
         rel = json.loads(fetch(release_url(channel)).decode("utf-8"))
     except UpdateError:
         raise
-    except Exception as e:                                        # ağ, JSON, 404 hepsi aynı mesaj
+    except Exception as e:                                        # ağ, JSON, 404
+        if channel == "stable" and "404" in str(e):
+            raise UpdateError("kararlı yayın bulunmadı — Ayarlar > Güncellemeler'den "
+                              "kanalı 'Geliştirme' yapın") from e
         raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e})") from e
     manifest = None
     for a in rel.get("assets") or []:

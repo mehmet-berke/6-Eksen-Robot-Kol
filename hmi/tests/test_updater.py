@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import urllib.error
 
 import pytest
 
@@ -87,6 +88,13 @@ def test_check_network_error_is_update_error():
         raise OSError("ağ yok")
     with pytest.raises(UpdateError):
         check("stable", "1.7.0", boom)
+
+
+def test_check_stable_404_gives_helpful_message():
+    def not_found(url, timeout=0):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    with pytest.raises(UpdateError, match="kararlı yayın bulunmadı"):
+        check("stable", "1.7.0", not_found)
 
 
 def test_parse_release_without_assets():
