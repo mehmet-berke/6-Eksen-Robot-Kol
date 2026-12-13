@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.8.0, firmware fw0.8, 394 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.8.0, firmware fw0.9, 394 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -132,6 +132,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
 - [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
 
+**13 Aralık 2026: Pin haritası kullanıcının kablolamasına göre (fw0.9)**
+- [x] STEP J1/J2/J3 = 25/14/18, DIR = 26/13/19, EN her sürücüye ayrı = 27/33/21 (eskiden ortak GPIO13). Joystick X/Y/SW = 34/35/32; X henüz kullanılmıyor.
+- [x] Her EN hattına ayrı 10 kΩ pull-up (R1–R3). GPIO14 açılışta kısa PWM verir; pull-up yoksa J2 açılışta adım atabilir.
+- [x] Uygulama içi yardım (F1), firmware yükleme uyarısı ve servo önerisi (16/17/22) yeni haritaya göre. Pin çakışması ve strapping pini kullanımı testle denetleniyor.
+
 **13 Aralık 2026: Heartbeat bekçisi düzeltmesi (fw0.8)**
 - [x] fw0.7 bağlanır bağlanmaz rastgele bir anda `ALARM FAULT_COMM_TIMEOUT` (HMI'da E301) veriyordu. Neden: `loop()` başında alınan `now` ile `HB` işlenirken `handleLine()`'ın okuduğu `millis()` farklı milisaniyeye düşerse `now - lastHbMs` işaretsiz farkı ~4·10⁹'a taşıyordu. Bekçi artık `(int32_t)(millis() - lastHbMs)` ile bakıyor; gerçek heartbeat kaybı (600 ms) aynen yakalanır.
 - [x] Simülasyona `!RXTICK 1` eklendi (satır sonu okununca saat 1 ms ilerler); 1 yeni test bu durumu ve gerçek kaybı birlikte sınar.
@@ -209,7 +214,7 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.8'i yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.8` görünmeli.
+- [ ] (K) fw0.9'u yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.9` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
 - [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
@@ -329,7 +334,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 - Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez, böylece basınca bağlantı ve alarm bilgisi korunur. 2. kontak GPIO4'e gider.
 - ESP32, HMI kullanılırken USB'den beslenir. USB ile LM2596 aynı anda beslemesin: USB takılıyken **JP1 sökülü** (bazı kartlarda koruma diyodu yok).
 - TMC2209: `MS1`, `MS2`, `PDN` → VIO (3.3 V). PDN yüksek: dururken akım düşürme kapalı, tutma torku korunur (motor daha çok ısınır).
-- `EN` hattına 10 kΩ pull-up (3V3): ESP32 açılırken sürücüler kapalı kalır.
+- Her `EN` hattına ayrı 10 kΩ pull-up (3V3): ESP32 açılırken sürücüler kapalı kalır (J2'nin STEP'i GPIO14 açılışta PWM verir).
 - Önce 24 V, sonra HMI'dan **Motorları aç**. VIO varken VM yoksa sürücüler etkinleştirilmemeli.
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
 - Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
@@ -340,7 +345,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 | Parça | Adet | Not |
 |---|---|---|
-| ESP32 DevKit | 1 | fw0.8 |
+| ESP32 DevKit | 1 | fw0.9 |
 | TMC2209 modül | 3 | STEP/DIR modu, UART yok |
 | NEMA17 17HS4401 | 3 | 1.7 A, ~1.5 Ω |
 | 24 V 5 A kaynak | 1 | Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
@@ -355,7 +360,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 | F1 | Sigorta + yuva | 5x20 mm cam, **3 A gecikmeli (T)**; 2 yedek al | 1 + 2 |
 | S1 | E-STOP mantar buton | 22 mm, kilitli, **2 NC** (veya 2 adet 1 NC blok); kontak 24 V DC'de ≥2.5 A (DC-13) | 1 |
 | C1–C3 | Elektrolitik kapasitör | 100 µF, 35 V veya 50 V, düşük ESR | 3 |
-| R1 | Direnç | 10 kΩ, 1/4 W | 1 |
+| R1–R3 | Direnç | 10 kΩ, 1/4 W | 3 |
 | JP1 | 2 pin header + jumper | 2.54 mm | 1 |
 | HS1–HS3 | Sürücü soğutucusu | Modüle uygun, ısı bandıyla (çoğu modülle gelir) | 3 |
 | X1, X2 | Klemens | 24 V ana ve 24 V motor dağıtımı, ≥5 A, 4 yollu | 2 |
@@ -418,9 +423,9 @@ C1–C3 her sürücünün VM ve GND pinine en fazla 2–3 cm mesafede; artı uç
 
 | Sürücü pini | J1 | J2 | J3 |
 |---|---|---|---|
-| STEP | GPIO25 | GPIO27 | GPIO32 |
-| DIR | GPIO26 | GPIO14 | GPIO33 |
-| EN | GPIO13 (ortak) | GPIO13 | GPIO13 |
+| STEP | GPIO25 | GPIO14 | GPIO18 |
+| DIR | GPIO26 | GPIO13 | GPIO19 |
+| EN | GPIO27 | GPIO33 | GPIO21 |
 | VIO | ESP32 3V3 | 3V3 | 3V3 |
 | MS1, MS2 | 3V3 | 3V3 | 3V3 |
 | PDN (UART) | 3V3 | 3V3 | 3V3 |
@@ -436,25 +441,26 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 |---|---|---|
 | K1 | ESP32 GPIO4 | S1 kontak 2 (NC) |
 | K2 | S1 kontak 2 diğer uç | ESP32 GND |
-| K3 | ESP32 3V3 | R1 (10 kΩ) → EN hattı (GPIO13) |
+| K3 | ESP32 3V3 | R1, R2, R3 (10 kΩ) → EN hatları (GPIO27, GPIO33, GPIO21) |
+| K5 | Joystick VRx / VRy / SW | GPIO34 / GPIO35 / GPIO32 (VCC 3V3, GND) |
 | K4 | PC | ESP32 USB (veri destekli kablo) |
 
 **Motor kablo boyları (tahmin, montajda ölç):** J1 ~0.5 m, J2 ~0.8 m, J3 ~1.2 m. J1 ±170° döndüğü için tabanda gevşek bir halka bırak.
 
 **İlk enerji sırası:** motorlar takılı değil → JP1 sökülü → 24 V aç → X1, X2 ve LM2596 çıkışını ölç → 24 V kapat → USB tak → Aşama 3.
 
-### Pin haritası (ÖNERİ, ESP32 DevKit; kaynak: `firmware/src/config.h`)
+### Pin haritası (kullanıcının kablolaması, ESP32 DevKit; kaynak: `firmware/src/config.h`)
 
 | Sinyal | GPIO |
 |---|---|
-| J1 STEP / DIR | 25 / 26 |
-| J2 STEP / DIR | 27 / 14 |
-| J3 STEP / DIR | 32 / 33 |
-| Sürücü EN (ortak, aktif LOW) | 13 |
-| Joystick Y / SW | 35 / 23 |
+| J1 STEP / DIR / EN | 25 / 26 / 27 |
+| J2 STEP / DIR / EN | 14 / 13 / 33 |
+| J3 STEP / DIR / EN | 18 / 19 / 21 |
+| Sürücü EN | her sürücüye ayrı, aktif LOW |
+| Joystick X / Y / SW | 34 / 35 / 32 (X henüz kullanılmıyor) |
 | Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
 
-Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 18 / 19 / 21, Joystick X = 34.
+Sonraki prototip için öneri: Servo J4 / J5 / Gripper = 16 / 17 / 22.
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -507,7 +513,7 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 |---|---|
 | `pio run -t upload` | Varsayılan (`esp32dev`): fiziksel E-STOP butonu ve joystick bağlı değil |
 | `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
-| `pio run -e esp32dev-joystick -t upload` | Joystick GPIO35/23'e bağlandıktan sonra |
+| `pio run -e esp32dev-joystick -t upload` | Joystick GPIO34/35/32'ye bağlandıktan sonra |
 | `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
 | `pio device monitor` | Seri ekran, 115200 |
 
@@ -683,7 +689,7 @@ Kurallar:
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` (fw0.8) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
+1. ESP32'de `firmware/` (fw0.9) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
@@ -798,7 +804,7 @@ hmi/robot_hmi/
   safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   faults.py       Hata kodu kataloğu: kod, Türkçe sebep ve çözüm (alarm bandı, Olaylar, günlük)
-  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.8 ile aynı davranış)
+  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.9 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)

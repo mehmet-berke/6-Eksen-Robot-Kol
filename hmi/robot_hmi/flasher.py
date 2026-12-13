@@ -37,7 +37,7 @@ PROFILES = (
     Profile("esp32dev-estop", "Fiziksel E-STOP açık",
             "Buton GPIO4–GND arasına bağlı olmalı. Bağlı değilken firmware sürekli alarm verir."),
     Profile("esp32dev-joystick", "Joystick açık",
-            "Joystick GPIO35/23'e bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
+            "Joystick GPIO34/35/32'ye bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
     Profile("esp32dev-estop-joystick", "E-STOP + joystick",
             "İkisi de bağlı olmalı; eksik olan pin yüzer."),
 )
