@@ -6,10 +6,10 @@ import os
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QPushButton,
-                               QScrollArea, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLineEdit,
+                               QPushButton, QScrollArea, QWidget)
 
-from ...config import (ACC_RISE_S, APP_VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
+from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
                        JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
@@ -33,7 +33,7 @@ class SettingsPage(Page):
 
     def __init__(self, ctx: Ctx):
         super().__init__(ctx)
-        self.header("Ayarlar", f"Robot Kol HMI v{APP_VERSION}")
+        self.header("Ayarlar", f"Robot Kol HMI v{VERSION}")
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
@@ -163,13 +163,14 @@ class SettingsPage(Page):
         # güncellemeler
         up = Card("Güncellemeler")
         up.body.addWidget(label("Uygulama GitHub yayınlarını kontrol eder, yeni paketi indirip SHA256 ile "
-                                "doğrular ve siz onaylayınca sessizce kurar. Programlar, ölçülmüş ayarlar ve "
-                                "kayıtlar korunur. Robot bağlıyken veya program çalışırken kurulum yapılmaz.",
+                                "doğrular. Üst bardaki Güncelle düğmesiyle hemen, düğmeye basmazsanız uygulamayı "
+                                "kapatırken sessizce kurulur. Programlar, ölçülmüş ayarlar ve kayıtlar korunur. "
+                                "Robot bağlıyken veya program çalışırken kurulum yapılmaz.",
                                 "faint", wrap=True))
         gu = QGridLayout()
         gu.setHorizontalSpacing(12)
         gu.addWidget(label("Yüklü sürüm", "dim"), 0, 0)
-        gu.addWidget(label(f"v{APP_VERSION}", "mono"), 0, 1)
+        gu.addWidget(label(f"v{VERSION}", "mono"), 0, 1)
         gu.addWidget(label("Kanal", "dim"), 1, 0)
         self.cb_channel = QComboBox()
         self.cb_channel.addItem("Kararlı (etiketli sürüm)", CHANNELS[0])
@@ -178,10 +179,23 @@ class SettingsPage(Page):
                                    "'dev' yayınını kullanır: değişiklikler anında gelir, test edilmemiş olabilir.")
         self.cb_channel.currentIndexChanged.connect(self._channel_changed)
         gu.addWidget(self.cb_channel, 1, 1)
+        gu.addWidget(label("Erişim anahtarı", "dim"), 2, 0)
+        self.ed_token = QLineEdit()
+        self.ed_token.setEchoMode(QLineEdit.Password)
+        self.ed_token.setPlaceholderText("Depo özelse gerekli (github_pat_…)")
+        self.ed_token.setToolTip("GitHub > Settings > Developer settings > Fine-grained tokens: yalnızca bu depo, "
+                                 "izin 'Contents: Read-only'. Bu bilgisayarda ayar dosyasında saklanır.")
+        self.ed_token.setAccessibleName("GitHub erişim anahtarı")
+        self.ed_token.editingFinished.connect(self._token_changed)
+        gu.addWidget(self.ed_token, 2, 1)
         up.body.addLayout(gu)
-        self.chk_auto = QCheckBox("Otomatik kontrol (açılışta ve 5 dakikada bir)")
+        self.chk_auto = QCheckBox("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
         self.chk_auto.toggled.connect(self._auto_changed)
         up.body.addWidget(self.chk_auto)
+        self.chk_exit = QCheckBox("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
+        self.chk_exit.setToolTip("Kapalıysa yalnızca üst bardaki Güncelle düğmesiyle kurulur.")
+        self.chk_exit.toggled.connect(self._exit_install_changed)
+        up.body.addWidget(self.chk_exit)
         self.lbl_update = label("—", "faint", wrap=True)
         up.body.addWidget(self.lbl_update)
         ru = QHBoxLayout()
@@ -229,6 +243,12 @@ class SettingsPage(Page):
             self.chk_auto.blockSignals(True)
             self.chk_auto.setChecked(str(prefs.value("update/auto", "true")).lower() == "true")
             self.chk_auto.blockSignals(False)
+            self.chk_exit.blockSignals(True)
+            self.chk_exit.setChecked(str(prefs.value("update/install_on_exit", "true")).lower() == "true")
+            self.chk_exit.blockSignals(False)
+            self.ed_token.blockSignals(True)
+            self.ed_token.setText(str(prefs.value("update/token", "") or ""))
+            self.ed_token.blockSignals(False)
 
     # ---------------------------------------------------------- güncellemeler
     def update_status(self, text: str):
@@ -244,6 +264,18 @@ class SettingsPage(Page):
         w = self.ctx.window
         if hasattr(w, "set_auto_update"):
             w.set_auto_update(bool(on))
+
+    def _exit_install_changed(self, on: bool):
+        prefs = getattr(self.ctx.window, "prefs", None)
+        if prefs is not None:
+            prefs.setValue("update/install_on_exit", bool(on))
+
+    def _token_changed(self):
+        w = self.ctx.window
+        if hasattr(w, "set_update_token"):
+            w.set_update_token(self.ed_token.text())
+            self.update_status("Erişim anahtarı kaydedildi; 'Şimdi kontrol et' ile deneyin."
+                               if self.ed_token.text().strip() else "Erişim anahtarı silindi.")
 
     def _check_now(self):
         w = self.ctx.window

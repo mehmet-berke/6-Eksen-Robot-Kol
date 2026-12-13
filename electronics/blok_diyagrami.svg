@@ -72,7 +72,7 @@
 <text x="114" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">isteğe bağlı, kapalı</text>
 <polyline points="300,915 390,915" fill="none" stroke="#5a6775" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 4" />
 <polygon points="390.0,915.0 381.0,909.6 381.0,920.4" fill="#5a6775"/>
-<text x="404" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">GPIO35 (Y) · 23 (SW)</text>
+<text x="404" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">GPIO34 (X) · 35 (Y) · 32 (SW)</text>
 <rect x="940" y="430" width="260" height="185" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
 <text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start"></text>
 <text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J1</text>
@@ -111,12 +111,12 @@
 <text x="954" y="667" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J2</text>
 <polyline points="720,690 940,690" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
 <polygon points="940.0,690.0 931.0,684.6 931.0,695.4" fill="#1f6fd1"/>
-<text x="710" y="695" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO27</text>
+<text x="710" y="695" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO14</text>
 <text x="950" y="695" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">STEP</text>
 <text x="730" y="684" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">STEP2</text>
 <polyline points="720,720 940,720" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
 <polygon points="940.0,720.0 931.0,714.6 931.0,725.4" fill="#1f6fd1"/>
-<text x="710" y="725" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO14</text>
+<text x="710" y="725" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO13</text>
 <text x="950" y="725" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">DIR</text>
 <text x="730" y="714" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">DIR2</text>
 <text x="950" y="760" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">EN</text>
@@ -144,12 +144,12 @@
 <text x="954" y="877" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J3</text>
 <polyline points="720,900 940,900" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
 <polygon points="940.0,900.0 931.0,894.6 931.0,905.4" fill="#1f6fd1"/>
-<text x="710" y="905" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO32</text>
+<text x="710" y="905" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO18</text>
 <text x="950" y="905" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">STEP</text>
 <text x="730" y="894" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">STEP3</text>
 <polyline points="720,930 940,930" fill="none" stroke="#1f6fd1" stroke-width="2.5" stroke-linejoin="round" />
 <polygon points="940.0,930.0 931.0,924.6 931.0,935.4" fill="#1f6fd1"/>
-<text x="710" y="935" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO33</text>
+<text x="710" y="935" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO19</text>
 <text x="950" y="935" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">DIR</text>
 <text x="730" y="924" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">DIR3</text>
 <text x="950" y="970" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">EN</text>
@@ -189,8 +189,8 @@
 <polyline points="850,1000 940,1000" fill="none" stroke="#16845b" stroke-width="3" stroke-linejoin="round" />
 <polygon points="940.0,1000.0 931.0,994.6 931.0,1005.4" fill="#16845b"/>
 <circle cx="850" cy="790" r="5.5" fill="#16845b"/>
-<text x="710" y="550" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO13</text>
-<text x="730" y="539" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">EN ortak</text>
+<text x="710" y="550" font-size="14" fill="#16202c" font-weight="700" text-anchor="end">GPIO27/33/21</text>
+<text x="730" y="539" font-size="12.5" fill="#1f6fd1" font-weight="400" text-anchor="start">EN (J1/J2/J3 ayrı)</text>
 <text x="710" y="585" font-size="14" fill="#16845b" font-weight="700" text-anchor="end">3V3</text>
 <text x="730" y="574" font-size="12.5" fill="#16845b" font-weight="700" text-anchor="start">3.3 V</text>
 <polyline points="810,612 850,612" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
@@ -213,9 +213,9 @@
 <text x="405" y="1190" font-size="14" fill="#5a6775" font-weight="700" text-anchor="middle">5.5 V</text>
 <rect x="480" y="1140" width="340" height="125" rx="10" fill="#f1f3f5" stroke="#5a6775" stroke-width="1.5" stroke-dasharray="3 4"/>
 <text x="494" y="1167" font-size="18" fill="#5a6775" font-weight="700" text-anchor="start">Servolar</text>
-<text x="494" y="1190" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J4 Bilek 1 · MG996R · GPIO18</text>
-<text x="494" y="1210" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J5 Bilek 2 · MG996R · GPIO19</text>
-<text x="494" y="1230" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">Gripper · MG90S · GPIO21</text>
+<text x="494" y="1190" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J4 Bilek 1 · MG996R · GPIO16</text>
+<text x="494" y="1210" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">J5 Bilek 2 · MG996R · GPIO17</text>
+<text x="494" y="1230" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">Gripper · MG90S · GPIO22</text>
 <polyline points="600,1035 600,1140" fill="none" stroke="#5a6775" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 4" />
 <polygon points="600.0,1140.0 594.6,1131.0 605.4,1131.0" fill="#5a6775"/>
 <text x="612" y="1070" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">PWM</text>

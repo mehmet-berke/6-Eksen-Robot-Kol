@@ -22,7 +22,7 @@ def sim(tmp_path_factory):
 @pytest.fixture(scope="module")
 def sim_diag(tmp_path_factory):
     """TMC2209 DIAG pinleri bağlı derleme. Pinler yalnızca test içindir (gerçek GPIO'lar kullanıcıdan)."""
-    return _runner(tmp_path_factory, "-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,18}")
+    return _runner(tmp_path_factory, "-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,22}")
 
 
 @pytest.fixture(scope="module")
@@ -56,9 +56,12 @@ def _runner(tmp_path_factory, *flags):
 class Run:
     def __init__(self, lines):
         self.lines = lines
+        # Sürücü kapalıyken adım: gerçek kolda konum kaybı. Her senaryoda yasak (fw0.10 boşta bırakma).
+        assert not any("SIMERR" in ln for ln in lines), [ln for ln in lines if "SIMERR" in ln]
         end = lines[-1].split()
         self.en_pin = int(end[2].split("=")[1])
-        self.steps = [int(x) for x in end[3:]]
+        self.en_pins = [int(c) for c in end[3].split("=")[1]]      # J1, J2, J3 (1 = sürücü kapalı)
+        self.steps = [int(x) for x in end[4:]]
         self.deg = [s / SPD for s in self.steps]
         self.tlm = []
         for ln in lines[:-1]:
@@ -167,6 +170,14 @@ def test_heartbeat_timeout_and_bye(sim):
     assert r.has("ALARM FAULT_COMM_TIMEOUT") and r.tlm[-1]["state"] == "FAULT_COMM"
     r = sim(HOMED + hb(20, 1000) + "1000 BYE\n4000 \n")
     assert r.has("OK BYE") and not r.has("ALARM FAULT_COMM_TIMEOUT")
+
+
+def test_heartbeat_across_millisecond_boundary(sim):
+    """HB işlenirken ms sınırı geçilirse (loop'taki now < lastHbMs) bekçi yanlışlıkla tetiklenmemeli."""
+    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 3000) + "3000 \n")
+    assert not r.has("ALARM FAULT_COMM_TIMEOUT") and r.tlm[-1]["state"] == "READY"
+    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 1000) + "2000 \n")          # gerçek kayıp yine yakalanır
+    assert r.has("ALARM FAULT_COMM_TIMEOUT")
 
 
 def test_overlong_line_is_discarded_whole(sim):
@@ -444,3 +455,64 @@ def test_stored_pose_is_kept_until_rehome(sim_nvs):
     sim_nvs("0 EN 1\n10 JOG 1 1 150\n2000 \n")              # referans yok: jog yapıldı, poz korunur
     after = [m for m in sim_nvs("0 LAST\n20 \n").msgs() if m.startswith("LAST")][0]
     assert before == after
+
+
+# ---------------- Boşta sürücü bırakma: akım test yazılımı (fw0.10, env:esp32dev-akim-test) ----------------
+# PDN 3V3'te olduğu için sürücü dururken akımı kendisi düşürmüyor (cızırtı, ısınma). Akım test yazılımı boşta
+# kalan eklemin EN'ini bırakır; yalnızca J1 (J2/J3 yerçekimi yükü taşır). Varsayılan firmware'de kapalı.
+AKIM = "-DIDLE_RELEASE_MS=2000"
+
+
+@pytest.fixture(scope="module")
+def sim_akim(tmp_path_factory):
+    return _runner(tmp_path_factory, AKIM)
+
+
+@pytest.fixture(scope="module")
+def sim_akim_all(tmp_path_factory):
+    return _runner(tmp_path_factory, AKIM, "-DIDLE_RELEASE_MASK=0b111")
+
+
+def test_default_firmware_never_releases(sim):
+    r = sim(HOMED + "5000 \n")
+    assert r.en_pins == [0, 0, 0]                                    # eski davranış aynen: tork hep tutulur
+    assert r.has("BOOT robot-kol fw0.10 NEEDS_HOME")                 # etiket yok
+
+
+def test_idle_release_only_j1(sim_akim):
+    r = sim_akim(HOMED + "1900 \n")
+    assert r.en_pins == [0, 0, 0]                                    # 2 s dolmadan bırakılmaz
+    r = sim_akim(HOMED + "2100 STAT\n2200 \n")
+    assert r.has("BOOT robot-kol fw0.10 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
+    assert r.en_pins == [1, 0, 0]                                    # J1 bırakıldı, J2/J3 tork tutuyor
+    assert r.has("STAT READY homed=1 en=1")                          # mantıksal olarak açık, referans korunur
+    assert not r.has("WARN HOME_LOST") and r.tlm[-1]["en"] and r.tlm[-1]["homed"]
+
+
+def test_idle_wake_before_jog_and_movej(sim_akim):
+    jog = "".join(f"{t} JOG 1 1 150\n" for t in range(3000, 3500, 75))
+    r = sim_akim(HOMED + jog + "3600 \n")
+    assert r.en_pins[0] == 0 and r.deg[0] > 1.0                      # sürücü önce açıldı, sonra adım (SIMERR yok)
+    r = sim_akim(HOMED + "3000 MOVEJ 10 -5 0\n3300 \n")
+    assert r.en_pins == [0, 0, 0] and r.has("OK MOVEJ") and 0 < r.deg[0] < 10
+
+
+def test_idle_rerelease_after_motion(sim_akim):
+    r = sim_akim(HOMED + "3000 MOVEJ 5 0 0\n7000 \n")             # ~1.3 s hareket, sonra tekrar 2 s boşta
+    assert abs(r.deg[0] - 5) < 0.01 and r.en_pins == [1, 0, 0]
+    assert r.has("OK MOVEJ") and not r.has("ALARM")
+
+
+def test_idle_release_all_joints_and_trajectory(sim_akim_all):
+    r = sim_akim_all(HOMED + "2500 \n")
+    assert r.en_pins == [1, 1, 1] and r.tlm[-1]["en"]
+    pts = "".join(f"{3000 + k} TP {k} {k * 0.5:.1f} {k * 0.25:.2f} 0\n" for k in range(5))
+    r = sim_akim_all(HOMED + "2900 TRAJ 5 100\n" + pts + "3010 TRUN\n3400 \n")
+    assert r.has("OK TRUN") and r.en_pins == [0, 0, 0]               # yörünge üç eklemi birlikte uyandırır
+
+
+def test_idle_release_cleared_by_en(sim_akim):
+    r = sim_akim(HOMED + "2500 EN 0\n2600 EN 1\n2700 \n")
+    assert r.en_pins == [0, 0, 0]                                    # EN 1 üç sürücüyü de açar
+    r = sim_akim(HOMED + "2500 EN 0\n2700 \n")
+    assert r.en_pins == [1, 1, 1] and r.has("WARN HOME_LOST DISABLED")

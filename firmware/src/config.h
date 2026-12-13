@@ -4,13 +4,14 @@
 // PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Servo ve gripper yok.
 
 // ---------------------------------------------------------------
-// PIN HARİTASI (ÖNERİ, ESP32 DevKit) - henüz onaylanmadı
+// PIN HARİTASI (ESP32 DevKit) - kullanıcının kablolaması, 13 Aralık 2026 (fw0.9)
 // ---------------------------------------------------------------
-constexpr uint8_t STEP_PIN[3]  = {25, 27, 32};   // J1, J2, J3
-constexpr uint8_t DIR_PIN[3]   = {26, 14, 33};
-constexpr uint8_t EN_PIN       = 13;             // ortak, aktif LOW
-constexpr uint8_t JOY_Y        = 35;             // joystick (elle jog / homing)
-constexpr uint8_t JOY_SW       = 23;             // eklem seçimi
+constexpr uint8_t STEP_PIN[3]  = {25, 14, 18};   // J1, J2, J3 (GPIO14 açılışta kısa PWM verir: EN pull-up şart)
+constexpr uint8_t DIR_PIN[3]   = {26, 13, 19};
+constexpr uint8_t EN_PIN[3]    = {27, 33, 21};   // her sürücüye ayrı, aktif LOW, 10 kΩ pull-up 3V3'e
+constexpr uint8_t JOY_X        = 34;             // joystick sağ-sol (ADC1); firmware henüz kullanmıyor
+constexpr uint8_t JOY_Y        = 35;             // joystick yukarı-aşağı (ADC1): seçili eklemi sürer
+constexpr uint8_t JOY_SW       = 32;             // motor (eklem) seçim butonu, INPUT_PULLUP
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
@@ -96,6 +97,26 @@ static_assert(DIAG_PIN[0] < 48 && DIAG_PIN[1] < 48 && DIAG_PIN[2] < 48,
               "DRIVER_DIAG_ENABLED acik: config.h icinde DIAG_PINS degerlerini yaz");
 #endif
 constexpr uint32_t DIAG_DEBOUNCE_MS = 20;
+
+// ---------------------------------------------------------------
+// BOŞTA SÜRÜCÜ BIRAKMA (fw0.10)
+// ---------------------------------------------------------------
+// TMC2209 PDN pini 3V3'te: sürücünün kendi duruş akımı düşürmesi kapalı, UART da yok. Bu yüzden
+// firmware akımı azaltamaz; yapabildiği tek şey boşta kalan eklemin EN'ini bırakmak (akım 0,
+// cızırtı ve ısınma durur, tutma torku da sıfır). Hareket komutu gelince EN önce açılır, sonra adım.
+// Sürücü EN kapalıyken mikroadım sayacını korur: açılınca rotor aynı konumda enerjilenir,
+// referans silinmez (en kötü ±1 tam adım = 0.05° çıkış).
+// J2 ve J3 yerçekimi yükü taşır: bırakılırsa kol düşebilir ve referans bozulur. Varsayılan KAPALI.
+// Kalıcı çözüm donanımda: PDN'i GND'ye bağla (duruşta akım ~yarıya iner, üç eklem de tutar).
+// Varsayılan firmware'de KAPALI (eski davranış aynen). "Akım test yazılımı" profili açar:
+// `pio run -e esp32dev-akim-test -t upload` (IDLE_RELEASE_MS=2000).
+#ifndef IDLE_RELEASE_MS
+#define IDLE_RELEASE_MS 0                     // hareketsiz bu kadar ms sonra bırak; 0 = özellik kapalı
+#endif
+#ifndef IDLE_RELEASE_MASK
+#define IDLE_RELEASE_MASK 0b001               // bit0 = J1, bit1 = J2, bit2 = J3 (ÖNERİ: yalnız J1)
+#endif
+constexpr uint32_t IDLE_WAKE_MS = 2;          // EN açıldıktan sonra ilk adıma kadar bekleme
 
 // ---------------------------------------------------------------
 // GÜÇ KESİNTİSİ SONRASI (NVS'e son poz)

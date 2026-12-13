@@ -37,9 +37,12 @@ PROFILES = (
     Profile("esp32dev-estop", "Fiziksel E-STOP açık",
             "Buton GPIO4–GND arasına bağlı olmalı. Bağlı değilken firmware sürekli alarm verir."),
     Profile("esp32dev-joystick", "Joystick açık",
-            "Joystick GPIO35/23'e bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
+            "Joystick GPIO34/35/32'ye bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
     Profile("esp32dev-estop-joystick", "E-STOP + joystick",
             "İkisi de bağlı olmalı; eksik olan pin yüzer."),
+    Profile("esp32dev-akim-test", "Akım test yazılımı",
+            "Varsayılanla aynı; ek olarak boşta kalan J1'in sürücüsü 2 sn sonra bırakılır (cızırtı/ısınma "
+            "denemesi). Bırakılmışken J1'i elle itmeyin. J2/J3 bırakılmaz."),
 )
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 # platformio.ini'deki esp32dev-diag profili listede yok: config.h içindeki DIAG_PINS yazılmadan
@@ -98,6 +101,26 @@ def bundled_images(directory: Optional[str] = None) -> Dict[str, Image]:
                          bytes=int(rec.get("bytes") or os.path.getsize(path)),
                          sha256=str(rec.get("sha256", "")))
     return out
+
+
+def parse_fw(text: str) -> tuple:
+    """'robot-kol fw0.7 NEEDS_HOME …' ya da 'fw0.7' → (0, 7). Sürüm yoksa ()."""
+    m = re.search(r"\bfw(\d+(?:\.\d+)*)", str(text or ""))
+    return tuple(int(x) for x in m.group(1).split(".")) if m else ()
+
+
+def bundled_fw(directory: Optional[str] = None) -> str:
+    """Paketle gelen .bin'lerin firmware sürümü ('fw0.8'); paket yoksa boş."""
+    return str(load_manifest(directory).get("fw", "")) if bundled_images(directory) else ""
+
+
+def fw_outdated(board: str, bundled: str) -> bool:
+    """Karttaki firmware paketle gelenden eski mi? Biri bilinmiyorsa hayır (yanlış öneri yapma)."""
+    b, n = parse_fw(board), parse_fw(bundled)
+    if not b or not n:
+        return False
+    w = max(len(b), len(n))
+    return n + (0,) * (w - len(n)) > b + (0,) * (w - len(b))
 
 
 def image_from_file(path: str) -> Image:

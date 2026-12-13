@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QButtonGroup, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
 from ..config import JOG_PERIOD_S, Joint
 from . import icons, theme
@@ -547,3 +547,159 @@ def vsep() -> QFrame:
     f.setObjectName("sep")
     f.setFrameShape(QFrame.VLine)
     return f
+
+
+class SpeedBar(QSlider):
+    """Üst bardaki hız çarpanı: kendi çizdiği, animasyonlu yatay çubuk.
+
+    QSlider'ın değer/klavye/sinyal davranışı aynen korunur (testler ve kısayollar `setValue`
+    kullanır); yalnızca görünüm ve fare elle çizilir. Zemin boyanmaz, üst barla bütün görünür.
+    Dolgu ve tutamaç yeni değere kayarak gider; üzerine gelince/basılınca tutamaç büyür ve
+    çevresinde yumuşak bir hale belirir. `warn_above` üstünde dolgu uyarı rengine geçer.
+    """
+
+    TRACK_H = 6
+    KNOB_R = 7.0
+    KNOB_R_ACTIVE = 9.0
+    HALO_R = 15.0
+
+    def __init__(self, warn_above: int = 50, parent=None):
+        super().__init__(Qt.Horizontal, parent)
+        self.warn_above = warn_above
+        self.setObjectName("speedbar")
+        self.setFixedHeight(int(2 * self.HALO_R) + 2)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover, True)
+        self._shown = float(self.value())      # çizilen (animasyonlu) değer
+        self._hover = 0.0                      # 0..1, üzerine gelme/basma vurgusu
+        self._dragging = False
+        self._val_anim = QVariantAnimation(self)
+        self._val_anim.setDuration(220)
+        self._val_anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._val_anim.valueChanged.connect(self._set_shown)
+        self._hov_anim = QVariantAnimation(self)
+        self._hov_anim.setDuration(140)
+        self._hov_anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._hov_anim.valueChanged.connect(self._set_hover)
+        self.valueChanged.connect(self._animate_to)
+
+    # ---------------------------------------------------------------- animasyon
+    def _set_shown(self, v):
+        self._shown = float(v)
+        self.update()
+
+    def _set_hover(self, v):
+        self._hover = float(v)
+        self.update()
+
+    def _animate_to(self, v: int):
+        if self._dragging or not self.isVisible():
+            self._val_anim.stop()
+            self._set_shown(v)                 # sürüklerken parmağı gecikmesiz izle
+            return
+        self._val_anim.stop()
+        self._val_anim.setStartValue(self._shown)
+        self._val_anim.setEndValue(float(v))
+        self._val_anim.start()
+
+    def _hover_to(self, target: float):
+        self._hov_anim.stop()
+        self._hov_anim.setStartValue(self._hover)
+        self._hov_anim.setEndValue(target)
+        self._hov_anim.start()
+
+    def shown_value(self) -> float:
+        return self._shown
+
+    # ---------------------------------------------------------------- geometri
+    def _track(self) -> QRectF:
+        pad = self.HALO_R
+        cy = self.height() / 2.0
+        return QRectF(pad, cy - self.TRACK_H / 2.0, max(1.0, self.width() - 2 * pad), self.TRACK_H)
+
+    def _x_of(self, v: float) -> float:
+        t = self._track()
+        span = max(1, self.maximum() - self.minimum())
+        return t.left() + (v - self.minimum()) / span * t.width()
+
+    def _value_at(self, x: float) -> int:
+        t = self._track()
+        frac = min(1.0, max(0.0, (x - t.left()) / t.width()))
+        raw = self.minimum() + frac * (self.maximum() - self.minimum())
+        step = max(1, self.singleStep())
+        return int(min(self.maximum(), max(self.minimum(), round(raw / step) * step)))
+
+    def _fill_color(self, v: float) -> QColor:
+        return QColor(theme.WARN if v > self.warn_above else theme.ACCENT)
+
+    # ---------------------------------------------------------------- fare
+    def mousePressEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return super().mousePressEvent(e)
+        self._dragging = True
+        self.setSliderDown(True)
+        self._hover_to(1.0)
+        self.setValue(self._value_at(e.position().x()))
+        e.accept()
+
+    def mouseMoveEvent(self, e):
+        if self._dragging:
+            self.setValue(self._value_at(e.position().x()))
+            e.accept()
+        else:
+            super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if self._dragging and e.button() == Qt.LeftButton:
+            self._dragging = False
+            self.setSliderDown(False)
+            if not self.underMouse():
+                self._hover_to(0.0)
+            e.accept()
+        else:
+            super().mouseReleaseEvent(e)
+
+    def enterEvent(self, e):
+        self._hover_to(1.0)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        if not self._dragging:
+            self._hover_to(0.0)
+        super().leaveEvent(e)
+
+    # ---------------------------------------------------------------- çizim
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        t = self._track()
+        r = self.TRACK_H / 2.0
+        enabled = self.isEnabled()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.OVERLAY))
+        p.drawRoundedRect(t, r, r)
+        # çeyrek işaretleri: ölçeği okutur, dolgunun altında kalır
+        p.setBrush(QColor(theme.BORDER_STRONG))
+        for q in (0.25, 0.5, 0.75):
+            v = self.minimum() + q * (self.maximum() - self.minimum())
+            p.drawEllipse(QPointF(self._x_of(v), t.center().y()), 1.5, 1.5)
+        x = self._x_of(self._shown)
+        col = self._fill_color(self._shown) if enabled else QColor(theme.TEXT_FAINT)
+        fill = QRectF(t.left(), t.top(), max(0.0, x - t.left()), t.height())
+        p.setBrush(col)
+        p.drawRoundedRect(fill, r, r)
+        c = QPointF(x, t.center().y())
+        if self._hover > 0.0 and enabled:
+            halo = QColor(col)
+            halo.setAlphaF(0.22 * self._hover)
+            p.setBrush(halo)
+            p.drawEllipse(c, self.HALO_R * (0.7 + 0.3 * self._hover), self.HALO_R * (0.7 + 0.3 * self._hover))
+        if self.hasFocus():
+            p.setPen(QPen(QColor(theme.ACCENT_HI), 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(c, self.KNOB_R_ACTIVE + 4, self.KNOB_R_ACTIVE + 4)
+        kr = self.KNOB_R + (self.KNOB_R_ACTIVE - self.KNOB_R) * self._hover
+        p.setPen(QPen(col, 3))
+        p.setBrush(QColor(theme.TEXT))
+        p.drawEllipse(c, kr, kr)
+        p.end()

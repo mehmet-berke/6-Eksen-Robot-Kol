@@ -27,6 +27,16 @@ static float jogVel[3] = {0};              // -1..1
 static uint32_t jogEndMs[3] = {0};
 static bool limitWarned[3] = {false};      // yavaşlama bandı uyarısı bir kez verilir
 
+// ---------------- Boşta sürücü bırakma (fw0.10, bkz. config.h) ----------------
+// Akım test yazılımı BOOT satırında kendini belli eder (hangi imajın yüklü olduğu arayüzde görünsün).
+#if IDLE_RELEASE_MS > 0
+#define BOOT_TAG " akim-test"
+#else
+#define BOOT_TAG ""
+#endif
+static bool released[3] = {false};         // EN bırakıldı (motorsEnabled hâlâ 1: mantıksal olarak açık)
+static uint32_t idleSince[3] = {0};
+
 // ---------------- Hareket gözetimi (adım kaybı / sürücü arızası) ----------------
 // Enkoder yok: tek ölçüt kütüphanenin kendi konumu ve hareketin beklenen süresi.
 static bool moveWatch = false;             // MOVEJ hedefleri izleniyor
@@ -128,7 +138,35 @@ static void setEnable(bool on) {
     if (motorsEnabled) loseReference("DISABLED");   // tork yok: kol kayabilir
   }
   motorsEnabled = on;
-  digitalWrite(EN_PIN, on ? LOW : HIGH);   // aktif LOW
+  uint32_t now = millis();
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(EN_PIN[i], on ? LOW : HIGH);   // aktif LOW
+    released[i] = false;
+    idleSince[i] = now;
+  }
+}
+
+// Hareket komutundan ÖNCE çağrılır: bırakılmış eklemin sürücüsü açılır, sonra adım gelir.
+static void wakeJoint(int j) {
+  idleSince[j] = millis();
+  if (!released[j] || !motorsEnabled) return;
+  released[j] = false;
+  digitalWrite(EN_PIN[j], LOW);
+  delay(IDLE_WAKE_MS);
+}
+
+static void wakeAll() { for (int i = 0; i < 3; i++) wakeJoint(i); }
+
+// Boşta kalan (ve IDLE_RELEASE_MASK'ta açık) eklemin EN'i IDLE_RELEASE_MS sonra bırakılır.
+static void idleService(uint32_t now) {
+  bool busy = moveActive || trajActive();
+  for (int j = 0; j < 3; j++) {
+    if (!motorsEnabled || busy || st[j]->isRunning() || jogVel[j] != 0) { idleSince[j] = now; continue; }
+    if (IDLE_RELEASE_MS == 0 || !((IDLE_RELEASE_MASK >> j) & 1) || released[j]) continue;
+    if ((int32_t)(now - idleSince[j]) < (int32_t)IDLE_RELEASE_MS) continue;
+    released[j] = true;
+    digitalWrite(EN_PIN[j], HIGH);
+  }
 }
 
 static void applySpeed(int i, float degPerSec, float accDegS2) {
@@ -183,6 +221,7 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
   jogVel[j] = v;
   jogEndMs[j] = now + ttl;
   if (v == 0) { st[j]->stopMove(); return; }
+  wakeJoint(j);
   float pct = speedPct / 100.0f;
   // Yavaşlama bandı: limitin son LIMIT_SLOW_DEG derecesinde hız kısılır (duvara dayanmak yerine süzülerek durur)
   float slow = 1.0f;
@@ -319,6 +358,7 @@ static void doMoveJ(float* a, int n) {
   }
   for (int i = 0; i < 3; i++) {
     if (dist[i] < 0.005f) continue;
+    wakeJoint(i);
     float v = tMax > 0 ? dist[i] / tMax : MAX_VEL_DEG_S[i] * pct;   // aynı anda varış
     float scale = v / (MAX_VEL_DEG_S[i] * pct);
     applySpeed(i, v, MAX_ACC_DEG_S2[i] * pct * scale);
@@ -374,6 +414,7 @@ static void trajRun() {
       prev = d;
     }
   }
+  wakeAll();                                              // yol üç eklemi birlikte sürer
   trajT = 0; trajRate = 1; trajHold = trajKicked = trajLast = false;
   for (int i = 0; i < 3; i++) { slicePending[i] = false; sliceDebt[i] = 0; }
   slicesQueued = 0;
@@ -547,8 +588,10 @@ static void telemetry(uint32_t now) {
 void setup() {
   Serial.setRxBufferSize(2048);                                          // TP satırları peş peşe gelir
   Serial.begin(115200);
-  digitalWrite(EN_PIN, HIGH); pinMode(EN_PIN, OUTPUT);                   // sürücüler kapalı başlar
-  digitalWrite(EN_PIN, HIGH);        // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücüler anlık açılır)
+  for (int i = 0; i < 3; i++) {                                          // sürücüler kapalı başlar
+    digitalWrite(EN_PIN[i], HIGH); pinMode(EN_PIN[i], OUTPUT);
+    digitalWrite(EN_PIN[i], HIGH);   // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücü anlık açılır)
+  }
   pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
@@ -579,7 +622,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.7 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.10" BOOT_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -590,13 +633,16 @@ void loop() {
   if (HW_ESTOP_ENABLED && (state != ST_ESTOP || motorsEnabled) && digitalRead(ESTOP_PIN) == HIGH) triggerHwEstop();
   readSerial();
 
-  if (hbSeen && !latched() && now - lastHbMs > HB_TIMEOUT_MS) triggerCommFault();
+  // millis() taze okunur ve fark işaretli alınır: HB, loop başındaki now'dan sonraki ms'de işlenmiş olabilir
+  // (lastHbMs > now). İşaretsiz fark o zaman ~4e9'a taşar ve bekçi yersiz FAULT_COMM_TIMEOUT verirdi (fw0.7).
+  if (hbSeen && !latched() && (int32_t)(millis() - lastHbMs) > (int32_t)HB_TIMEOUT_MS) triggerCommFault();
 
   if (!latched()) joystickService(now);
   jogService(now);
   trajService();
   diagService(now);
   limitService();
+  idleService(now);
 
   if (!latched()) {
     bool running = anyRunning();

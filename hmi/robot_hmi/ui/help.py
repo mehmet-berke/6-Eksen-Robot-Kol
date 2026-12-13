@@ -12,18 +12,17 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QMessageBox,
                                QPushButton, QTextBrowser, QVBoxLayout)
 
-from ..config import APP_VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
+from ..config import VERSION, GEAR_RATIO, JOINTS, STEPS_PER_DEG, data_dir
 from . import theme
 
 # (sinyal, GPIO, not) — kaynak: firmware/src/config.h. ÖNERİ, donanımda doğrulanmadı.
 PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
-    ("J1 STEP / DIR", "25 / 26", "TMC2209 #1"),
-    ("J2 STEP / DIR", "27 / 14", "TMC2209 #2"),
-    ("J3 STEP / DIR", "32 / 33", "TMC2209 #3"),
-    ("Sürücü EN (ortak)", "13", "aktif LOW, 10 kΩ pull-up 3V3'e"),
+    ("J1 STEP / DIR / EN", "25 / 26 / 27", "TMC2209 #1; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
+    ("J2 STEP / DIR / EN", "14 / 13 / 33", "TMC2209 #2; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
+    ("J3 STEP / DIR / EN", "18 / 19 / 21", "TMC2209 #3; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
     ("Donanım E-STOP", "4", "NC buton → GND, INPUT_PULLUP; `esp32dev-estop` profili"),
-    ("Joystick Y / SW", "35 / 23", "takılı değilse kapalı; `esp32dev-joystick` profili"),
-    ("Servo J4 / J5 / Gripper", "18 / 19 / 21", "prototip 2, henüz kullanılmıyor"),
+    ("Joystick X / Y / SW", "34 / 35 / 32", "X henüz kullanılmıyor; takılı değilse kapalı; `esp32dev-joystick` profili"),
+    ("Servo J4 / J5 / Gripper", "16 / 17 / 22", "öneri, prototip 2, henüz kullanılmıyor"),
 )
 
 VOLTAGE_RULES = (
@@ -41,8 +40,8 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.6` görünmeli.",
-    "EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.10` görünmeli.",
+    "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
 )
@@ -195,7 +194,7 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.6 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.6` satırını arayın."),
+             "Firmware fw0.10 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.10` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
              "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin."),
             ("MoveL / XYZ jog reddediliyor",
@@ -206,6 +205,11 @@ def _trouble_md() -> str:
              "`l3`, yanal ofset veya eklem yön/ofseti yanlış: Kalibrasyon sayfasını çalıştırın."),
             ("Motor titriyor, dönmüyor",
              "Bobin çiftleri karışmış: enerjisizken çiftleri ölçün (çift arası ~1.5 Ω)."),
+            ("Motor dururken cızırdıyor, sürücü ısınıyor, motor arada duruyor",
+             "PDN 3V3'te olduğu için sürücü dururken tam akım veriyor; aşırı ısınınca kendini kapatabilir. "
+             "Firmware yükleme kartındaki **Akım test yazılımı** boşta kalan J1'i 2 sn sonra bırakır. "
+             "J2/J3 için kalıcı çözüm: PDN'i GND'ye bağlayın "
+             "(duruşta akım ~yarıya iner), soğutucu takın, Vref'i ~1.1 V'a ayarlayın."),
             ("Adım kaçırıyor / ısınıyor",
              "Vref'i kademeli artırın (en fazla 1.2 A RMS ≈ 1.7 V) veya hızı düşürün, soğutucu/fan ekleyin."),
             ("Arayüz kapandı",
@@ -228,7 +232,7 @@ def topics() -> List[Tuple[str, str]]:
 
 def help_markdown() -> str:
     """Tüm konular tek metin (rapora eklenebilir / dosyaya yazılabilir)."""
-    head = f"# {('Robot Kol HMI')} v{APP_VERSION} — yardım\n"
+    head = f"# {('Robot Kol HMI')} v{VERSION} — yardım\n"
     return head + "\n\n---\n\n".join(body for _, body in topics()) + "\n"
 
 
@@ -237,7 +241,7 @@ class HelpDialog(QDialog):
 
     def __init__(self, parent=None, start: str = ""):
         super().__init__(parent)
-        self.setWindowTitle(f"Yardım · Robot Kol HMI v{APP_VERSION}")
+        self.setWindowTitle(f"Yardım · Robot Kol HMI v{VERSION}")
         self.setObjectName("page")
         self.resize(940, 680)
         self.setMinimumSize(720, 480)

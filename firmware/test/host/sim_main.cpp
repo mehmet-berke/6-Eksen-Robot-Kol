@@ -2,7 +2,7 @@
 //
 // Toplu (varsayılan) kip - senaryo testleri:
 //   stdin: her satır "<ms> <komut>" (komut boşsa yalnızca zaman ilerler). "<ms> !PIN <gpio> <değer>" pin seviyesi.
-//   stdout: "<ms> <firmware satırı>" ve sonunda "END <ms> EN=<pin> <j1 adım> <j2> <j3>".
+//   stdout: "<ms> <firmware satırı>" ve sonunda "END <ms> EN=<pin> ENP=<j1 j2 j3 EN pinleri> <j1 adım> <j2> <j3>".
 //
 // Etkileşimli kip ("-i") - gerçek HMI ile uçtan uca test:
 //   Simülasyon zamanı duvar saatini takip eder; stdin bloklamadan okunur, stdout satır satır akıtılır.
@@ -26,6 +26,7 @@ uint32_t now_ms = 0;
 int pin_level[64] = {0};
 int analog_level[64] = {0};
 std::string rx, tx;
+bool rx_tick = false;
 bool raw_out = false;          // etkileşimli kip: zaman öneki yok, hemen akıtılır
 void emit(const std::string& s) {
   tx += s;
@@ -39,7 +40,8 @@ void emit(const std::string& s) {
 
 // "!PIN <gpio> <değer>" -> pin seviyesi; "!FREEZE <eksen> <0|1>" -> motor sıkıştı;
 // "!DROP <eksen> <0|1>" -> moveTo komutları sessizce yok sayılır;
-// "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması). Başka satır -> firmware'in seri tamponuna.
+// "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması);
+// "!RXTICK <0|1>" -> satır sonu okununca saat 1 ms ilerler. Başka satır -> firmware'in seri tamponuna.
 bool feed(const std::string& c) {
   if (c.empty()) return false;
   if (c.rfind("!PIN", 0) == 0) { int pin, v; if (sscanf(c.c_str() + 4, "%d %d", &pin, &v) == 2) pin_level[pin] = v; return true; }
@@ -61,6 +63,7 @@ bool feed(const std::string& c) {
       FastAccelStepperEngine::all()[j]->losePosition(d);
     return true;
   }
+  if (c.rfind("!RXTICK", 0) == 0) { int v; if (sscanf(c.c_str() + 7, "%d", &v) == 1) rx_tick = v != 0; return true; }
   rx += c + "\n";
   return false;
 }
@@ -125,15 +128,29 @@ int main(int argc, char** argv) {
     ev.push_back({t, rest});
   }
   setup();
+  bool step_off_warned[3] = {false, false, false};
   size_t k = 0;
   uint32_t end = ev.empty() ? 0 : ev.back().first;
   for (uint32_t t = 0; t <= end; t++) {
     sim::now_ms = t;
     for (; k < ev.size() && ev[k].first <= t; k++) sim::feed(ev[k].second);
-    for (auto* s : FastAccelStepperEngine::all()) s->step(0.001);
+    auto& all = FastAccelStepperEngine::all();
+    for (size_t i = 0; i < all.size(); i++) {
+      int32_t before = all[i]->getCurrentPosition();
+      all[i]->step(0.001);
+      // Sürücüsü kapalıyken (EN HIGH) adım verilirse gerçek motor dönmez: konum kaybolur. Testler bunu hata sayar.
+      if (all[i]->getCurrentPosition() != before && sim::pin_level[EN_PIN[i]] == HIGH && !step_off_warned[i]) {
+        step_off_warned[i] = true;
+        sim::emit("SIMERR STEP_WHILE_DISABLED J" + std::to_string(i + 1) + "\n");
+      }
+    }
     loop();
   }
-  std::cout << "END " << end << " EN=" << sim::pin_level[EN_PIN];
+  // EN: üç sürücü aynı seviyedeyse o seviye, değilse 2 (boşta bırakma yoksa testler bunu hata sayar)
+  int en = sim::pin_level[EN_PIN[0]];
+  for (int i = 1; i < 3; i++) if (sim::pin_level[EN_PIN[i]] != en) en = 2;
+  std::cout << "END " << end << " EN=" << en << " ENP=";
+  for (int i = 0; i < 3; i++) std::cout << sim::pin_level[EN_PIN[i]];     // eklem başına (boşta bırakma)
   for (auto* s : FastAccelStepperEngine::all()) std::cout << " " << s->getCurrentPosition();
   std::cout << "\n";
   return 0;

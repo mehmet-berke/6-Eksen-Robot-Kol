@@ -3,10 +3,10 @@ import os
 import time
 
 import pytest
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
 
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import load_model
@@ -289,9 +289,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.speed.setValue(100)
     assert pump(app, 2, lambda: s().device_speed == 100)
     w.control.jog_frame.group.button(1).click()
-    pump(app, 0.15)
-    assert w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible()
-    assert not w.control.cart_rows[0].plus.isEnabled() and "tekillik" in w.control.jog_hint.text()   # dik duruş
+    # Buton durumları arayüz zamanlayıcısında güncellenir: yavaş CI'da sabit bekleme yetmiyordu
+    assert pump(app, 2, lambda: w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible())
+    assert pump(app, 2, lambda: not w.control.cart_rows[0].plus.isEnabled()
+                and "tekillik" in w.control.jog_hint.text())                                          # dik duruş
     w.ctl.move_j([0, 20, 60])
     assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
     pump(app, 0.15)
@@ -308,6 +309,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     QTest.mouseClick(w.control.cart_rows[0].minus, Qt.LeftButton)
     assert pump(app, 4, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[0] - (p[0] - 5)) < 0.2)
+    # Düz çizgi denemesi bilinen duruştan: basılı jog yavaş CI'da değişken yol alıp kolu limite yaklaştırıyordu
+    w.ctl.move_j([0, 20, 60])
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
+    pump(app, 0.15)
     w.control.tabs.setCurrentIndex(1)
     w.control._copy_tcp()
     w.control.motion.setCurrentIndex(1)
@@ -350,8 +355,7 @@ def test_program_undo_redo_covers_every_edit(app, win):
     p.table.selectRow(1)
     QTest.mouseClick(p.b_del, Qt.LeftButton)
     assert names() == ["Başlangıç", "P2"]
-    pump(app, 0.1)
-    assert p.b_undo.isEnabled() and not p.b_redo.isEnabled()
+    assert pump(app, 2, lambda: p.b_undo.isEnabled() and not p.b_redo.isEnabled())
     assert "silindi" in p.b_undo.toolTip(), p.b_undo.toolTip()
 
     # altı adım da tek tek geri alınır
@@ -474,3 +478,90 @@ def test_driver_fault_shows_code_and_remedy(app, win):
     w.ctl.transport.freeze(0, False)
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
     assert pump(app, 2, lambda: not s().alarms and s().fsm == "NEEDS_HOME")
+
+
+# ------------------------------------------------------------------ yerleşim (13 Ara 2026)
+def _pos(wdg, ref):
+    return wdg.mapTo(ref, QPoint(0, 0))
+
+
+def _px(card, wdg, x, y):
+    """`wdg` içindeki (x, y) noktasının, kart çizildiğinde aldığı renk."""
+    return card.grab().toImage().pixelColor(wdg.mapTo(card, QPoint(x, y))).name()
+
+
+def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, win):
+    w = win
+    w._goto(0)
+    pump(app, 0.3)
+    c = w.control
+    assert _pos(c.btn_enable, w).y() < _pos(c.rows[0], w).y()          # Sürücü, Jog'un üstünde
+    card = c.tabs.parentWidget()
+    stack = c.tabs.findChild(QStackedWidget)
+    # sekme sayfasının üst boşluğu kartın kendi rengi olmalı (eskiden pencere zemini: koyu blok)
+    assert _px(card, stack, stack.width() // 2, 3) == QColor(theme.CARD).name()
+
+
+def test_program_preview_left_steps_right_editor_bottom_right(app, win):
+    w = win
+    # Sağ sütunun içerik genişliği ~590 px: en dar pencerede (1280) iki taraf yaklaşık eşit,
+    # kullanılan Full HD pencerede artan genişliğin tamamı önizlemeye gider.
+    w.resize(1600, 900)
+    w._goto(1)
+    pump(app, 0.5)
+    p = w.program
+    steps = p.table.parentWidget()
+    assert _pos(p.viewer, w).x() + p.viewer.width() <= _pos(steps, w).x()   # önizleme solda
+    assert p.viewer.width() > steps.width()                                  # ve en büyük alan
+    assert _pos(steps, w).y() < _pos(p.ed_card, w).y()                       # seçili adım altta
+    ed = p.editor
+    assert _px(p.ed_card, ed, ed.width() - 3, ed.height() - 3) == QColor(theme.CARD).name()
+
+
+def test_speed_bar_animates_and_keeps_slider_api(app, win):
+    w = win
+    bar = w.speed
+    assert bar.width() >= 200
+    bar.setValue(40)
+    pump(app, 0.4)
+    bar.setValue(90)
+    assert pump(app, 0.5, lambda: 41 < bar.shown_value() < 89)           # yolda: kayarak gidiyor
+    assert pump(app, 1.0, lambda: abs(bar.shown_value() - 90) < 0.01)
+    assert w.lbl_speed.text().startswith("%90")
+    assert bar._fill_color(90).name() == QColor(theme.WARN).name()
+    assert bar._fill_color(40).name() == QColor(theme.ACCENT).name()
+    # tıklanan noktaya gider (5'lik adıma yuvarlanır)
+    QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, QPoint(int(bar._x_of(60)), bar.height() // 2))
+    assert bar.value() == 60
+
+
+# ------------------------------------------------------------------ efektler
+def test_button_glow_fades_in_and_is_removed_after_leave(app, win):
+    from robot_hmi.ui import fx
+    btn = QPushButton("Dene", win)
+    btn.setObjectName("primary")
+    btn.show()
+    QApplication.sendEvent(btn, QEvent(QEvent.Enter))
+    eff = fx.ButtonGlow.effect(btn, create=False)
+    assert eff is not None
+    assert pump(app, 1.0, lambda: float(eff.property("lvl")) > 0.99)
+    assert eff.color().alpha() > 100
+    QApplication.sendEvent(btn, QEvent(QEvent.Leave))
+    assert pump(app, 1.0, lambda: btn.graphicsEffect() is None)       # boşta efekt kalmaz
+
+
+def test_safety_buttons_never_get_effects(app, win):
+    for b in (win.btn_estop, win.btn_stop, win.control.rows[0].plus):
+        QApplication.sendEvent(b, QEvent(QEvent.Enter))
+        pump(app, 0.05)
+        assert b.graphicsEffect() is None, b.objectName()
+
+
+def test_page_switch_slides_in_and_settles(app, win):
+    w = win
+    w._goto(0)
+    pump(app, 0.4)
+    w._goto(1)
+    page = w.stack.currentWidget()
+    assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
+    assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
