@@ -181,7 +181,7 @@ class MockRobotTransport(ITransport):
             self._last_pose, self._last_homed, self._last_clean = last
         self._open = True
         self._cable_pulled = False
-        self._lines.append("BOOT mock fw0.9 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.10 NEEDS_HOME")
         self._report_last()
 
     def close(self) -> None:
@@ -212,7 +212,7 @@ class MockRobotTransport(ITransport):
         self._reset()
         self._last_pose, self._last_homed = pose, homed
         self._last_clean = not power_loss
-        self._lines.append("BOOT mock fw0.9 NEEDS_HOME")
+        self._lines.append("BOOT mock fw0.10 NEEDS_HOME")
         self._report_last()
 
     def freeze(self, joint: int, on: bool = True) -> None:
