@@ -289,9 +289,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.speed.setValue(100)
     assert pump(app, 2, lambda: s().device_speed == 100)
     w.control.jog_frame.group.button(1).click()
-    pump(app, 0.15)
-    assert w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible()
-    assert not w.control.cart_rows[0].plus.isEnabled() and "tekillik" in w.control.jog_hint.text()   # dik duruş
+    # Buton durumları arayüz zamanlayıcısında güncellenir: yavaş CI'da sabit bekleme yetmiyordu
+    assert pump(app, 2, lambda: w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible())
+    assert pump(app, 2, lambda: not w.control.cart_rows[0].plus.isEnabled()
+                and "tekillik" in w.control.jog_hint.text())                                          # dik duruş
     w.ctl.move_j([0, 20, 60])
     assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
     pump(app, 0.15)
@@ -350,8 +351,7 @@ def test_program_undo_redo_covers_every_edit(app, win):
     p.table.selectRow(1)
     QTest.mouseClick(p.b_del, Qt.LeftButton)
     assert names() == ["Başlangıç", "P2"]
-    pump(app, 0.1)
-    assert p.b_undo.isEnabled() and not p.b_redo.isEnabled()
+    assert pump(app, 2, lambda: p.b_undo.isEnabled() and not p.b_redo.isEnabled())
     assert "silindi" in p.b_undo.toolTip(), p.b_undo.toolTip()
 
     # altı adım da tek tek geri alınır
