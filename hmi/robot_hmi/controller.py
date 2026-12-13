@@ -464,17 +464,22 @@ class RobotController:
         self.store.update(connected=False, fsm="DISCONNECTED", tlm_hz=0.0, enabled=False, tlm_stale=True)
         self.events.add("error", f"Bağlantı koptu: {why}")
 
+    def _mark_boot_seen(self):
+        if not self._boot_seen:
+            self._boot_seen = True
+            self._next_hb = time.monotonic() + 1.5   # seri hat dengelensin, ilk HB acele etmesin
+
     def _on_line(self, line: str):
         msg = pr.parse_line(line)
         if msg is None:
             return
         if msg.kind == "TLM":
-            self._boot_seen = True
+            self._mark_boot_seen()
             self._on_tlm(msg.tlm)
             return
         self.log.add(f"← {line.strip()}")
         if msg.kind in ("BOOT", "LAST"):
-            self._boot_seen = True
+            self._mark_boot_seen()
         if msg.kind == "ALARM" and not self._boot_seen:
             self.log.add(f"  (eski alarm yoksayıldı: henüz BOOT/TLM gelmedi)")
             return

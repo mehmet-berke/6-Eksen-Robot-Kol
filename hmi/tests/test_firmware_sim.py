@@ -166,9 +166,9 @@ def test_soft_limit_movej(sim):
 
 
 def test_heartbeat_timeout_and_bye(sim):
-    r = sim(HOMED + hb(20, 1000) + "2000 \n")
+    r = sim(HOMED + hb(20, 1000) + "3000 \n")
     assert r.has("ALARM FAULT_COMM_TIMEOUT") and r.tlm[-1]["state"] == "FAULT_COMM"
-    r = sim(HOMED + hb(20, 1000) + "1000 BYE\n3000 \n")
+    r = sim(HOMED + hb(20, 1000) + "1000 BYE\n4000 \n")
     assert r.has("OK BYE") and not r.has("ALARM FAULT_COMM_TIMEOUT")
 
 
@@ -176,7 +176,7 @@ def test_heartbeat_across_millisecond_boundary(sim):
     """HB işlenirken ms sınırı geçilirse (loop'taki now < lastHbMs) bekçi yanlışlıkla tetiklenmemeli."""
     r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 3000) + "3000 \n")
     assert not r.has("ALARM FAULT_COMM_TIMEOUT") and r.tlm[-1]["state"] == "READY"
-    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 1000) + "2000 \n")          # gerçek kayıp yine yakalanır
+    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 1000) + "3000 \n")          # gerçek kayıp yine yakalanır
     assert r.has("ALARM FAULT_COMM_TIMEOUT")
 
 

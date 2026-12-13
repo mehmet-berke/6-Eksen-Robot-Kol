@@ -185,7 +185,7 @@ def test_soft_limit_and_not_homed():
 def test_heartbeat_timeout_latch_and_bye():
     c, m = homed()
     c.run(m, 0.3)
-    m.drop_heartbeat = True; c.run(m, 1.0)
+    m.drop_heartbeat = True; c.run(m, 2.0)
     assert "ALARM FAULT_COMM_TIMEOUT" in m.read_lines()
     m.write("MOVEJ 1 1 1"); assert "ERR LATCHED" in m.read_lines()
     m.drop_heartbeat = False; m.write("CLEAR"); m.write("MOVEJ 1 1 1")

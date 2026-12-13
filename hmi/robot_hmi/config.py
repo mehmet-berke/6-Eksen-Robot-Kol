@@ -40,7 +40,7 @@ STEPS_PER_DEG = 200 * 16 * GEAR_RATIO / 360.0
 
 BAUD = 115200
 HB_PERIOD_S = 0.200          # PC -> MCU heartbeat
-HB_TIMEOUT_S = 0.600         # MCU tarafı
+HB_TIMEOUT_S = 1.500         # MCU tarafı
 JOG_PERIOD_S = 0.075         # basılı tutulan butonda JOG tick aralığı (50-100 ms)
 JOG_TTL_MS = 150
 TLM_PERIOD_MS = 20           # 50 Hz telemetri
