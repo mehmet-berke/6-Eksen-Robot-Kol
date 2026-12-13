@@ -666,7 +666,7 @@ def test_program_gripper_step_edit_and_run(app, win):
 def test_settings_gripper_calibration_saved(app, win):
     w = win
     bring_up(app, w)
-    w._goto(4)
+    w._goto(w.pages.index(w.settings))
     w.settings.sp_grip_closed.setValue(1100)
     w.settings.sp_grip_open.setValue(1900)
     w.settings._grip_apply()
