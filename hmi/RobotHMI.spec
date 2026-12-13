@@ -3,6 +3,10 @@
 # pyqtgraph kendi PyInstaller kancasını sağlar; elle submodule toplamaya gerek yok.
 
 # esptool: "RobotHMI.exe --esptool …" ile firmware yükleme (robot_hmi/flasher.py)
+# esptool stub JSON dosyaları (targets/stub_flasher/) olmazsa "Flasher stub data is missing" hatası verir.
+from PyInstaller.utils.hooks import collect_data_files
+esptool_datas = collect_data_files("esptool")
+
 hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets"]
 
 excludes = [
@@ -18,7 +22,7 @@ a = Analysis(
     ["run.py"],
     pathex=[],
     binaries=[],
-    datas=[("robot_hmi/assets", "robot_hmi/assets")],
+    datas=[("robot_hmi/assets", "robot_hmi/assets")] + esptool_datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

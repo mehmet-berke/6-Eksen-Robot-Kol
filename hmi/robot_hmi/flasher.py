@@ -132,14 +132,18 @@ def esptool_prefix() -> List[str]:
     return [sys.executable, "-m", "esptool"]
 
 
-def write_argv(port: str, image: Image, baud: int = BAUD) -> List[str]:
-    return [*esptool_prefix(), "--chip", CHIP, "--port", port, "--baud", str(baud),
+def write_argv(port: str, image: Image, baud: int = BAUD, no_stub: bool = False) -> List[str]:
+    prefix = esptool_prefix()
+    stub = ["--no-stub"] if no_stub else []
+    return [*prefix, *stub, "--chip", CHIP, "--port", port, "--baud", str(baud),
             "--before", "default_reset", "--after", "hard_reset",
             "write_flash", "-z", FLASH_OFFSET, image.path]
 
 
-def detect_argv(port: str) -> List[str]:
-    return [*esptool_prefix(), "--chip", CHIP, "--port", port, "--baud", str(BAUD_SLOW), "flash_id"]
+def detect_argv(port: str, no_stub: bool = False) -> List[str]:
+    prefix = esptool_prefix()
+    stub = ["--no-stub"] if no_stub else []
+    return [*prefix, *stub, "--chip", CHIP, "--port", port, "--baud", str(BAUD_SLOW), "flash_id"]
 
 
 _PCT = re.compile(r"\((\d{1,3})\s*%\)")
@@ -159,11 +163,14 @@ def parse_chip(line: str) -> Optional[str]:
     return m.group(1).strip() if m else None
 
 
+STUB_MISSING = "stub data is missing"
+
 FAIL_HINTS = (
     ("failed to connect", "Kart bulunamadı: ESP32'nin BOOT düğmesini basılı tutup yüklemeyi yeniden deneyin."),
     ("could not open port", "Port açılamadı: başka bir program (seri ekran, Arduino IDE) portu tutuyor olabilir."),
     ("permission denied", "Port açılamadı: başka bir program portu tutuyor olabilir."),
     ("no serial data", "Kart yanıt vermiyor: USB kablosunu (veri destekli olmalı) ve portu kontrol edin."),
+    (STUB_MISSING, "esptool stub dosyaları eksik: --no-stub ile yeniden denenecek."),
     ("a fatal error occurred", "esptool hata verdi; ayrıntı aşağıdaki kayıtta."),
     ("no module named esptool", "esptool kurulu değil: hmi klasöründe `pip install -r requirements.txt` çalıştırın."),
 )
@@ -175,6 +182,17 @@ def explain(log: str) -> str:
         if needle in low:
             return text
     return "Yükleme tamamlanamadı; ayrıntı aşağıdaki kayıtta."
+
+
+def _inject_no_stub(argv: List[str]) -> List[str]:
+    """esptool komut satırına --no-stub ekler (--chip'ten önce)."""
+    out = list(argv)
+    for i, a in enumerate(out):
+        if a == "--chip":
+            out.insert(i, "--no-stub")
+            return out
+    out.append("--no-stub")
+    return out
 
 
 def _popen(argv: List[str]) -> subprocess.Popen:
@@ -251,6 +269,11 @@ class FlashJob:
             self._finish(False, "Yükleme iptal edildi.")
         elif code == 0:
             self._finish(True, "")
+        elif STUB_MISSING in "\n".join(self.log).lower() and "--no-stub" not in self.argv:
+            self._on_line("Stub eksik, --no-stub ile yeniden deneniyor...")
+            self.argv = _inject_no_stub(self.argv)
+            self.log.clear()
+            self.run()
         else:
             self._finish(False, explain("\n".join(self.log)))
 
@@ -269,9 +292,29 @@ def esptool_main(argv: List[str]) -> int:
         return 2
     try:
         esptool.main(argv)
-    except SystemExit as e:                              # esptool kendi çıkış kodunu verir
-        return int(e.code or 0)
+    except SystemExit as e:
+        code = int(e.code or 0)
+        if code != 0 and "--no-stub" not in argv and _stub_missing():
+            print("Stub eksik, --no-stub ile yeniden deneniyor...")
+            return esptool_main(["--no-stub"] + argv)
+        return code
     except Exception as e:
+        msg = str(e).lower()
+        if "--no-stub" not in argv and STUB_MISSING in msg:
+            print("Stub eksik, --no-stub ile yeniden deneniyor...")
+            return esptool_main(["--no-stub"] + argv)
         print(f"A fatal error occurred: {e}")
         return 1
     return 0
+
+
+def _stub_missing() -> bool:
+    """Son esptool çıktısında stub eksikliği var mı (stderr'e yazılabilir)."""
+    try:
+        import esptool, os
+        stub_dir = os.path.join(os.path.dirname(esptool.__file__), "targets", "stub_flasher")
+        return not os.path.isdir(stub_dir) or not any(
+            f.endswith(".json") for f in os.listdir(os.path.join(stub_dir, "1")) if True
+        ) if os.path.isdir(os.path.join(stub_dir, "1")) else True
+    except Exception:
+        return True
