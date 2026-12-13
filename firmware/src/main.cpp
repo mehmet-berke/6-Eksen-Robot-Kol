@@ -579,7 +579,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.7 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.8 NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -590,7 +590,9 @@ void loop() {
   if (HW_ESTOP_ENABLED && (state != ST_ESTOP || motorsEnabled) && digitalRead(ESTOP_PIN) == HIGH) triggerHwEstop();
   readSerial();
 
-  if (hbSeen && !latched() && now - lastHbMs > HB_TIMEOUT_MS) triggerCommFault();
+  // millis() taze okunur ve fark işaretli alınır: HB, loop başındaki now'dan sonraki ms'de işlenmiş olabilir
+  // (lastHbMs > now). İşaretsiz fark o zaman ~4e9'a taşar ve bekçi yersiz FAULT_COMM_TIMEOUT verirdi (fw0.7).
+  if (hbSeen && !latched() && (int32_t)(millis() - lastHbMs) > (int32_t)HB_TIMEOUT_MS) triggerCommFault();
 
   if (!latched()) joystickService(now);
   jogService(now);

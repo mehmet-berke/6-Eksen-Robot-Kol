@@ -26,6 +26,7 @@ extern uint32_t now_ms;
 extern int pin_level[64];
 extern int analog_level[64];
 extern std::string rx;
+extern bool rx_tick;           // "!RXTICK 1": satır sonu okununca saat 1 ms ilerler (loop ortasında ms sınırı)
 void emit(const std::string& s);
 }
 
@@ -41,7 +42,12 @@ struct FakeSerial {
   void begin(unsigned long) {}
   size_t setRxBufferSize(size_t n) { return n; }
   int available() { return (int)sim::rx.size(); }
-  int read() { if (sim::rx.empty()) return -1; char c = sim::rx[0]; sim::rx.erase(0, 1); return c; }
+  int read() {
+    if (sim::rx.empty()) return -1;
+    char c = sim::rx[0]; sim::rx.erase(0, 1);
+    if (c == '\n' && sim::rx_tick) sim::now_ms++;
+    return c;
+  }
   void println(const char* s) { sim::emit(std::string(s) + "\n"); }
   int printf(const char* fmt, ...) {
     char buf[256]; va_list ap; va_start(ap, fmt);
