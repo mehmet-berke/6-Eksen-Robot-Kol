@@ -26,6 +26,7 @@ uint32_t now_ms = 0;
 int pin_level[64] = {0};
 int analog_level[64] = {0};
 std::string rx, tx;
+bool rx_tick = false;
 bool raw_out = false;          // etkileşimli kip: zaman öneki yok, hemen akıtılır
 void emit(const std::string& s) {
   tx += s;
@@ -39,7 +40,8 @@ void emit(const std::string& s) {
 
 // "!PIN <gpio> <değer>" -> pin seviyesi; "!FREEZE <eksen> <0|1>" -> motor sıkıştı;
 // "!DROP <eksen> <0|1>" -> moveTo komutları sessizce yok sayılır;
-// "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması). Başka satır -> firmware'in seri tamponuna.
+// "!LOSE <eksen> <adım>" -> adım kaybı (konum sıçraması);
+// "!RXTICK <0|1>" -> satır sonu okununca saat 1 ms ilerler. Başka satır -> firmware'in seri tamponuna.
 bool feed(const std::string& c) {
   if (c.empty()) return false;
   if (c.rfind("!PIN", 0) == 0) { int pin, v; if (sscanf(c.c_str() + 4, "%d %d", &pin, &v) == 2) pin_level[pin] = v; return true; }
@@ -61,6 +63,7 @@ bool feed(const std::string& c) {
       FastAccelStepperEngine::all()[j]->losePosition(d);
     return true;
   }
+  if (c.rfind("!RXTICK", 0) == 0) { int v; if (sscanf(c.c_str() + 7, "%d", &v) == 1) rx_tick = v != 0; return true; }
   rx += c + "\n";
   return false;
 }

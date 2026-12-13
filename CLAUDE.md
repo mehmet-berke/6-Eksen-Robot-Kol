@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (13 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.7, 439 test geçiyor.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.8, 440 test geçiyor.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -140,6 +140,10 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] **Firmware önerisi:** bağlanınca `BOOT` satırındaki sürüm paketle gelen `.bin`'den eskiyse bir kez uyarı verir, Firmware yükleme kartını işaretler ve portu seçer. Yükleme yine elle ve onayla; **motorlar açıkken reddedilir**. Son yüklenen profil hatırlanır.
 - [x] 35 yeni test (`test_autoupdate.py`).
 
+**13 Aralık 2026: Heartbeat bekçisi düzeltmesi (fw0.8)**
+- [x] fw0.7 bağlanır bağlanmaz rastgele bir anda `ALARM FAULT_COMM_TIMEOUT` (HMI'da E301) veriyordu. Neden: `loop()` başında alınan `now` ile `HB` işlenirken `handleLine()`'ın okuduğu `millis()` farklı milisaniyeye düşerse `now - lastHbMs` işaretsiz farkı ~4·10⁹'a taşıyordu. Bekçi artık `(int32_t)(millis() - lastHbMs)` ile bakıyor; gerçek heartbeat kaybı (600 ms) aynen yakalanır.
+- [x] Simülasyona `!RXTICK 1` eklendi (satır sonu okununca saat 1 ms ilerler); 1 yeni test bu durumu ve gerçek kaybı birlikte sınar.
+
 **12 Aralık 2026: Elektronik**
 - [x] Blok diyagramı, malzeme listesi (BOM), akım bütçesi, bağlantı tablosu.
 
@@ -213,7 +217,7 @@ flowchart LR
 
 **Aşama 3: Motorsuz test** (motor fişleri takılı değil)
 
-- [ ] (K) fw0.7'yi yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.7` görünmeli.
+- [ ] (K) fw0.8'i yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.8` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
 - [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
@@ -344,7 +348,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 | Parça | Adet | Not |
 |---|---|---|
-| ESP32 DevKit | 1 | fw0.7 |
+| ESP32 DevKit | 1 | fw0.8 |
 | TMC2209 modül | 3 | STEP/DIR modu, UART yok |
 | NEMA17 17HS4401 | 3 | 1.7 A, ~1.5 Ω |
 | 24 V 5 A kaynak | 1 | Çıkışı **DC** olmalı (AC trafo doğrultulunca ~34 V verir, TMC2209 yanar) |
@@ -687,7 +691,7 @@ Kurallar:
 
 ### Gerçek robota bağlanma
 
-1. ESP32'de `firmware/` (fw0.7) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
+1. ESP32'de `firmware/` (fw0.8) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
@@ -802,7 +806,7 @@ hmi/robot_hmi/
   safety.py       SafetyValidator (bağlantı, telemetri, kilit, limit, zemin, yol, MoveL, XYZ jog)
   store.py        RobotStateStore (immutable snapshot), RingBuffer, LogBuffer, EventBuffer
   faults.py       Hata kodu kataloğu: kod, Türkçe sebep ve çözüm (alarm bandı, Olaylar, günlük)
-  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.7 ile aynı davranış)
+  transport.py    ITransport, SerialTransport, MockRobotTransport (fw0.8 ile aynı davranış)
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)
@@ -836,7 +840,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 - Ekranda ve güncelleme karşılaştırmasında tam derleme sürümü (`1.9.0.N`); "hep 1.8 görünüyor" hatası giderildi.
 - Özel depo için erişim anahtarı; indirilen güncelleme kapanışta kendiliğinden kurulur; Güncelle düğmesi tek tık.
 - Karttaki firmware eskiyse uyarı ve yükleme önerisi (motorlar kapalıyken, onayla).
-- 35 yeni test (toplam 439).
+- 35 yeni test (toplam 440, fw0.8 düzeltmesiyle birlikte).
 
 **HMI v1.8.0 — 12 Aralık 2026**
 - Arayüz tasarım sistemi elden geçirildi: token tabanlı tema (`theme.py`), WCAG AA kontrast, odak
@@ -876,7 +880,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 | Betik | Ne zaman | Ne yapar |
 |---|---|---|
-| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 439 testi koşar; dört firmware profilini derler |
+| `.github/workflows/test.yml` | her itme, her pull request | Linux ve Windows'ta 440 testi koşar; dört firmware profilini derler |
 | `.github/workflows/release.yml` | **main'e her itme**, `v*` etiketi, elle çalıştırma | Önce ESP32 `.bin` imajlarını derler ve `assets/firmware` içine gömer, sonra testler + `RobotHMI.exe` + kurulum paketi + `latest.json`. main'de `dev` ön-sürümünü tazeler (geliştirme kanalı), etiketle kararlı yayın açar |
 | `.github/workflows/firmware.yml` | firmware değişince, `v*` etiketi, elle | Dört profili derler, birleşik `.bin` + `manifest.json` üretir |
 

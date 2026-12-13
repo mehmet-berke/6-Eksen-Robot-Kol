@@ -169,6 +169,14 @@ def test_heartbeat_timeout_and_bye(sim):
     assert r.has("OK BYE") and not r.has("ALARM FAULT_COMM_TIMEOUT")
 
 
+def test_heartbeat_across_millisecond_boundary(sim):
+    """HB işlenirken ms sınırı geçilirse (loop'taki now < lastHbMs) bekçi yanlışlıkla tetiklenmemeli."""
+    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 3000) + "3000 \n")
+    assert not r.has("ALARM FAULT_COMM_TIMEOUT") and r.tlm[-1]["state"] == "READY"
+    r = sim("0 !RXTICK 1\n" + HOMED + hb(20, 1000) + "2000 \n")          # gerçek kayıp yine yakalanır
+    assert r.has("ALARM FAULT_COMM_TIMEOUT")
+
+
 def test_overlong_line_is_discarded_whole(sim):
     r = sim(HOMED + "20 " + "X" * 120 + " MOVEJ 30 0 0\n500 \n")
     assert r.has("ERR LINE_TOO_LONG") and r.steps == [0, 0, 0]
