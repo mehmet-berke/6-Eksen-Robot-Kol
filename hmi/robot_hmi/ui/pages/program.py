@@ -8,8 +8,8 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
-                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QSplitter, QStackedWidget,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSplitter,
+                               QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...config import BLEND_MAX_FRAC, JOINTS, data_dir
 from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
@@ -71,7 +71,7 @@ class ProgramPage(Page):
         split.setChildrenCollapsible(False)
         self.root.addWidget(split, 1)
 
-        # ---- sol: adım listesi
+        # ---- sağ orta: adım listesi
         left = Card("Adımlar")
         self.name_edit = QLineEdit(self.program.name)
         self.name_edit.setPlaceholderText("Program adı")
@@ -114,12 +114,13 @@ class ProgramPage(Page):
         for b in (self.b_up, self.b_down, self.b_del):
             tb.addWidget(b)
         left.body.addLayout(tb)
-        split.addWidget(left)
+        self.table.setMinimumHeight(120)
 
-        # ---- sağ: düzenleyici + önizleme + çalıştırma
+        # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
+        right.setObjectName("page")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setContentsMargins(0, 0, 6, 0)
         rl.setSpacing(12)
 
         run = Card("Çalıştır")
@@ -155,6 +156,7 @@ class ProgramPage(Page):
         self.run_status = label("Hazır değil", "dim", wrap=True)
         run.body.addWidget(self.run_status)
         rl.addWidget(run)
+        rl.addWidget(left, 1)
 
         ed = Card("Seçili adım")
         self.editor = QStackedWidget()
@@ -230,9 +232,18 @@ class ProgramPage(Page):
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=False)
         self.viewer.setMinimumHeight(130)
         pv.body.addWidget(self.viewer, 1)
-        rl.addWidget(pv, 1)
-        split.addWidget(right)
-        split.setSizes([620, 460])
+        split.addWidget(pv)
+        # Kısa pencerede sağ sütun kaydırılır; uzun pencerede adım listesi boşluğu doldurur.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(right)
+        scroll.setMinimumWidth(480)
+        split.addWidget(scroll)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 0)
+        split.setSizes([820, 540])
         self._refresh_table()
 
     # ------------------------------------------------------------ geri al / yinele

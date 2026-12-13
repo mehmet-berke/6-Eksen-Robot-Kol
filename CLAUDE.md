@@ -140,6 +140,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] J2/J3 varsayılan kapalı: yerçekimi yükü taşırlar, bırakılırsa kol düşer. Onlar için kalıcı çözüm donanımda (`PDN` → GND).
 - [x] Simülasyon sürücü kapalıyken adım verilirse `SIMERR` yazar; tüm senaryolar bunu hata sayar. 7 yeni test (beş profilin derlenmesi dahil).
 
+**13 Aralık 2026: Kontrol ve Program sayfası düzeni, hız çubuğu**
+- [x] Kontrol: **Sürücü** kartı Jog'un üstüne alındı. Kart içindeki sekme/yığın sayfaları artık pencere zeminini (koyu blok) değil kartın rengini alır (`QStackedWidget#pages` yalnız ana sayfa yığını).
+- [x] Program: **Önizleme** solda büyük alan; sağ sütunda Çalıştır, Adımlar ve en altta Seçili adım (kısa pencerede sağ sütun kayar). Kart içindeki tablolar kartla aynı zeminde, satırları zebra ayırır.
+- [x] Üst bar hız çarpanı `SpeedBar`: 200–320 px, dolgu ve tutamaç yeni değere kayarak gider, üzerine gelince tutamaç büyür ve hale belirir, %50 üstünde dolgu uyarı rengine geçer; zemin boyanmaz.
+- [x] 3 yeni arayüz testi (yerleşim sırası, kart zemini piksel denetimi, hız çubuğu animasyonu ve tıklama).
+
 **13 Aralık 2026: Pin haritası kullanıcının kablolamasına göre (fw0.9)**
 - [x] STEP J1/J2/J3 = 25/14/18, DIR = 26/13/19, EN her sürücüye ayrı = 27/33/21 (eskiden ortak GPIO13). Joystick X/Y/SW = 34/35/32; X henüz kullanılmıyor.
 - [x] Her EN hattına ayrı 10 kΩ pull-up (R1–R3). GPIO14 açılışta kısa PWM verir; pull-up yoksa J2 açılışta adım atabilir.
