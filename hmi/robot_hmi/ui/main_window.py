@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
                                QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .. import faults
-from ..config import APP_NAME, APP_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
+from ..config import APP_NAME, APP_VERSION, BUILD_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
 from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
@@ -640,7 +640,7 @@ class MainWindow(QMainWindow):
         parts = [s.port or "bağlı değil"]
         if self.ctl.recorder.active:
             parts.append("● CSV kaydı")
-        parts.append(f"v{APP_VERSION}")
+        parts.append(f"v{BUILD_VERSION or APP_VERSION}")
         self.sb_right.setText("   ·   ".join(parts) + "  ")
 
         # sayfalar

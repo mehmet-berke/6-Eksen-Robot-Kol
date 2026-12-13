@@ -79,6 +79,29 @@ jobs:
         with:
           name: firmware-bin
           path: hmi/robot_hmi/assets/firmware
+      - name: Derleme sürümünü yaz
+        working-directory: hmi
+        shell: bash
+        env:
+          FULL_VER: ${{ steps.ver.outputs.v }}
+        run: |
+          python - <<'PYEOF'
+          import os, pathlib, re
+          v = os.environ["FULL_VER"]
+          p = pathlib.Path("robot_hmi/config.py")
+          t = p.read_text(encoding="utf-8")
+          t = re.sub(r'BUILD_VERSION\s*=\s*""', f'BUILD_VERSION = "{v}"', t)
+          p.write_text(t, encoding="utf-8")
+          parts = [int(x) for x in v.split(".")]
+          parts += [0] * (4 - len(parts))
+          vi = pathlib.Path("version_info.txt")
+          vt = vi.read_text(encoding="utf-8")
+          vt = re.sub(r"filevers=\([^)]+\)", f"filevers=({parts[0]}, {parts[1]}, {parts[2]}, {parts[3]})", vt)
+          vt = re.sub(r"prodvers=\([^)]+\)", f"prodvers=({parts[0]}, {parts[1]}, {parts[2]}, {parts[3]})", vt)
+          vt = re.sub(r"'FileVersion', '[^']+'", f"'FileVersion', '{v}'", vt)
+          vt = re.sub(r"'ProductVersion', '[^']+'", f"'ProductVersion', '{v}'", vt)
+          vi.write_text(vt, encoding="utf-8")
+          PYEOF
       - name: Tek dosya exe (PyInstaller)
         working-directory: hmi
         run: python -m PyInstaller --noconfirm --clean RobotHMI.spec
