@@ -542,7 +542,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 - `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
 - Joystick: `JOYSTICK_ENABLED = false` (takılı değilken GPIO35 yüzer ve motoru döndürürdü). Takılınca true: Y ekseni seçili eklemi sürer, buton eklemi seçer.
 - Jog dead-man: her `JOG` bir TTL verir (varsayılan 150 ms, en fazla 300 ms), yenilenmezse durur.
-- Heartbeat: ilk `HB`'den sonra 600 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur). `BYE` ile düzgün ayrılınca watchdog bırakılır.
+- Heartbeat: ilk `HB`'den sonra 1500 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur). `BYE` ile düzgün ayrılınca watchdog bırakılır. HMI ilk HB'yi BOOT'tan 1.5 sn sonra gönderir (USB hat dengelenme süresi).
 - `ESTOP` anında durdurur, alarm kilitli. `CLEAR` olmadan hareket reddedilir. `EN 0` (güç kesme) alarmda da kabul edilir.
 - **Yörünge (MoveL, fw0.5):** HMI yolu planlar, noktaların tamamını yükler (`TRAJ` → `TP`… → `TRUN`); firmware başlangıç noktası, limit, hız ve ivmeyi denetleyip öyle başlar. Noktalar arası Hermite, motora `moveTimed` ile 20 ms'lik dilimler (60 ms ileri plan). `STOP` / heartbeat kaybında yol üstünde kalarak 0.5 sn'de durur, referans korunur; `ESTOP` anında keser. Yüklerken gelen başka komut yüklemeyi iptal eder.
 - **Kütüphane tuzağı:** FastAccelStepper, `forceStop` sonrası rampa çalışana dek `moveTimed` komutlarını sessizce yok sayar. `TRUN` bu durumda önce 1 mikro adım ileri-geri yapar (`needPrime`).
@@ -935,7 +935,7 @@ Uygulama **Katmanlı Mimari (Layered Architecture)** ve **Strict Thread Isolatio
 Kod üretirken aşağıdaki mekanizmalar **asla** bypass edilmemelidir:
 
 * **Global E-Stop:** Her ekranda sabit, `Space`/`ESC` global event filter'ına bağlıdır. Tetiklendiğinde: (1) Task Runner durdurulur, (2) TX kuyruğu temizlenir (flush), (3) `P0` öncelikli `CMD_ESTOP` art arda gönderilir.
-* **Heartbeat / Watchdog:** PC her `200 ms`'de bir `CMD_HEARTBEAT` gönderir. MCU `600 ms` sinyal almazsa `FAULT_COMM_TIMEOUT` durumuna geçip kontrollü duruş/fren uygular.
+* **Heartbeat / Watchdog:** PC her `200 ms`'de bir `CMD_HEARTBEAT` gönderir. MCU `1500 ms` sinyal almazsa `FAULT_COMM_TIMEOUT` durumuna geçip kontrollü duruş/fren uygular. HMI ilk HB'yi bağlantıdan 1.5 sn sonra gönderir.
 * **Dead-Man Switch (Hold-to-Jog):** Manuel sürüşte "sonsuza kadar dön" komutu gönderilmez. Buton basılı kaldıkça her `50–100 ms`'de `CMD_JOG_TICK(axis, vel, ttl_ms=150)` gönderilir. `MouseRelease`, `KeyRelease` veya `WindowFocusOut` anında `CMD_STOP` basılır.
 * **Speed Override (%10–%100):** Tüm hareket komutlarının hız ve ivme parametreleri global hız çarpanıyla ölçeklenir.
 * **Safety Gate:** `ITransport`'a inen her hareket komutu önce `SafetyValidator` filtresinden (Soft Limits, Reachability, Singularity) geçer.
