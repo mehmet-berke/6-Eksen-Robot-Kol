@@ -639,7 +639,8 @@ def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
     bring_up(app, w)
     pump(app, 0.3)
     assert not w.store.snapshot().has_gripper and not w.control.grip_card.isVisible()
-    assert "gripper yok" in w.settings.lbl_grip.text()
+    w._goto(4)                                                          # sayfa yalnız görünürken yenilenir
+    assert pump(app, 2, lambda: "gripper yok" in w.settings.lbl_grip.text())
 
 
 def test_program_gripper_step_edit_and_run(app, win):
