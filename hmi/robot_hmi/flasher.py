@@ -100,6 +100,26 @@ def bundled_images(directory: Optional[str] = None) -> Dict[str, Image]:
     return out
 
 
+def parse_fw(text: str) -> tuple:
+    """'robot-kol fw0.7 NEEDS_HOME …' ya da 'fw0.7' → (0, 7). Sürüm yoksa ()."""
+    m = re.search(r"\bfw(\d+(?:\.\d+)*)", str(text or ""))
+    return tuple(int(x) for x in m.group(1).split(".")) if m else ()
+
+
+def bundled_fw(directory: Optional[str] = None) -> str:
+    """Paketle gelen .bin'lerin firmware sürümü ('fw0.8'); paket yoksa boş."""
+    return str(load_manifest(directory).get("fw", "")) if bundled_images(directory) else ""
+
+
+def fw_outdated(board: str, bundled: str) -> bool:
+    """Karttaki firmware paketle gelenden eski mi? Biri bilinmiyorsa hayır (yanlış öneri yapma)."""
+    b, n = parse_fw(board), parse_fw(bundled)
+    if not b or not n:
+        return False
+    w = max(len(b), len(n))
+    return n + (0,) * (w - len(n)) > b + (0,) * (w - len(b))
+
+
 def image_from_file(path: str) -> Image:
     return Image(path=path, bytes=os.path.getsize(path), source="file")
 

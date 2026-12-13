@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSizePolicy,
                                QSlider, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .. import faults
-from ..config import APP_NAME, APP_VERSION, BUILD_VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
+from .. import faults, flasher
+from ..config import APP_NAME, VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
 from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
@@ -153,6 +153,7 @@ class MainWindow(QMainWindow):
         self.updates = UpdateService(
             channel=str(self.prefs.value("update/channel", DEFAULT_CHANNEL)),
             dest_dir=os.path.join(data_dir(), "updates"), parent=self)
+        self.updates.set_token(str(self.prefs.value("update/token", "") or ""))
         self.updates.found.connect(self._update_found)
         self.updates.ready.connect(self._update_downloaded)
         self.updates.failed.connect(self._update_failed)
@@ -180,6 +181,17 @@ class MainWindow(QMainWindow):
         else:
             self._update_timer.stop()
 
+    def install_on_exit_enabled(self) -> bool:
+        return str(self.prefs.value("update/install_on_exit", "true")).lower() == "true"
+
+    def set_update_token(self, token: str):
+        token = (token or "").strip()
+        if token:
+            self.prefs.setValue("update/token", token)
+        else:
+            self.prefs.remove("update/token")
+        self.updates.set_token(token)
+
     def set_update_channel(self, channel: str):
         self.prefs.setValue("update/channel", channel)
         self.updates.channel = channel
@@ -206,8 +218,9 @@ class MainWindow(QMainWindow):
         ver = info.version if info else "?"
         self.btn_update.setText(f"Güncelle · v{ver}")
         self.btn_update.show()
-        self.settings.update_status(f"v{ver} indirildi ve doğrulandı. Kurmak için üst bardaki düğme.")
-        self.ctx.notify("info", f"Yeni sürüm indirildi: v{ver}. Robot boştayken kurabilirsiniz.")
+        later = " ya da uygulamayı kapatınca kendiliğinden kurulur" if self.install_on_exit_enabled() else ""
+        self.settings.update_status(f"v{ver} indirildi ve doğrulandı. Kurmak için üst bardaki düğme{later}.")
+        self.ctx.notify("info", f"Yeni sürüm indirildi: v{ver}. Güncelle düğmesiyle kurun{later}.")
 
     def _update_failed(self, msg: str):
         self.settings.update_status(f"Güncelleme kontrolü başarısız: {msg}")
@@ -239,20 +252,36 @@ class MainWindow(QMainWindow):
             self._show_msg("info", "Kaynaktan çalışıyorsunuz: güncelleme için depoyu güncelleyin "
                                    "(git pull) ya da kurulum paketini kullanın.")
             return
-        if not self.ctx.confirm("Güncelle", "Uygulama kapanıp güncellenecek ve yeniden açılacak. "
-                                            "Programlar ve ayarlar korunur.", "Güncelle"):
-            return
+        # Tek tık: düğme metni sürümü söylüyor, kurulum engeli yukarıda denetlendi
         try:
-            if mode == "setup" and self.update_ready_path.lower().endswith(".exe") \
-                    and "setup" in os.path.basename(self.update_ready_path).lower():
-                install_setup(self.update_ready_path)
-            else:
-                install_portable(self.update_ready_path)
+            self._launch_install(mode, restart=True)
         except OSError as e:
             self._show_msg("error", f"Güncelleme başlatılamadı: {e}")
             return
         self._updating = True
         self.close()
+
+    def _launch_install(self, mode: str, restart: bool):
+        path = self.update_ready_path
+        if mode == "setup" and path.lower().endswith(".exe") and "setup" in os.path.basename(path).lower():
+            install_setup(path, restart=restart)
+        else:
+            install_portable(path, restart=restart)
+
+    def _install_on_exit(self):
+        """Kapanışta: indirilmiş güncelleme varsa sessizce kur, uygulamayı yeniden açma."""
+        if getattr(self, "_updating", False) or not self.update_ready_path:
+            return
+        if not self.install_on_exit_enabled() or not os.path.isfile(self.update_ready_path):
+            return
+        mode = install_mode()
+        if mode == "source":
+            return
+        try:
+            self._launch_install(mode, restart=False)
+            self._updating = True
+        except OSError:
+            pass                                          # kapanışı engelleme; açılışta yine denenir
 
     # ================================================================= üst bar
     def _build_topbar(self) -> QFrame:
@@ -570,8 +599,25 @@ class MainWindow(QMainWindow):
         return t if isinstance(t, MockRobotTransport) else None
 
     # ================================================================= yenileme (30 FPS)
+    def _check_board_fw(self, s):
+        """Bağlanınca BOOT satırındaki sürümü paketle gelen .bin ile karşılaştırır; eskiyse bir kez önerir.
+        Yükleme kendiliğinden yapılmaz: kart onay ister ve motorlar açıkken reddeder."""
+        key = (s.port, s.fw) if (s.connected and s.fw) else None
+        if key is None or key == getattr(self, "_fw_seen", None):
+            return
+        self._fw_seen = key
+        new = flasher.bundled_fw()
+        if s.port == "MOCK" or not flasher.fw_outdated(s.fw, new):
+            return
+        board = "fw" + ".".join(str(x) for x in flasher.parse_fw(s.fw))
+        self.events.add("warn", f"Karttaki firmware ({board}) eski; bu sürümle {new} geliyor.")
+        self._show_msg("warn", f"Kartta {board}, bu sürümle {new} geliyor. Ayarlar > Firmware yükleme'den "
+                               f"yükleyin (önce motorları kapatın).", secs=15.0)
+        self.settings.fw_card.suggest(s.port, board, new)
+
     def refresh(self):
         s = self.store.snapshot()
+        self._check_board_fw(s)
 
         # olaylar -> durum çubuğu
         self._ev_seen, new = self.events.since(self._ev_seen)
@@ -640,7 +686,7 @@ class MainWindow(QMainWindow):
         parts = [s.port or "bağlı değil"]
         if self.ctl.recorder.active:
             parts.append("● CSV kaydı")
-        parts.append(f"v{BUILD_VERSION or APP_VERSION}")
+        parts.append(f"v{VERSION}")
         self.sb_right.setText("   ·   ".join(parts) + "  ")
 
         # sayfalar
@@ -665,6 +711,7 @@ class MainWindow(QMainWindow):
             return
         self.settings.fw_card.shutdown()
         self.prefs.setValue("window/geometry", self.saveGeometry())
+        self._install_on_exit()
         self._ui_timer.stop()
         QApplication.instance().removeEventFilter(self._key_filter)
         self.ctl.shutdown()

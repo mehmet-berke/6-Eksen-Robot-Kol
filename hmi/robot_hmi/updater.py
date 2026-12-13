@@ -2,6 +2,10 @@
 
 Ağ işi her zaman ayrı thread'de yürür; arayüz yalnızca sinyal alır. İndirilen dosya
 `latest.json` içindeki özetle doğrulanmadan kurulmaz (doğrulama bilgisi yoksa kurulum reddedilir).
+
+Depo özel (private) olduğunda GitHub yayınları anahtarsız okunamaz (404). Bu durumda Ayarlar >
+Güncellemeler'e girilen salt-okur erişim anahtarı (fine-grained token, Contents: Read) kullanılır;
+dosyalar o zaman tarayıcı bağlantısıyla değil API varlık adresinden indirilir.
 """
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from .config import APP_VERSION
+from .config import VERSION
 
 GITHUB_REPO = "mehmet-berke/6-Eksen-Robot-Kol"
 API_BASE = f"https://api.github.com/repos/{GITHUB_REPO}"
@@ -51,11 +55,16 @@ class UpdateInfo:
     sha256: dict = field(default_factory=dict)     # dosya adı → özet
     notes: str = ""
     published: str = ""
+    setup_name: str = ""              # özel depoda adres API varlık numarasıyla biter; asıl ad burada
+    exe_name: str = ""
 
     def url_for(self, kind: str) -> str:
         return self.setup_url if kind == "setup" else self.exe_url
 
     def name_for(self, kind: str) -> str:
+        name = self.setup_name if kind == "setup" else self.exe_name
+        if name:
+            return name
         url = self.url_for(kind)
         return url.rsplit("/", 1)[-1] if url else ""
 
@@ -70,18 +79,47 @@ def parse_version(s: str) -> tuple:
     return tuple(out)
 
 
+def _norm(s: str) -> tuple:
+    v = list(parse_version(s))
+    return tuple(v + [0] * (4 - len(v)))
+
+
 def is_newer(remote: str, local: str) -> bool:
-    return parse_version(remote) > parse_version(local)
+    """'1.8.0' ile '1.8.0.0' eşittir; '1.8.0.12' > '1.8.0.11' > '1.8.0'."""
+    return _norm(remote) > _norm(local)
 
 
 # ------------------------------------------------------------------------- ağ
-def http_get(url: str, timeout: float = NET_TIMEOUT_S) -> bytes:
-    req = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json, application/octet-stream, */*",
-        "User-Agent": "RobotHMI-Updater",
-    })
-    with urllib.request.urlopen(req, timeout=timeout) as r:      # noqa: S310 (yalnızca https sabit alan adı)
+def make_request(url: str, token: str = "") -> urllib.request.Request:
+    """GitHub isteği. Anahtar varsa yalnızca ilk isteğe eklenir (unredirected): API varlık indirmesi
+    imzalı bir depolama adresine yönlenir ve oraya Authorization giderse istek reddedilir."""
+    accept = ("application/octet-stream" if "/releases/assets/" in url
+              else "application/vnd.github+json, application/octet-stream, */*")
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "RobotHMI-Updater"})
+    if token:
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
+        req.add_unredirected_header("X-GitHub-Api-Version", "2022-11-28")
+    return req
+
+
+def http_get(url: str, timeout: float = NET_TIMEOUT_S, token: str = "") -> bytes:
+    with urllib.request.urlopen(make_request(url, token), timeout=timeout) as r:  # noqa: S310 (sabit alan adı)
         return r.read()
+
+
+def token_fetch(token: str):
+    """Anahtarlı http_get: check()/UpdateService'e fetch olarak verilir."""
+    token = (token or "").strip()
+
+    def fetch(url: str, timeout: float = NET_TIMEOUT_S) -> bytes:
+        return http_get(url, timeout, token)
+    fetch.token = token
+    return fetch
+
+
+def _http_code(e: Exception) -> int:
+    code = getattr(e, "code", None)
+    return code if isinstance(code, int) else 0
 
 
 def release_url(channel: str) -> str:
@@ -90,10 +128,17 @@ def release_url(channel: str) -> str:
     return f"{API_BASE}/releases/latest"
 
 
-def parse_release(rel: dict, channel: str, manifest: dict | None = None) -> UpdateInfo:
+def asset_url(asset: dict, private: bool = False) -> str:
+    """Özel depoda tarayıcı bağlantısı anahtarla çalışmaz: API varlık adresi kullanılır."""
+    if private and asset.get("url"):
+        return str(asset["url"])
+    return str(asset.get("browser_download_url") or "")
+
+
+def parse_release(rel: dict, channel: str, manifest: dict | None = None, private: bool = False) -> UpdateInfo:
     assets = {}
     for a in rel.get("assets") or []:
-        name, url = a.get("name"), a.get("browser_download_url")
+        name, url = a.get("name"), asset_url(a, private)
         if name and url:
             assets[name] = url
     # Birden fazla setup exe varsa manifest'teki SHA256 anahtarına uyanı tercih et
@@ -106,37 +151,51 @@ def parse_release(rel: dict, channel: str, manifest: dict | None = None) -> Upda
     sha = {str(k): str(v).lower() for k, v in (man.get("sha256") or {}).items()}
     return UpdateInfo(version=version, tag=str(rel.get("tag_name") or ""), channel=channel,
                       setup_url=setup, exe_url=assets.get(EXE_NAME, ""), sha256=sha,
+                      setup_name=setup_name if setup else "", exe_name=EXE_NAME if assets.get(EXE_NAME) else "",
                       notes=str(rel.get("body") or ""), published=str(rel.get("published_at") or ""))
 
 
-def check(channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http_get) -> UpdateInfo | None:
+def check(channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get) -> UpdateInfo | None:
     """Yeni sürüm varsa bilgisini döndürür, yoksa None. Ağ/biçim hatasında UpdateError."""
     if channel not in CHANNELS:
         raise UpdateError(f"bilinmeyen kanal: {channel}")
+    private = bool(getattr(fetch, "token", ""))
     try:
         rel = json.loads(fetch(release_url(channel)).decode("utf-8"))
     except UpdateError:
         raise
-    except Exception as e:                                        # ağ, JSON, 404
-        if channel == "stable" and "404" in str(e):
-            raise UpdateError("kararlı yayın bulunmadı — Ayarlar > Güncellemeler'den "
-                              "kanalı 'Geliştirme' yapın") from e
+    except Exception as e:                                        # ağ, JSON, 401/404
+        code = _http_code(e)
+        if code in (401, 403) and private:
+            raise UpdateError("erişim anahtarı geçersiz ya da süresi dolmuş — Ayarlar > Güncellemeler'den "
+                              "yenisini girin") from e
+        if code == 404 and channel == "stable":
+            raise UpdateError("kararlı yayın bulunmadı — Ayarlar > Güncellemeler'den kanalı 'Geliştirme' "
+                              "yapın" + ("" if private else "; depo özelse erişim anahtarı da girin")) from e
+        if code == 404 and not private:
+            raise UpdateError("yayın görünmüyor: depo özel (private) olduğu için Ayarlar > Güncellemeler'e "
+                              "salt-okur erişim anahtarı girin") from e
+        if code == 404:
+            raise UpdateError("yayın bulunamadı: anahtarın bu depoyu okuma izni (Contents: Read) "
+                              "olduğundan emin olun") from e
         raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e})") from e
     manifest = None
     for a in rel.get("assets") or []:
-        if a.get("name") == MANIFEST_NAME and a.get("browser_download_url"):
+        url = asset_url(a, private)
+        if a.get("name") == MANIFEST_NAME and url:
             try:
-                manifest = json.loads(fetch(a["browser_download_url"]).decode("utf-8"))
+                manifest = json.loads(fetch(url).decode("utf-8"))
             except Exception:
                 manifest = None
             break
-    info = parse_release(rel, channel, manifest)
+    info = parse_release(rel, channel, manifest, private)
     if not info.version:
         raise UpdateError("yayında sürüm numarası yok")
     return info if is_newer(info.version, current) else None
 
 
 def download(info: UpdateInfo, kind: str, dest_dir: str, fetch=http_get, progress=None) -> str:
+    token = getattr(fetch, "token", None)
     """Paketi indirir, SHA256 doğrular, dosya yolunu döndürür. Doğrulanamayan dosya silinir."""
     url, name = info.url_for(kind), info.name_for(kind)
     if not url:
@@ -150,8 +209,8 @@ def download(info: UpdateInfo, kind: str, dest_dir: str, fetch=http_get, progres
     h = hashlib.sha256()
     size = 0
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "RobotHMI-Updater"})
-        opener = fetch if fetch is not http_get else None
+        req = make_request(url, token or "")
+        opener = fetch if (fetch is not http_get and token is None) else None
         if opener is None:
             with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(tmp, "wb") as f:  # noqa: S310
                 total = int(r.headers.get("Content-Length") or 0)
@@ -207,14 +266,16 @@ def install_mode(argv0: str | None = None) -> str:
     return "portable"
 
 
-def install_setup(path: str, run=subprocess.Popen) -> None:
-    """Inno Setup paketini sessiz çalıştırır: uygulamayı kapatır, kurar, yeniden başlatır."""
-    run([path, "/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS",
-         "/NOCANCEL", "/NORESTART"], close_fds=True)
+def install_setup(path: str, run=subprocess.Popen, restart: bool = True) -> None:
+    """Inno Setup paketini sessiz çalıştırır: uygulamayı kapatır, kurar, istenirse yeniden başlatır."""
+    argv = [path, "/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/NOCANCEL", "/NORESTART"]
+    if restart:
+        argv.insert(4, "/RESTARTAPPLICATIONS")
+    run(argv, close_fds=True)
 
 
-def swap_script(new_exe: str, current_exe: str, pid: int) -> str:
-    """Portable exe için: uygulama kapanınca dosyayı değiştirip yeniden başlatan .cmd içeriği."""
+def swap_script(new_exe: str, current_exe: str, pid: int, restart: bool = True) -> str:
+    """Portable exe için: uygulama kapanınca dosyayı değiştirip (istenirse) yeniden başlatan .cmd içeriği."""
     return (
         "@echo off\r\n"
         "setlocal\r\n"
@@ -228,16 +289,17 @@ def swap_script(new_exe: str, current_exe: str, pid: int) -> str:
         'move /y "%CUR%" "%CUR%.old" >nul 2>&1\r\n'
         'move /y "%NEW%" "%CUR%" >nul\r\n'
         'del "%CUR%.old" >nul 2>&1\r\n'
-        'start "" "%CUR%"\r\n'
-        'del "%~f0" >nul 2>&1\r\n'
+        + ('start "" "%CUR%"\r\n' if restart else "")
+        + 'del "%~f0" >nul 2>&1\r\n'
     )
 
 
-def install_portable(new_exe: str, current_exe: str | None = None, run=subprocess.Popen) -> str:
+def install_portable(new_exe: str, current_exe: str | None = None, run=subprocess.Popen,
+                     restart: bool = True) -> str:
     cur = current_exe or sys.executable
     script = os.path.join(os.path.dirname(new_exe), "robothmi_update.cmd")
     with open(script, "w", encoding="ascii", newline="") as f:
-        f.write(swap_script(new_exe, cur, os.getpid()))
+        f.write(swap_script(new_exe, cur, os.getpid(), restart))
     run(["cmd", "/c", "start", "", "/min", script], close_fds=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return script
@@ -252,7 +314,7 @@ class UpdateService(QObject):
     ready = Signal(str)               # indirilen dosyanın yolu
     failed = Signal(str)
 
-    def __init__(self, channel: str = DEFAULT_CHANNEL, current: str = APP_VERSION, fetch=http_get,
+    def __init__(self, channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get,
                  dest_dir: str = "", parent=None):
         super().__init__(parent)
         self.channel = channel if channel in CHANNELS else DEFAULT_CHANNEL
@@ -268,6 +330,15 @@ class UpdateService(QObject):
     @property
     def busy(self) -> bool:
         return self._busy
+
+    @property
+    def token(self) -> str:
+        return str(getattr(self._fetch, "token", "") or "")
+
+    def set_token(self, token: str):
+        """Özel depo için erişim anahtarı; boş metin anahtarsız (herkese açık depo) okumaya döner."""
+        token = (token or "").strip()
+        self._fetch = token_fetch(token) if token else http_get
 
     def _start(self, fn):
         if self._busy:

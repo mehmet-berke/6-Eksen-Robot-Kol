@@ -18,7 +18,7 @@ from .. import flasher
 from ..flasher import PROFILES, FlashJob, Image
 from ..transport import SerialTransport, list_serial_ports
 from . import icons, theme
-from .widgets import Card, label
+from .widgets import WARNTEXT, Card, label
 
 WARN = ("Yükleme sırasında ESP32 yeniden başlar: sürücüler kapanır, kol tork kaybeder ve referans silinir. "
         "Kolu destekleyin, 24 V'u kapatın.")
@@ -59,6 +59,9 @@ class FirmwareCard(Card):
         g.addWidget(b_scan, 1, 2)
         self.body.addLayout(g)
 
+        self.lbl_suggest = label("", WARNTEXT, wrap=True)
+        self.lbl_suggest.hide()
+        self.body.addWidget(self.lbl_suggest)
         self.lbl_note = label("", "faint", wrap=True)
         self.body.addWidget(self.lbl_note)
         self.lbl_img = label("", "mono", wrap=True)
@@ -104,7 +107,28 @@ class FirmwareCard(Card):
         self.sig_pct.connect(self._on_pct)
         self.sig_done.connect(self._on_done)
         self._scan()
+        prefs = getattr(ctx.window, "prefs", None)
+        last = str(prefs.value("firmware/profile", "") or "") if prefs is not None else ""
+        idx = self.cb_profile.findData(last)
+        if idx >= 0:
+            self.cb_profile.setCurrentIndex(idx)
         self._profile_changed()
+
+    # ------------------------------------------------------------- öneri
+    def suggest(self, port: str, board_fw: str, new_fw: str):
+        """Karttaki firmware paketle gelenden eskiyse: kartı işaretle, portu seç. Yükleme yine onayla."""
+        self._file = None
+        self._scan()
+        idx = self.cb_port.findData(port)
+        if idx >= 0:
+            self.cb_port.setCurrentIndex(idx)
+        self.lbl_suggest.setText(f"Kartta {board_fw}, bu sürümle {new_fw} geliyor. Motorları kapatıp profili "
+                                 f"kontrol edin ve Yükle'ye basın.")
+        self.lbl_suggest.show()
+        self._profile_changed()
+
+    def clear_suggestion(self):
+        self.lbl_suggest.hide()
 
     # ------------------------------------------------------------------ durum
     @property
@@ -200,6 +224,9 @@ class FirmwareCard(Card):
         if s.moving:
             self.ctx.notify("warn", "Kol hareket ediyor: önce durmasını bekleyin.")
             return
+        if s.connected and s.enabled:
+            self.ctx.notify("warn", "Motorlar açık: önce Motorları kapat'a basın, kolu destekleyin.")
+            return
         port = self.cb_port.currentData()
         img = self.image()
         if not port or img is None:
@@ -254,6 +281,10 @@ class FirmwareCard(Card):
             window._busy_link = False
         chip = f" ({job.chip})" if job and job.chip else ""
         if ok:
+            self.lbl_suggest.hide()
+            prefs = getattr(self.ctx.window, "prefs", None)
+            if prefs is not None and self._file is None:
+                prefs.setValue("firmware/profile", self.cb_profile.currentData())
             self.bar.setValue(100)
             self.lbl_state.setText(f"Yükleme tamam{chip}. Bağlanıp seri konsolda BOOT satırını doğrulayın.")
             self.ctx.notify("ok", f"Firmware yüklendi{chip}.")
