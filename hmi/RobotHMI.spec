@@ -6,8 +6,10 @@
 # esptool stub JSON dosyaları (targets/stub_flasher/) olmazsa "Flasher stub data is missing" hatası verir.
 from PyInstaller.utils.hooks import collect_data_files
 esptool_datas = collect_data_files("esptool")
+# QtAwesome ikon fontları (.ttf + charmap .json) pakette olmalı; yoksa ikonlar SVG yedeğine düşer.
+qta_datas = collect_data_files("qtawesome")
 
-hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets"]
+hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets", "qtawesome", "qtpy"]
 
 excludes = [
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.Qt3DCore",
@@ -22,7 +24,7 @@ a = Analysis(
     ["run.py"],
     pathex=[],
     binaries=[],
-    datas=[("robot_hmi/assets", "robot_hmi/assets")] + esptool_datas,
+    datas=[("robot_hmi/assets", "robot_hmi/assets")] + esptool_datas + qta_datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

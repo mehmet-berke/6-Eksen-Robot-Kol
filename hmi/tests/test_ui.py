@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QStackedWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
 
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import load_model
@@ -526,3 +526,35 @@ def test_speed_bar_animates_and_keeps_slider_api(app, win):
     # tıklanan noktaya gider (5'lik adıma yuvarlanır)
     QTest.mouseClick(bar, Qt.LeftButton, Qt.NoModifier, QPoint(int(bar._x_of(60)), bar.height() // 2))
     assert bar.value() == 60
+
+
+# ------------------------------------------------------------------ efektler
+def test_button_glow_fades_in_and_is_removed_after_leave(app, win):
+    from robot_hmi.ui import fx
+    btn = QPushButton("Dene", win)
+    btn.setObjectName("primary")
+    btn.show()
+    QApplication.sendEvent(btn, QEvent(QEvent.Enter))
+    eff = fx.ButtonGlow.effect(btn, create=False)
+    assert eff is not None
+    assert pump(app, 1.0, lambda: float(eff.property("lvl")) > 0.99)
+    assert eff.color().alpha() > 100
+    QApplication.sendEvent(btn, QEvent(QEvent.Leave))
+    assert pump(app, 1.0, lambda: btn.graphicsEffect() is None)       # boşta efekt kalmaz
+
+
+def test_safety_buttons_never_get_effects(app, win):
+    for b in (win.btn_estop, win.btn_stop, win.control.rows[0].plus):
+        QApplication.sendEvent(b, QEvent(QEvent.Enter))
+        pump(app, 0.05)
+        assert b.graphicsEffect() is None, b.objectName()
+
+
+def test_page_switch_slides_in_and_settles(app, win):
+    w = win
+    w._goto(0)
+    pump(app, 0.4)
+    w._goto(1)
+    page = w.stack.currentWidget()
+    assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
+    assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor

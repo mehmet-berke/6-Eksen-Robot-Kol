@@ -77,6 +77,37 @@ _P = {
 _ALIAS = {"alert": "warning"}
 NAMES = tuple(sorted(_P))          # testler ve denetim için ikon kataloğu
 
+# QtAwesome varsa ikonlar Phosphor setinden gelir (MIT, tutarlı ince çizgi); yoksa yukarıdaki
+# SVG çizimleri kullanılır. Ad kataloğu (NAMES) ve çağıran kod iki durumda da aynıdır.
+# Oynatma glifleri dolu ("-fill"): küçük boyda ince çizgi üçgen zor seçiliyordu.
+QTA = {
+    "control": "ph.game-controller", "program": "ph.list-numbers", "monitor": "ph.chart-line",
+    "events": "ph.bell", "settings": "ph.gear", "warning": "ph.warning", "play": "ph.play-fill",
+    "preview": "ph.eye", "pause": "ph.pause-fill", "stop": "ph.stop-fill", "plus": "ph.plus",
+    "trash": "ph.trash", "up": "ph.arrow-up", "down": "ph.arrow-down", "folder": "ph.folder-open",
+    "save": "ph.floppy-disk", "file": "ph.file", "target": "ph.crosshair", "record": "ph.record-fill",
+    "estop": "ph.warning-octagon", "link-off": "ph.link-break", "motor": "ph.gear-six",
+    "csv": "ph.file-text", "info": "ph.info", "clock": "ph.clock", "search": "ph.magnifying-glass",
+    "copy": "ph.copy", "power": "ph.power", "home": "ph.house", "plug": "ph.link", "check": "ph.check",
+    "teach": "ph.map-pin", "undo": "ph.arrow-counter-clockwise", "calib": "ph.ruler",
+    "help": "ph.question", "redo": "ph.arrow-clockwise",
+}
+
+
+def _qta():
+    """qtawesome modülü ya da None. QtPy başka bir Qt bağlamasını (PyQt5/6) seçmesin."""
+    try:
+        import os
+        os.environ.setdefault("QT_API", "pyside6")
+        import qtawesome
+        return qtawesome
+    except Exception:
+        return None
+
+
+def backend() -> str:
+    return "qtawesome" if _qta() is not None else "svg"
+
 
 def device_ratio() -> float:
     """Ekranın gerçek piksel oranı (2.0 varsayımı %125/%150 ölçekte bulanıklaştırıyordu)."""
@@ -92,8 +123,27 @@ def device_ratio() -> float:
     return 2.0
 
 
+def _render_qta(name: str, color: str, px: int, ratio: float) -> QPixmap | None:
+    qta = _qta()
+    key = QTA.get(_ALIAS.get(name, name))
+    if qta is None or key is None:
+        return None
+    try:
+        from PySide6.QtCore import QSize
+        pm = qta.icon(key, color=color).pixmap(QSize(px, px))
+    except Exception:
+        return None
+    if pm.isNull():
+        return None
+    pm.setDevicePixelRatio(ratio)
+    return pm
+
+
 @lru_cache(maxsize=512)
 def _render(name: str, color: str, size: int, stroke: float, ratio: float) -> QPixmap:
+    font_pm = _render_qta(name, color, max(1, int(round(size * ratio))), ratio)
+    if font_pm is not None:
+        return font_pm
     fill = "currentColor" if name in ("play", "pause", "stop", "record") else "none"
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" stroke="{color}" '
            f'stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round" color="{color}">'

@@ -138,6 +138,13 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Üst bar hız çarpanı `SpeedBar`: 200–320 px, dolgu ve tutamaç yeni değere kayarak gider, üzerine gelince tutamaç büyür ve hale belirir, %50 üstünde dolgu uyarı rengine geçer; zemin boyanmaz.
 - [x] 3 yeni arayüz testi (yerleşim sırası, kart zemini piksel denetimi, hız çubuğu animasyonu ve tıklama).
 
+**13 Aralık 2026: İkonlar ve animasyonlar (QtAwesome)**
+- [x] Kullanıcı kararı: mevcut tema korunur, QFluentWidgets kullanılmaz (tüm arayüzü yeniden yazdırır; ticari olmayan kullanımda GPLv3, ticari kullanımda ücretli lisans).
+- [x] İkonlar **QtAwesome** (MIT) Phosphor setinden (`icons.QTA`); paket yoksa eski SVG çizimlerine düşer, ad kataloğu aynı. PyInstaller paketine ikon fontları eklendi (`RobotHMI.spec`).
+- [x] `fx.py`: butonların üzerine gelince yumuşak hale, basınca kısa nabız (birincil mavi, tehlike kırmızı); efekt yalnızca gerektiği sürece takılı. **E-STOP, STOP ve jog butonlarına efekt takılmaz**, olay süzgeci hiçbir olayı yutmaz.
+- [x] Sayfa geçişi: yeni sayfa 24 px sağdan kayarak yerine oturur (190 ms).
+- [x] 4 yeni test (ikon eşlemesi, parlamanın gelip kalkması, güvenlik butonları, sayfa geçişi).
+
 **13 Aralık 2026: Pin haritası kullanıcının kablolamasına göre (fw0.9)**
 - [x] STEP J1/J2/J3 = 25/14/18, DIR = 26/13/19, EN her sürücüye ayrı = 27/33/21 (eskiden ortak GPIO13). Joystick X/Y/SW = 34/35/32; X henüz kullanılmıyor.
 - [x] Her EN hattına ayrı 10 kΩ pull-up (R1–R3). GPIO14 açılışta kısa PWM verir; pull-up yoksa J2 açılışta adım atabilir.
