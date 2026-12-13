@@ -500,8 +500,11 @@ def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, w
 
 def test_program_preview_left_steps_right_editor_bottom_right(app, win):
     w = win
+    # Sağ sütunun içerik genişliği ~590 px: en dar pencerede (1280) iki taraf yaklaşık eşit,
+    # kullanılan Full HD pencerede artan genişliğin tamamı önizlemeye gider.
+    w.resize(1600, 900)
     w._goto(1)
-    pump(app, 0.3)
+    pump(app, 0.5)
     p = w.program
     steps = p.table.parentWidget()
     assert _pos(p.viewer, w).x() + p.viewer.width() <= _pos(steps, w).x()   # önizleme solda
