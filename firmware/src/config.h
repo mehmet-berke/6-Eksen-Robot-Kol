@@ -50,7 +50,7 @@ constexpr float MAX_ACC_DEG_S2[3] = {60.0f, 30.0f, 40.0f};
 // ---------------------------------------------------------------
 // GÜVENLİK ZAMANLAMALARI
 // ---------------------------------------------------------------
-constexpr uint32_t HB_TIMEOUT_MS   = 600;   // ilk HB alındıktan sonra aktif
+constexpr uint32_t HB_TIMEOUT_MS   = 1500;  // ilk HB alındıktan sonra aktif; USB gecikme sıçramalarına karşı geniş
 constexpr uint32_t JOG_TTL_MAX_MS  = 300;   // gelen ttl bu değere kırpılır
 constexpr uint32_t JOG_TTL_DEFAULT = 150;
 constexpr uint8_t  SPEED_MIN_PCT   = 10;

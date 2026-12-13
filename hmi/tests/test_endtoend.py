@@ -165,8 +165,9 @@ def test_heartbeat_loss_faults_device(rig, fw_exe):
     """Arayüz durursa firmware kontrollü duruşa geçmeli (watchdog)."""
     c, st, ev, log, w = rig
     t = connect(c, st, w, fw_exe)
+    time.sleep(2.0)                                           # grace period geçsin, HB akışı başlasın
     t.deaf = True                                            # HMI'ın yazdıkları hatta çıkmıyor
-    time.sleep(1.0)
+    time.sleep(2.0)
     t.deaf = False
     assert w(lambda: st.snapshot().fsm == "FAULT_COMM", timeout=3), texts(ev)
     assert any(a.code == "FAULT_COMM_TIMEOUT" for a in st.snapshot().alarms)
