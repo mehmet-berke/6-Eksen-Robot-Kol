@@ -599,3 +599,98 @@ def test_button_pulse_twice_raises_nothing(app, win):
     sb._animate_to(80)
     sb._animate_to(20)
     pump(app, 0.4)
+
+
+# ------------------------------------------------------------------ gripper (fw0.11)
+def test_gripper_card_drives_mock_gripper(app, win):
+    w = win
+    s = w.store.snapshot
+    card = w.control.grip_card
+    assert not card.isVisible()                                         # bağlı değilken yok
+    bring_up(app, w)
+    assert pump(app, 2, lambda: s().has_gripper and card.isVisible()), "MOCK gripper'ı kart göstermedi"
+    QTest.mouseClick(w.control.btn_grip_open, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().gripper == 100 and s().grip_state == "H")
+    # Tut: basılıyken yavaş kapanır, bırakınca o açıklıkta durur (nesneyi ezmez)
+    assert pump(app, 2, lambda: w.control.btn_grip_touch.isEnabled())   # ekran 10 Hz yenilenir
+    QTest.mousePress(w.control.btn_grip_touch, Qt.LeftButton)
+    pump(app, 1.0)
+    QTest.mouseRelease(w.control.btn_grip_touch, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().grip_state == "H")
+    held = s().gripper
+    assert 70 <= held < 100
+    pump(app, 0.4)
+    assert s().gripper == held and "°" in w.control.grip_state.text()
+    QTest.mouseClick(w.control.btn_grip_close, Qt.LeftButton)
+    assert pump(app, 4, lambda: s().gripper == 0 and s().grip_state == "H")
+    assert pump(app, 1, lambda: w.control.grip_slider.value() == 0)
+    w.control.grip_slider.setValue(40)                                  # klavye/tık adımı hemen gider
+    assert pump(app, 3, lambda: s().gripper == 40 and s().grip_state == "H")
+    key(w, Qt.Key_Escape)                                               # E-STOP: gripper tutar, Bırak açık
+    assert pump(app, 2, lambda: s().fsm == "ESTOP")
+    pump(app, 0.1)
+    assert not w.control.btn_grip_open.isEnabled() and w.control.btn_grip_off.isEnabled()
+    QTest.mouseClick(w.control.btn_grip_off, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().grip_state == "R")
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().fsm == "READY")
+
+
+def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
+    from robot_hmi.transport import MockRobotTransport
+    from robot_hmi.ui import main_window
+
+    class NoGripper(MockRobotTransport):
+        def __init__(self, *a, **k):
+            super().__init__()
+
+    monkeypatch.setattr(main_window, "MockRobotTransport", NoGripper)
+    w = win
+    bring_up(app, w)
+    pump(app, 0.3)
+    assert not w.store.snapshot().has_gripper and not w.control.grip_card.isVisible()
+    w._goto(w.pages.index(w.settings))                                  # sayfa yalnız görünürken yenilenir
+    assert pump(app, 2, lambda: "gripper yok" in w.settings.lbl_grip.text())
+
+
+def test_program_gripper_step_edit_and_run(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    w._goto(1)
+    p = w.program
+    QTest.mouseClick(p.b_grip, Qt.LeftButton)                          # gripper serbest: varsayılan Kapat
+    assert [st.type for st in p.program.steps] == ["GRIPPER"] and p.program.steps[0].grip == 0
+    p.table.selectRow(0)
+    pump(app, 0.05)
+    assert p.editor.currentIndex() == 3
+    p.g_pct.setValue(60)
+    p._apply_edit()
+    assert p.program.steps[0].grip == 60 and "Gripper %60 açık" in p.table.item(0, 3).text()
+    click_until(app, p.b_run, lambda: w.ctl.runner.active, msg="Çalıştır")
+    assert pump(app, 8, lambda: not w.ctl.runner.active)
+    assert w.ctl.runner.cycles == 1 and s().gripper == 60
+    # öğretme: gripper'ın şu anki açıklığı (ör. Tut ile nesneye kapanmış) yeni adıma yazılır
+    assert pump(app, 2, lambda: p.b_grip.isEnabled())                 # düğmeler program bitince açılır
+    p.table.selectRow(0)
+    QTest.mouseClick(p.b_grip, Qt.LeftButton)
+    assert len(p.program.steps) == 2 and p.program.steps[1].grip == 60 and p.program.steps[1].name == "Tut"
+
+
+def test_settings_gripper_calibration_saved(app, win):
+    w = win
+    bring_up(app, w)
+    w._goto(w.pages.index(w.settings))
+    from robot_hmi.config import GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG, grip_deg_to_us
+    assert (w.settings.sp_grip_closed.value(), w.settings.sp_grip_open.value()) == (175, 40)   # MG90S açıları
+    w.settings.sp_grip_closed.setValue(170)
+    w.settings.sp_grip_open.setValue(45)
+    assert "2294 µs" in w.settings.lbl_grip_us.text()
+    w.settings._grip_apply()
+    assert w.ctl.grip_cal == (grip_deg_to_us(170), grip_deg_to_us(45))
+    m = w.mock_transport()
+    assert m is not None and pump(app, 2, lambda: m._grip_cal == w.ctl.grip_cal)
+    w.settings.sp_grip_closed.setValue(GRIPPER_CLOSED_DEG)
+    w.settings.sp_grip_open.setValue(GRIPPER_OPEN_DEG)
+    w.settings._grip_apply()

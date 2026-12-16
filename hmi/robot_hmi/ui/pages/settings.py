@@ -7,9 +7,11 @@ from dataclasses import replace
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLineEdit,
-                               QPushButton, QScrollArea, QWidget)
+                               QPushButton, QScrollArea, QSpinBox, QWidget)
 
-from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, HB_PERIOD_S, HB_TIMEOUT_S,
+from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
+                       GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
+                       HB_PERIOD_S, HB_TIMEOUT_S,
                        JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
@@ -228,11 +230,57 @@ class SettingsPage(Page):
                           else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.addWidget(p, 2, 1)
+
+        # gripper (fw0.11): servo uç açıları; cihaza µs olarak, gripper serbestken gönderilir
+        gc = Card("Gripper")
+        gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO22; firmware'de \"Gripper (servo, GPIO22)\" "
+                                "profili yüklü olmalı. Açılar Arduino Servo.attach(pin, 500, 2400) ile aynı "
+                                "ölçekte. Kapalı açıyı mekanizmanın dayandığı yerin birkaç derece gerisinde "
+                                "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
+        gg = QGridLayout()
+        gg.setHorizontalSpacing(14)
+        self.sp_grip_closed = QSpinBox()
+        self.sp_grip_open = QSpinBox()
+        self.lbl_grip_us = label("", "mono")
+        for r, (text, sp) in enumerate((("Tam kapalı açı", self.sp_grip_closed), ("Tam açık açı", self.sp_grip_open))):
+            sp.setRange(0, 180)
+            sp.setSingleStep(1)
+            sp.setSuffix(" °")
+            sp.setKeyboardTracking(False)
+            sp.valueChanged.connect(self._grip_us_text)
+            gg.addWidget(label(text, "dim"), r, 0)
+            gg.addWidget(sp, r, 1)
+        gg.addWidget(label("Servo darbesi", "dim"), 2, 0)
+        gg.addWidget(self.lbl_grip_us, 2, 1)
+        gg.addWidget(label("Hız (firmware)", "dim"), 3, 0)
+        gg.addWidget(label(f"tam strok {100.0 / GRIPPER_SPEED_PCT_S:g} sn; kapanışın son %"
+                           f"{GRIPPER_SLOW_ZONE_PCT:g}'si {GRIPPER_SLOW_PCT_S:g} %/s", "mono", wrap=True), 3, 1)
+        gc.body.addLayout(gg)
+        b_grip = QPushButton("Uygula")
+        b_grip.clicked.connect(self._grip_apply)
+        gc.body.addWidget(b_grip, 0, Qt.AlignLeft)
+        self.lbl_grip = label("", "faint", wrap=True)
+        gc.body.addWidget(self.lbl_grip)
+        grid.addWidget(gc, 3, 1)
         grid.setRowStretch(3, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self._load(ctx.ctl.model)
         prefs = getattr(ctx.window, "prefs", None)
+        closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
+        if prefs is not None:
+            try:
+                closed = int(prefs.value("gripper/closed_deg", GRIPPER_CLOSED_DEG))
+                opened = int(prefs.value("gripper/open_deg", GRIPPER_OPEN_DEG))
+            except (TypeError, ValueError):
+                closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
+        if not (0 <= closed <= 180 and 0 <= opened <= 180) or \
+                not ctx.ctl.set_gripper_cal(grip_deg_to_us(closed), grip_deg_to_us(opened)).ok:   # bozuk kayıt
+            closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
+            ctx.ctl.set_gripper_cal(grip_deg_to_us(closed), grip_deg_to_us(opened))
+        self.sp_grip_closed.setValue(closed)
+        self.sp_grip_open.setValue(opened)
+        self._grip_us_text()
         if prefs is not None:
             self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
             # Sinyaller kapalı yüklenir: pencere henüz güncelleme servisini kurmadı
@@ -284,6 +332,31 @@ class SettingsPage(Page):
 
     def refresh(self, s):
         self.fw_card.refresh(s)
+        if not s.connected:
+            txt = "Bağlı değil: ayar bağlanınca cihaza gönderilir."
+        elif not s.has_tlm:
+            txt = ""
+        elif not s.has_gripper:
+            txt = "Bağlı cihazda gripper yok (varsayılan firmware)."
+        else:
+            txt = "Cihazda gripper var." + (" Ayar, gripper Bırak ile serbest kalınca gönderilir."
+                                            if s.grip_state in ("H", "M") else "")
+        if self.lbl_grip.text() != txt:
+            self.lbl_grip.setText(txt)
+
+    def _grip_us_text(self, *_):
+        self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(self.sp_grip_closed.value())} µs, "
+                                 f"açık {grip_deg_to_us(self.sp_grip_open.value())} µs")
+
+    def _grip_apply(self):
+        c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()
+        r = self.ctx.ctl.set_gripper_cal(grip_deg_to_us(c), grip_deg_to_us(o))
+        if not self.ctx.report(r, f"Gripper açıları: kapalı {c}°, açık {o}°"):
+            return
+        prefs = getattr(self.ctx.window, "prefs", None)
+        if prefs is not None:
+            prefs.setValue("gripper/closed_deg", c)
+            prefs.setValue("gripper/open_deg", o)
 
     def _smooth_changed(self, on: bool):
         self.ctx.ctl.smooth_movej = bool(on)

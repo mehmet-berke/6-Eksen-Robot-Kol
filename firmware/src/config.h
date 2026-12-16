@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-// PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Servo ve gripper yok.
+// PROTOTİP 1: yalnızca J1..J3 (NEMA17 + TMC2209). Gripper altyapısı hazır, varsayılan derlemede KAPALI (fw0.11).
 
 // ---------------------------------------------------------------
 // PIN HARİTASI (ESP32 DevKit) - kullanıcının kablolaması, 13 Aralık 2026 (fw0.9)
@@ -123,3 +123,67 @@ constexpr uint32_t IDLE_WAKE_MS = 2;          // EN açıldıktan sonra ilk adı
 // ---------------------------------------------------------------
 constexpr uint32_t POSE_SAVE_MS  = 5000;   // duruşta en sık bu aralıkla yazılır (flash ömrü)
 constexpr float    POSE_SAVE_DEG = 0.5f;   // bu kadar değişmeden yazılmaz
+
+// ---------------------------------------------------------------
+// GRIPPER (fw0.11) - varsayılan derlemede KAPALI, `esp32dev-gripper` profilinde açık
+// ---------------------------------------------------------------
+// Varsayılan firmware gripper'sız derlenir: komutlar ERR NO_GRIPPER döner, telemetri eskisiyle aynıdır.
+// Gripper profili: `pio run -e esp32dev-gripper -t upload` (kaynakta değişiklik gerekmez).
+// Konum = açıklık yüzdesi: 0 = tam kapalı, 100 = tam açık. Ayrıntı: CLAUDE.md "Gripper" bölümü.
+//
+// Mekanizma (Berke, 16 Ara 2026): MakerWorld "Robotic gripper with MG90S", kremayer-pinyon,
+// tek MG90S servo, pinyon 24 diş (dış çap 18.2 mm, modül ~0.7). Arduino Leonardo'da
+// Servo.attach(pin, 500, 2400) ile ölçüldü: 40° tam açık, 180° tam kapalı. Kapalı uç 175° alındı:
+// 180°'de mekanizma dayanır, servo boşuna zorlanır ve ısınır.
+#define GRIPPER_NONE    0
+#define GRIPPER_SERVO   1                     // hobi servo (MG90S), 50 Hz PWM
+#define GRIPPER_STEPPER 2                     // yer ayrıldı, sürücüsü henüz yazılmadı
+#ifndef GRIPPER_TYPE
+#define GRIPPER_TYPE GRIPPER_NONE
+#endif
+static_assert(GRIPPER_TYPE == GRIPPER_NONE || GRIPPER_TYPE == GRIPPER_SERVO,
+              "GRIPPER_TYPE: yalnizca NONE (0) ve SERVO (1) yazildi; STEPPER surucusu henuz yok");
+constexpr bool GRIPPER_ENABLED = GRIPPER_TYPE != GRIPPER_NONE;
+
+// Sinyal pini: GPIO22 boşta ve açılış (strapping) pini değil. Servo beslemesi AYRI 5 V regülatörden,
+// GND'ler ortak. ESP32'nin 3.3 V sinyali MG90S için yeterli.
+#ifndef GRIPPER_PIN
+#define GRIPPER_PIN 22
+#endif
+// Servo açısı -> darbe: Arduino Servo.attach(pin, 500, 2400) ile aynı eşleme (0° = 500 µs, 180° = 2400 µs),
+// böylece Leonardo'da bulunan açılar ESP32'de aynen geçerli.
+constexpr float GRIPPER_SERVO_US_0DEG   = 500.0f;
+constexpr float GRIPPER_SERVO_US_180DEG = 2400.0f;
+constexpr uint16_t gripperDegToUs(float deg) {
+  return (uint16_t)(GRIPPER_SERVO_US_0DEG + deg * (GRIPPER_SERVO_US_180DEG - GRIPPER_SERVO_US_0DEG) / 180.0f + 0.5f);
+}
+// Uç açılar (derece). HMI Ayarlar > Gripper'dan çalışırken de değişir (GRIPCAL, µs; RAM'de, açılışta
+// HMI tekrar gönderir). Kapalı > açık olabilir (bu mekanizmada öyle: açık 40°, kapalı 175°).
+#ifndef GRIPPER_OPEN_DEG
+#define GRIPPER_OPEN_DEG 40
+#endif
+#ifndef GRIPPER_CLOSED_DEG
+#define GRIPPER_CLOSED_DEG 175
+#endif
+static_assert(GRIPPER_OPEN_DEG >= 0 && GRIPPER_OPEN_DEG <= 180 && GRIPPER_CLOSED_DEG >= 0 &&
+              GRIPPER_CLOSED_DEG <= 180, "GRIPPER_OPEN_DEG / GRIPPER_CLOSED_DEG 0..180 olmali");
+constexpr uint16_t GRIPPER_CLOSED_US    = gripperDegToUs(GRIPPER_CLOSED_DEG);   // 2347
+constexpr uint16_t GRIPPER_OPEN_US      = gripperDegToUs(GRIPPER_OPEN_DEG);     // 922
+constexpr uint16_t GRIPPER_US_MIN       = 500;    // GRIPCAL kabul aralığı = servonun 0..180°'si
+constexpr uint16_t GRIPPER_US_MAX       = 2400;
+constexpr uint16_t GRIPPER_US_MIN_SPAN  = 200;    // kapalı-açık en az bu kadar ayrı (~19°)
+static_assert(GRIPPER_CLOSED_US > GRIPPER_OPEN_US ? GRIPPER_CLOSED_US - GRIPPER_OPEN_US >= GRIPPER_US_MIN_SPAN
+                                                  : GRIPPER_OPEN_US - GRIPPER_CLOSED_US >= GRIPPER_US_MIN_SPAN,
+              "GRIPPER_OPEN_DEG ile GRIPPER_CLOSED_DEG en az ~19 derece ayri olmali");
+constexpr uint32_t GRIPPER_PWM_HZ       = 50;
+constexpr uint8_t  GRIPPER_LEDC_CH      = 0;      // FastAccelStepper LEDC kullanmaz (MCPWM/PCNT + RMT)
+constexpr uint8_t  GRIPPER_LEDC_BITS    = 16;
+// Hız sınırı (%/s). Servo kendi hızında (MG90S ~0.1 s/60°) çarpar; sınırla nesne fırlamaz.
+#ifndef GRIPPER_SPEED_PCT_S
+#define GRIPPER_SPEED_PCT_S 100.0f            // tam açma 1 sn
+#endif
+// Nesneyi ezmemek için: kapanırken hedefe son GRIPPER_SLOW_ZONE_PCT kala hız GRIPPER_SLOW_PCT_S'ye düşer
+// (temas yavaş olur). GRIP komutundaki isteğe bağlı hız da bu sınırla kısılır.
+constexpr float GRIPPER_SLOW_ZONE_PCT   = 20.0f;
+constexpr float GRIPPER_SLOW_PCT_S      = 25.0f;
+constexpr float GRIPPER_SPEED_MIN_PCT_S = 5.0f;   // GRIP p v: v bu ile GRIPPER_SPEED_PCT_S arası

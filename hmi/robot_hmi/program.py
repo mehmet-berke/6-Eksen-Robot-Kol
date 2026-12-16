@@ -6,10 +6,13 @@ Dosya şeması (JSON):
   {"schema_version": 1, "name": "...", "steps": [
       {"type": "MOVE_J", "name": "P1", "angles": [j1, j2, j3], "blend": 0},
       {"type": "MOVE_L", "name": "P2", "angles": [j1, j2, j3]},
-      {"type": "WAIT", "name": "Bekle", "seconds": 1.5}]}
+      {"type": "WAIT", "name": "Bekle", "seconds": 1.5},
+      {"type": "GRIPPER", "name": "Kapat", "grip": 0}]}
 
 blend: bu noktada durmadan köşeyi yuvarlatarak sonraki noktaya geçme payı (MOVE_L'de mm, MOVE_J'de derece).
 0 = köşede tam dur. schema_version 1 dosyalarında alan yoktur, 0 sayılır.
+grip: GRIPPER adımında açıklık yüzdesi (0 kapalı, 100 açık). GRIPPER adımı içeren dosya schema_version 3
+yazılır: eski arayüz onu "desteklenmiyor" diye reddeder, adımı sessizce atlamaz. Gripper'sız dosyalar 2 kalır.
 """
 from __future__ import annotations
 
@@ -17,17 +20,18 @@ import json
 import math
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, List, Optional
 
-from .config import JOINTS, N_JOINTS
+from .config import GRIPPER_SETTLE_S, GRIPPER_STEP_S, GRIPPER_TOL_PCT, JOINTS, N_JOINTS
 from .kinematics import atomic_write_text
 
-SCHEMA_VERSION = 2
-ACCEPTED_SCHEMAS = (1, 2)
+SCHEMA_VERSION = 3                         # en yeni; gripper adımı yoksa 2 yazılır (eski arayüzle uyumlu)
+SCHEMA_NO_GRIPPER = 2
+ACCEPTED_SCHEMAS = (1, 2, 3)
 BLEND_MAX = 200.0
 MOVE_TYPES = ("MOVE_J", "MOVE_L")          # ikisi de hedef pozu eklem açısı olarak saklar; MOVE_L uca düz çizgi
-STEP_TYPES = MOVE_TYPES + ("WAIT",)
+STEP_TYPES = MOVE_TYPES + ("WAIT", "GRIPPER")
 ARRIVE_TOL_DEG = 0.15
 
 
@@ -38,6 +42,7 @@ class Step:
     angles: Optional[List[float]] = None
     seconds: float = 0.0
     blend: float = 0.0          # köşe yuvarlatma payı: MOVE_L mm, MOVE_J derece (0 = tam dur)
+    grip: float = 0.0           # GRIPPER: açıklık %, 0 kapalı, 100 açık
 
     def validate(self) -> None:
         if self.type not in STEP_TYPES:
@@ -50,6 +55,9 @@ class Step:
                     raise ValueError(f"'{self.name}': {j.key} = {a:.1f}° limit dışı")
             if not (math.isfinite(self.blend) and 0 <= self.blend <= BLEND_MAX):
                 raise ValueError(f"'{self.name}': blend 0..{BLEND_MAX:.0f} olmalı")
+        elif self.type == "GRIPPER":
+            if not (math.isfinite(self.grip) and 0 <= self.grip <= 100):
+                raise ValueError(f"'{self.name}': gripper açıklığı 0..100 olmalı")
         else:
             if not (math.isfinite(self.seconds) and 0 <= self.seconds <= 3600):
                 raise ValueError(f"'{self.name}': WAIT 0..3600 sn olmalı")
@@ -60,6 +68,8 @@ class Step:
             d["angles"] = [round(a, 3) for a in self.angles]
             if self.blend > 0:
                 d["blend"] = round(self.blend, 2)
+        elif self.type == "GRIPPER":
+            d["grip"] = round(self.grip, 1)
         else:
             d["seconds"] = round(self.seconds, 3)
         return d
@@ -70,7 +80,17 @@ class Step:
             if self.blend > 0:
                 txt += f"   ⤳ {self.blend:.0f} {'mm' if self.type == 'MOVE_L' else '°'}"
             return txt
+        if self.type == "GRIPPER":
+            return grip_text(self.grip)
         return f"{self.seconds:.1f} sn bekle"
+
+
+def grip_text(pct: float) -> str:
+    if pct <= 0:
+        return "Gripper kapat"
+    if pct >= 100:
+        return "Gripper aç"
+    return f"Gripper %{pct:.0f} açık"
 
 
 @dataclass
@@ -79,7 +99,8 @@ class Program:
     steps: List[Step] = field(default_factory=list)
 
     def to_json(self) -> str:
-        return json.dumps({"schema_version": SCHEMA_VERSION, "name": self.name,
+        ver = SCHEMA_VERSION if any(s.type == "GRIPPER" for s in self.steps) else SCHEMA_NO_GRIPPER
+        return json.dumps({"schema_version": ver, "name": self.name,
                            "steps": [s.to_dict() for s in self.steps]}, indent=2, ensure_ascii=False)
 
     @classmethod
@@ -91,7 +112,8 @@ class Program:
         for raw in d.get("steps", []):
             st = Step(type=str(raw.get("type")), name=str(raw.get("name", "")),
                       angles=[float(a) for a in raw["angles"]] if "angles" in raw else None,
-                      seconds=float(raw.get("seconds", 0.0)), blend=float(raw.get("blend", 0.0)))
+                      seconds=float(raw.get("seconds", 0.0)), blend=float(raw.get("blend", 0.0)),
+                      grip=float(raw.get("grip", 0.0)))
             st.validate()
             steps.append(st)
         return cls(name=str(d.get("name", "Program")), steps=steps)
@@ -214,9 +236,11 @@ class EditHistory:
 
 
 def _clone(p: Program) -> Program:
-    """Derin kopya: açı listeleri de kopyalanır, yoksa yığındaki durum sonradan değişebilir."""
-    return Program(p.name, [Step(s.type, s.name, list(s.angles) if s.angles else None, s.seconds)
-                            for s in p.steps])
+    """Derin kopya: açı listeleri de kopyalanır, yoksa yığındaki durum sonradan değişebilir.
+
+    Tüm alanlar kopyalanır (eskiden blend düşüyordu: geri alınca köşe yuvarlatması kayboluyordu).
+    """
+    return Program(p.name, [replace(s, angles=list(s.angles) if s.angles else None) for s in p.steps])
 
 
 def estimate_move_time(start, end, speed_pct: int) -> float:
@@ -236,11 +260,14 @@ class ProgramRunner:
 
     def __init__(self, move_j: Callable, stop_motion: Callable, snapshot: Callable,
                  notify: Callable[[str, str], None], clock: Callable[[], float] = time.monotonic,
-                 move_l: Optional[Callable] = None, move_chain: Optional[Callable] = None):
+                 move_l: Optional[Callable] = None, move_chain: Optional[Callable] = None,
+                 gripper: Optional[Callable] = None):
         self._move_j, self._stop_motion, self._snapshot = move_j, stop_motion, snapshot
         self._notify, self._clock = notify, clock
         self._move_l = move_l
         self._move_chain = move_chain          # (kind, targets, blends) -> (Result, süre): blendli zincir
+        self._gripper = gripper                # (açıklık %) -> Result
+        self._settle = 0.0                     # gripper adımı: hedefe varıldıktan sonra beklenecek an
         self._chain_end = 0
         self._lock = threading.RLock()
         self.state = "IDLE"
@@ -271,7 +298,12 @@ class ProgramRunner:
                     s.validate()
             except ValueError as e:
                 return str(e)
-            self.program = Program(program.name, [Step(**vars(s)) for s in program.steps])  # kopya
+            if any(s.type == "GRIPPER" for s in program.steps):
+                if self._gripper is None:
+                    return "Gripper adımı bu bağlantıda desteklenmiyor"
+                if not self._snapshot().has_gripper:
+                    return "Programda gripper adımı var ama cihazda gripper yok (Gripper profilini yükleyin)"
+            self.program = _clone(program)                                              # kopya
             self.mode = mode
             self.index = max(0, min(from_index, len(program.steps) - 1))
             self.cycles = 0
@@ -329,6 +361,12 @@ class ProgramRunner:
                 self._chain_end = self.index
                 if step.type == "WAIT":
                     self._deadline = now + step.seconds
+                elif step.type == "GRIPPER":
+                    r = self._gripper(step.grip) if self._gripper else None
+                    if r is None or not r.ok:
+                        return self._fail(r.reason if r is not None else "gripper desteklenmiyor")
+                    self._settle = 0.0
+                    self._deadline = now + 2 * GRIPPER_STEP_S + 2.0
                 else:
                     end = self._chain_last(self.index)
                     self._chain_end = end
@@ -354,6 +392,16 @@ class ProgramRunner:
             if step.type == "WAIT":
                 if now >= self._deadline:
                     self._advance()
+                return
+            if step.type == "GRIPPER":
+                there = (s.grip_state == "H" and s.gripper is not None and now - self._t_start > 0.1
+                         and abs(s.gripper - step.grip) <= GRIPPER_TOL_PCT)
+                if there and not self._settle:
+                    self._settle = now + GRIPPER_SETTLE_S         # servo mekaniği komuta yetişsin
+                if self._settle and now >= self._settle:
+                    self._advance()
+                elif now > self._deadline:
+                    self._fail("zaman aşımı (gripper hedefe varmadı)")
                 return
             arrived = (s.fsm == "READY" and not s.loading and now - self._t_start > 0.1 and
                        all(abs(a - b) <= ARRIVE_TOL_DEG for a, b in zip(s.angles, self._target)))

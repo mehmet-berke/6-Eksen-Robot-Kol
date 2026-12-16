@@ -52,4 +52,4 @@ jobs:
         run: pip install platformio
       - name: Profilleri derle
         working-directory: firmware
-        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-joystick -e esp32dev-estop-joystick -e esp32dev-akim-test
+        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-joystick -e esp32dev-estop-joystick -e esp32dev-akim-test -e esp32dev-gripper

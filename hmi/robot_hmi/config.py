@@ -58,6 +58,43 @@ TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı
 DEFAULT_SPEED_PCT = 25       # açılışta güvenli hız
 SPEED_MIN_PCT, SPEED_MAX_PCT = 10, 100
 
+# Gripper (fw0.11): firmware/src/config.h GRIPPER_* ile aynı olmalı (tests/test_gripper.py denetler)
+# Mekanizma: MG90S, kremayer-pinyon. Açılar Arduino Servo.attach(pin, 500, 2400) eşlemesiyle ölçüldü.
+GRIPPER_SERVO_US_0DEG, GRIPPER_SERVO_US_180DEG = 500.0, 2400.0
+GRIPPER_OPEN_DEG = 40            # tam açık (Berke, Leonardo testi)
+GRIPPER_CLOSED_DEG = 175         # tam kapalı; ölçülen 180°'de mekanizma dayanıp servoyu zorlar
+
+
+def grip_deg_to_us(deg: float) -> int:
+    """Servo açısı (0..180) -> darbe µs; firmware gripperDegToUs ile aynı yuvarlama."""
+    return int(GRIPPER_SERVO_US_0DEG + deg * (GRIPPER_SERVO_US_180DEG - GRIPPER_SERVO_US_0DEG) / 180.0 + 0.5)
+
+
+def grip_us_to_deg(us: float) -> float:
+    return (us - GRIPPER_SERVO_US_0DEG) * 180.0 / (GRIPPER_SERVO_US_180DEG - GRIPPER_SERVO_US_0DEG)
+
+
+def grip_pct_to_deg(pct: float, closed_deg: float = GRIPPER_CLOSED_DEG, open_deg: float = GRIPPER_OPEN_DEG) -> float:
+    """Açıklık % (0 kapalı, 100 açık) -> servo açısı."""
+    return closed_deg + (open_deg - closed_deg) * pct / 100.0
+
+
+GRIPPER_CLOSED_US = grip_deg_to_us(GRIPPER_CLOSED_DEG)   # 2347
+GRIPPER_OPEN_US = grip_deg_to_us(GRIPPER_OPEN_DEG)       # 922
+GRIPPER_US_MIN, GRIPPER_US_MAX, GRIPPER_US_MIN_SPAN = 500, 2400, 200
+GRIPPER_SPEED_PCT_S = 100.0      # firmware hız sınırı: tam açma 1 sn
+GRIPPER_SLOW_ZONE_PCT = 20.0     # kapanırken hedefe son %20 kala ...
+GRIPPER_SLOW_PCT_S = 25.0        # ... bu hıza düşer: temas yavaş, nesne ezilmez
+GRIPPER_SPEED_MIN_PCT_S = 5.0    # GRIP p v: v aralığı 5..GRIPPER_SPEED_PCT_S
+GRIPPER_TOUCH_PCT_S = 15.0       # Kontrol > Gripper "Tut": basılıyken bu hızla kapanır, bırakınca durur
+GRIPPER_TOUCH_LEAD_PCT = 5.0     # "Tut" her tikte hedefi yalnız bu kadar öne alır: arayüz takılırsa
+                                 # gripper en fazla ~%5 (0.3 sn) daha kapanıp kendiliğinden durur (dead-man)
+GRIPPER_TOL_PCT = 1.0            # program adımı: telemetri hedefe bu kadar yakınsa varıldı
+GRIPPER_SETTLE_S = 0.3           # firmware hedefe vardıktan sonra servo mekaniğinin yetişme payı
+# süre tahmini (en kötü: tam kapanış, son %20 yavaş)
+GRIPPER_STEP_S = ((100.0 - GRIPPER_SLOW_ZONE_PCT) / GRIPPER_SPEED_PCT_S + GRIPPER_SLOW_ZONE_PCT / GRIPPER_SLOW_PCT_S
+                  + GRIPPER_SETTLE_S)
+
 LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")
 MOTION_STATES = ("MOVING", "JOGGING")
 

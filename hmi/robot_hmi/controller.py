@@ -13,7 +13,10 @@ from typing import Optional, Sequence
 import numpy as np
 
 from . import faults, protocol as pr
-from .config import (N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
+from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
+                     GRIPPER_US_MAX, GRIPPER_US_MIN,
+                     GRIPPER_US_MIN_SPAN,
+                     N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import KinematicModel
 from .program import ProgramRunner
@@ -89,7 +92,9 @@ class RobotController:
         self.recorder = CsvRecorder()
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
-                                    move_l=self._move_l_to_pose, move_chain=self._move_chain)
+                                    move_l=self._move_l_to_pose, move_chain=self._move_chain,
+                                    gripper=self._gripper_internal)
+        self.grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)   # servo darbesi (µs): kapalı, açık
         self._tx = TxQueue()
         self._transport: Optional[ITransport] = None
         self._thread: Optional[threading.Thread] = None
@@ -116,6 +121,7 @@ class RobotController:
         self._fault_t = 0.0
         self._connect_t = now
         self._boot_seen = False
+        self._grip_cal_pending = True          # gripper serbestken (telemetri "R") GRIPCAL gönderilecek
 
     @property
     def model(self) -> KinematicModel:
@@ -156,7 +162,8 @@ class RobotController:
         # Kilitli alarmlar bağlantı yenilense de durur (spesifikasyon): CLEAR FAULT ile temizlenir.
         self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
                           tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
-                          last_pose=None, last_clean=True, fw="")
+                          last_pose=None, last_clean=True, fw="", has_gripper=False, gripper=None,
+                          grip_state="")
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -257,6 +264,70 @@ class RobotController:
             return Result(False, p.reason)
         self._xyz = (axis, direction, x[2], now)
         self._tx.put(pr.P2, pr.jog_v(p.frac, JOG_TTL_MS))
+        return Result(True)
+
+    # ---- gripper (fw0.11) ----
+    def gripper(self, pct: float, speed: Optional[float] = None) -> Result:
+        """Gripper açıklığı: 0 kapalı, 100 açık; speed %/s (yoksa firmware varsayılanı).
+
+        Program koşarken elle komut yok."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        return self._gripper_internal(pct, speed)
+
+    def _gripper_internal(self, pct: float, speed: Optional[float] = None) -> Result:
+        r = self.validator.check_gripper(self.store.snapshot(), pct)
+        if r.ok:
+            try:
+                line = pr.grip(pct, speed)
+            except ValueError as e:
+                return Result(False, str(e))
+            self._queue(line)
+        return r
+
+    def gripper_touch(self) -> Result:
+        """Tut (basılı tutulan butonun her tikinde): yavaşça kapan. Bırakınca gripper_hold() o açıklıkta durdurur.
+
+        Dead-man: hedef her tikte yalnız GRIPPER_TOUCH_LEAD_PCT öne alınır; tik gelmezse gripper kendiliğinden
+        durur, tam kapanıp nesneyi ezmez. Konum bilinmeden (gripper serbest) kullanılamaz."""
+        s = self.store.snapshot()
+        if s.connected and s.has_gripper and s.gripper is None:
+            return Result(False, "Gripper serbest: önce Aç ile konumlandırın")
+        pos = s.gripper if s.gripper is not None else 0.0
+        return self.gripper(max(0.0, pos - GRIPPER_TOUCH_LEAD_PCT), GRIPPER_TOUCH_PCT_S)
+
+    def gripper_hold(self) -> Result:
+        """Gripper'ı o anki açıklıkta durdur ve tut (nesneyi ezmeden). Yalnız durdurur: kilitliyken de."""
+        s = self.store.snapshot()
+        if not (s.connected and s.has_gripper):
+            return Result(False, "Cihazda gripper yok")
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        self._queue(pr.grip_hold())
+        return Result(True)
+
+    def gripper_release(self) -> Result:
+        """Darbeleri keser: servo tork vermez. Kilitli alarmda da serbest (sıkışmayı kurtarmak için)."""
+        s = self.store.snapshot()
+        if not s.connected:
+            return Result(False, "Bağlı değil")
+        if not s.has_gripper:
+            return Result(False, "Cihazda gripper yok (Gripper profilini yükleyin)")
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        self._queue(pr.grip_off())
+        return Result(True)
+
+    def set_gripper_cal(self, closed_us: int, open_us: int) -> Result:
+        """Servo darbe ayarı (Ayarlar). Cihaza, gripper serbestken gönderilir."""
+        closed_us, open_us = int(closed_us), int(open_us)
+        if not all(GRIPPER_US_MIN <= v <= GRIPPER_US_MAX for v in (closed_us, open_us)):
+            return Result(False, f"Darbe {GRIPPER_US_MIN}..{GRIPPER_US_MAX} µs olmalı")
+        if abs(closed_us - open_us) < GRIPPER_US_MIN_SPAN:
+            return Result(False, f"Kapalı ve açık en az {GRIPPER_US_MIN_SPAN} µs ayrı olmalı")
+        if (closed_us, open_us) != self.grip_cal:
+            self.grip_cal = (closed_us, open_us)
+            self._grip_cal_pending = True
         return Result(True)
 
     def jog_release(self):
@@ -393,6 +464,14 @@ class RobotController:
                 self.set_speed(int(float(args[0]))); return Result(True)
             if head in ("TLM", "BYE"):
                 return Result(False, f"{head} bağlantı yönetimi için ayrılmıştır")
+            if head == "GRIP" and len(args) in (1, 2):
+                return self.gripper(float(args[0]), float(args[1]) if len(args) == 2 else None)
+            if head == "GRIPHOLD" and not args:
+                return self.gripper_hold()
+            if head == "GRIPOFF" and not args:
+                return self.gripper_release()
+            if head == "GRIPCAL":
+                return Result(False, "Gripper darbe ayarı Ayarlar > Gripper kartından yapılır")
         except ValueError:
             return Result(False, "Argümanlar sayı olmalı")
         if not self.store.snapshot().connected:
@@ -505,6 +584,8 @@ class RobotController:
                 self.runner.on_device_error("eski firmware")
         elif msg.kind == "ERR" and self._traj:
             self._traj_fail(pr.explain_err(msg.text))
+        elif msg.kind == "ERR" and msg.text.startswith("GRIP_ACTIVE"):
+            self._grip_cal_pending = True          # tutarken gönderildi: serbest kalınca yeniden
         elif msg.kind == "ERR":
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
@@ -574,7 +655,12 @@ class RobotController:
         self.ring.append(now, t.angles)
         self.recorder.push(t.t_ms, t.state, t.angles, t.enabled, t.homed, t.speed)
         s = self.store.update(fsm=t.state, angles=t.angles, enabled=t.enabled, homed=t.homed,
-                              device_speed=t.speed, tlm_stale=False, has_tlm=True)
+                              device_speed=t.speed, tlm_stale=False, has_tlm=True,
+                              has_gripper=t.grip_state is not None, gripper=t.gripper,
+                              grip_state=t.grip_state or "")
+        if t.grip_state == "R" and self._grip_cal_pending:      # ayar ancak gripper serbestken değişir
+            self._grip_cal_pending = False
+            self._queue(pr.grip_cal(*self.grip_cal))
         if s.loading and self._traj is None and (t.state != "READY" or now - self._run_t > 0.3):
             self.store.update(loading=False)
         if self._zero_verify:

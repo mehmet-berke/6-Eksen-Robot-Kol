@@ -43,6 +43,9 @@ PROFILES = (
     Profile("esp32dev-akim-test", "Akım test yazılımı",
             "Varsayılanla aynı; ek olarak boşta kalan J1'in sürücüsü 2 sn sonra bırakılır (cızırtı/ısınma "
             "denemesi). Bırakılmışken J1'i elle itmeyin. J2/J3 bırakılmaz."),
+    Profile("esp32dev-gripper", "Gripper (servo, GPIO22)",
+            "Varsayılanla aynı; ek olarak MG90S servo gripper açılır (açık 40°, kapalı 175°). Sinyal "
+            "GPIO22'de, servo beslemesi ayrı 5 V regülatörden, GND ortak. Açılar Ayarlar > Gripper kartında."),
 )
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 # platformio.ini'deki esp32dev-diag profili listede yok: config.h içindeki DIAG_PINS yazılmadan

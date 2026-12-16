@@ -40,6 +40,9 @@ class RobotSnapshot:
     last_pose: Optional[Tuple[float, ...]] = None   # cihazın NVS'te sakladığı son poz (fw0.7)
     last_clean: bool = True                     # son kapanış düzgün duruşta mıydı
     fw: str = ""                                # cihazın BOOT satırı: "robot-kol fw0.7"
+    has_gripper: bool = False                   # telemetride gripper alanları var (fw0.11 Gripper profili)
+    gripper: Optional[float] = None             # açıklık %: 0 kapalı, 100 açık; None = bilinmiyor/serbest
+    grip_state: str = ""                        # "R" serbest, "M" gidiyor, "H" tutuyor
 
     @property
     def latched(self) -> bool:

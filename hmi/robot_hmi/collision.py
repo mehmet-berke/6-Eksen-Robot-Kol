@@ -19,6 +19,7 @@ from typing import List, NamedTuple, Optional, Sequence
 
 import numpy as np
 
+from .config import GRIPPER_STEP_S
 from .kinematics import KinematicModel
 from .program import MOVE_TYPES
 from .trajectory import plan_cartesian, plan_joint
@@ -204,6 +205,10 @@ def program_preview(model: KinematicModel, steps: Sequence, start_angles: Sequen
             continue
         if st.type == "WAIT":
             total += st.seconds
+            i += 1
+            continue
+        if st.type == "GRIPPER":
+            total += GRIPPER_STEP_S                    # en kötü durum: tam strok + oturma payı
             i += 1
             continue
         if st.type not in MOVE_TYPES:

@@ -54,6 +54,18 @@ class SafetyValidator:
             return self._link(s)
         return OK                                  # gücü kesmek her zaman serbest
 
+    def check_gripper(self, s: RobotSnapshot, pct: Optional[float] = None) -> Result:
+        """Gripper aç/kapat. Motorların açık ya da referanslı olması gerekmez (gripper ayrı beslenir);
+        pct verilmezse yalnızca önkoşullar (panelin etkinliği için)."""
+        r = self._link(s)
+        if not r.ok:
+            return r
+        if not s.has_gripper:
+            return Result(False, "Cihazda gripper yok (Gripper profilini yükleyin)")
+        if pct is not None and not (math.isfinite(pct) and 0.0 <= pct <= 100.0):
+            return Result(False, "Gripper açıklığı 0..100 olmalı")
+        return OK
+
     def check_zero(self, s: RobotSnapshot, pose: Optional[Sequence[float]] = None) -> Result:
         r = self._common(s)
         if not r.ok:
