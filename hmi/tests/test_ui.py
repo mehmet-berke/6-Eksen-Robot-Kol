@@ -672,9 +672,10 @@ def test_program_gripper_step_edit_and_run(app, win):
     assert pump(app, 8, lambda: not w.ctl.runner.active)
     assert w.ctl.runner.cycles == 1 and s().gripper == 60
     # öğretme: gripper'ın şu anki açıklığı (ör. Tut ile nesneye kapanmış) yeni adıma yazılır
+    assert pump(app, 2, lambda: p.b_grip.isEnabled())                 # düğmeler program bitince açılır
     p.table.selectRow(0)
     QTest.mouseClick(p.b_grip, Qt.LeftButton)
-    assert p.program.steps[1].grip == 60 and p.program.steps[1].name == "Tut"
+    assert len(p.program.steps) == 2 and p.program.steps[1].grip == 60 and p.program.steps[1].name == "Tut"
 
 
 def test_settings_gripper_calibration_saved(app, win):
