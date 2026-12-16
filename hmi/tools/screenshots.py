@@ -71,6 +71,9 @@ def main(argv=None) -> int:
     ctl = RobotController(st, RingBuffer(), LogBuffer(), ev, load_model())
     ctl.start()
     w = MainWindow(st, ctl.ring, ctl.log, ctl, ev)
+    for t in ("_update_timer", "_update_first"):     # görüntüler internetteki sürüme bağlı olmasın
+        if hasattr(w, t):
+            getattr(w, t).stop()
     W, H = (int(v) for v in a.size.lower().split("x"))
     w.resize(W, H)
     w.show()
@@ -97,15 +100,23 @@ def main(argv=None) -> int:
         click_until(w.control.steps[2].btn, lambda: s().homed)
     except Exception as e:                            # eski/yeni sürümde rehber farklı olabilir
         print("rehber atlandı:", e)
-    pump(0.5)
+    pump(15, lambda: s().homed and s().fsm == "READY")
+
+    def move_to(target):
+        """Hareket bitene dek bekler: önce hareketin başlamasını, sonra READY'ye dönmesini."""
+        n = len(s().angles)
+        ctl.move_j((list(target) + [0.0] * n)[:n])
+        pump(1.5, lambda: s().fsm != "READY")
+        pump(15, lambda: s().fsm == "READY")
+        pump(0.3)
 
     # Program sayfasında içerik olsun: birkaç poz öğret
     try:
         for target in ((0, 20, 60), (35, 30, 50), (-30, 15, 70)):
-            ctl.move_j(list(target))
-            pump(4, lambda: s().fsm == "READY")
+            move_to(target)
             w.program.add_current_pose()
         w.program.dirty = False
+        move_to((20, 35, 55))                         # kontrol sayfasında kol düz durmasın
     except Exception as e:
         print("program içeriği atlandı:", e)
 

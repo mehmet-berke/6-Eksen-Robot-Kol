@@ -4,7 +4,8 @@ QSS renk geçişini canlandıramaz; bu yüzden efektler burada, temanın renkler
 - Buton parlaması: üzerine gelince butonun çevresinde yumuşak bir hale belirir, basınca kısa bir
   nabız atar. Efekt yalnızca gerektiği sürece takılı kalır (QGraphicsEffect ekran dışı çizim
   yapar; boşta yüzlerce butona sürekli takmak gereksiz yük olurdu).
-- Sayfa geçişi: yeni sayfa birkaç piksel sağdan kayarak yerine oturur.
+- Sayfa geçişi: yeni sayfa gezinme yönünde birkaç piksel kayarak yerine oturur (aşağıdaki
+  sayfaya sağdan, yukarıdakine soldan): kullanıcı nereye gittiğini hisseder.
 
 Güvenlik: E-STOP, STOP ve jog butonlarına hiçbir efekt takılmaz; olaylar asla yutulmaz
 (eventFilter her zaman False döner), yani kısayollar ve E-STOP önceliği etkilenmez.
@@ -24,8 +25,8 @@ SKIP = frozenset({"estop", "stopbtn", "jog", "seg", "seg_first", "seg_last", "na
 
 HOVER_MS = 160
 PULSE_MS = 320
-SLIDE_MS = 190
-SLIDE_DX = 24
+SLIDE_MS = 170
+SLIDE_DX = 20
 
 
 def _glow_color(btn: QWidget) -> QColor:
@@ -145,7 +146,7 @@ def install(app: QApplication | None = None) -> ButtonGlow | None:
 
 
 def slide_in(page: QWidget, dx: int = SLIDE_DX, ms: int = SLIDE_MS) -> QPropertyAnimation | None:
-    """Sayfayı birkaç piksel sağdan kaydırarak yerine oturtur. Yerleşim hedef konumu belirler."""
+    """Sayfayı dx piksel öteden (artı: sağdan, eksi: soldan) kaydırarak yerine oturtur."""
     if not page.isVisible():
         return None
     old = page.findChild(QPropertyAnimation, "fx_slide")

@@ -11,7 +11,8 @@ from typing import Optional, Sequence
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QButtonGroup, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QPushButton, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QSlider, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from ..config import JOG_PERIOD_S, Joint
 from . import icons, theme
@@ -32,6 +33,14 @@ FIELDERROR = "fielderror"
 _ROLES = {"", DIM, FAINT, MONO, HEAD, CARDTITLE, READOUT, READOUT_SM, "readout_warn", "readout_dim",
           WARNTEXT, ALARMTEXT, OKTEXT, EMPTY, FIELDERROR, "pagetitle", "jointkey", "ledsmall", "unit",
           "badge", "badge_ok", "badge_warn", "brand", "brandsub"}
+
+
+_TR_UPPER = str.maketrans({"i": "İ", "ı": "I"})
+
+
+def tr_upper(text: str) -> str:
+    """Türkçe büyük harf: 'i' -> 'İ', 'ı' -> 'I' (str.upper() 'Kalibrasyon' -> 'KALIBRASYON' yapıyordu)."""
+    return text.translate(_TR_UPPER).upper()
 
 
 def set_css(w: QWidget, css: str) -> None:
@@ -65,7 +74,7 @@ class Card(QFrame):
         self.header.setSpacing(theme.SPACE_2)
         self.title = None
         if title:
-            self.title = QLabel(title.upper())
+            self.title = QLabel(tr_upper(title))
             self.title.setObjectName(CARDTITLE)
             self.header.addWidget(self.title)
         self.header.addStretch(1)
@@ -84,7 +93,7 @@ class Card(QFrame):
         base = getattr(self, "_title_base", None)
         if base is None:
             base = self._title_base = self.title.text()
-        self.title.setText(f"{base} {suffix.upper()}" if suffix else base)
+        self.title.setText(f"{base} {tr_upper(suffix)}" if suffix else base)
 
 
 def label(text: str, obj: str = "", wrap: bool = False) -> QLabel:
@@ -259,12 +268,16 @@ class _Dot(QWidget):
 
 
 class StatePill(QLabel):
-    """FSM durumunu renkli hap olarak gösterir. Genişlik sabit değil: uzun durum metni kırpılmaz."""
+    """FSM durumunu hap olarak gösterir. Genişlik sabit değil: uzun durum metni kırpılmaz.
+
+    Üç ağırlık: alarm (dolu kırmızı, beyaz yazı), uyarı (koyu kehribar zemin), diğerleri
+    (renkli kenar + hafif dolgu). Böylece arıza durumu bir bakışta ayrılır."""
 
     def __init__(self):
         super().__init__("")
         self.setAlignment(Qt.AlignCenter)
         self.setMinimumWidth(150)
+        self.setFixedHeight(theme.PILL_H)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._key = None
 
@@ -273,13 +286,19 @@ class StatePill(QLabel):
         if key == self._key:
             return
         self._key = key
-        c = QColor(color)
-        bg = f"rgba({c.red()},{c.green()},{c.blue()},38)"
+        if color in (theme.ALARM, theme.ALARM_HI):
+            bg, fg, edge = theme.DANGER_SOLID, theme.TEXT_ON_DANGER, theme.DANGER_SOLID_HI
+        elif color == theme.WARN:
+            bg, fg, edge = theme.WARN_DK, theme.WARN_TEXT, theme.WARN
+        else:
+            c = QColor(color)
+            bg, fg, edge = f"rgba({c.red()},{c.green()},{c.blue()},36)", color, color
         self.setText(text)
         self.setAccessibleName(f"Durum: {text}")
-        set_css(self, f"QLabel {{ background:{bg}; color:{color}; border:1px solid {color};"
-                      f" border-radius:{theme.RADIUS_FULL}px; padding:5px 14px;"
-                      f" font-size:{theme.TYPE['md'][0]}px; font-weight:700; letter-spacing:.4px; }}")
+        set_css(self, f"QLabel {{ background:{bg}; color:{fg}; border:1px solid {edge};"
+                      f" border-radius:{theme.PILL_H // 2}px; padding:0px 16px;"
+                      f" font-family:{theme.LABEL_FONT}; font-size:{theme.TYPE['md'][0]}px;"
+                      f" font-weight:700; letter-spacing:.6px; }}")
 
 
 class Segmented(QWidget):
@@ -535,10 +554,77 @@ class CartRow(_JogRowBase):
             self.readout.setText(txt)
 
 
+class VScroll(QScrollArea):
+    """Yalnız dikey kayan alan. Genişlik ipucu içeriğin en küçük genişliğidir: QScrollArea
+    normalde içeriği umursamaz ve dar pencerede sağ kenarı sessizce kırpardı."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+
+    def _extra(self) -> int:
+        sb = self.verticalScrollBar()
+        return sb.sizeHint().width() if sb is not None else 0
+
+    def minimumSizeHint(self):  # noqa: N802 (Qt adı)
+        sz = super().minimumSizeHint()
+        w = self.widget()
+        if w is not None:
+            sz.setWidth(w.minimumSizeHint().width() + self._extra())
+        return sz
+
+    def sizeHint(self):  # noqa: N802 (Qt adı)
+        sz = super().sizeHint()
+        w = self.widget()
+        if w is not None:
+            sz.setWidth(max(sz.width(), w.sizeHint().width() + self._extra()))
+        return sz
+
+
 def hsep() -> QFrame:
     f = QFrame()
     f.setObjectName("hsep")
     f.setFixedHeight(1)
+    return f
+
+
+class VScroll(QScrollArea):
+    """Yalnız dikey kayan alan. Genişlik ipucu içeriğin en küçük genişliğidir: QScrollArea
+    normalde içeriği umursamaz ve dar pencerede sağ kenarı sessizce kırpardı."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+
+    def _extra(self) -> int:
+        sb = self.verticalScrollBar()
+        return sb.sizeHint().width() if sb is not None else 0
+
+    def minimumSizeHint(self):  # noqa: N802 (Qt adı)
+        sz = super().minimumSizeHint()
+        w = self.widget()
+        if w is not None:
+            sz.setWidth(w.minimumSizeHint().width() + self._extra())
+        return sz
+
+    def sizeHint(self):  # noqa: N802 (Qt adı)
+        sz = super().sizeHint()
+        w = self.widget()
+        if w is not None:
+            sz.setWidth(max(sz.width(), w.sizeHint().width() + self._extra()))
+        return sz
+
+
+def hsep() -> QFrame:
+    f = QFrame()
+    f.setObjectName("hsep")
+    f.setFrameShape(QFrame.HLine)
     return f
 
 

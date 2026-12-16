@@ -146,9 +146,14 @@ class ProgramPage(Page):
         self.b_preview = _btn("Önizle", "preview", tip="Kuru koşu: planlanan yolu 3B ikizde oynat, "
                                                    "çarpışmaları işaretle. Hiçbir komut gönderilmez.")
         self.b_preview.clicked.connect(self._preview)
-        for b in (self.b_run, self.b_pause, self.b_abort):
-            r1.addWidget(b)
         run.body.addLayout(r1)
+        # Çalıştırma düğmeleri kendi satırında: dar sütunda mod kutusuyla yarışıp kırpılmasın.
+        r1b = QHBoxLayout()
+        r1b.setSpacing(8)
+        r1b.addWidget(self.b_run, 1)
+        for b in (self.b_pause, self.b_abort):
+            r1b.addWidget(b)
+        run.body.addLayout(r1b)
         run.body.addWidget(hsep())
         r2 = QHBoxLayout()
         r2.addWidget(label("Kuru koşu", "dim"))
@@ -269,12 +274,11 @@ class ProgramPage(Page):
         pv.body.addWidget(self.viewer, 1)
         split.addWidget(pv)
         # Kısa pencerede sağ sütun kaydırılır; uzun pencerede adım listesi boşluğu doldurur.
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # VScroll en az içeriğin kendi genişliğini ister: sabit 480 px yerine, sütun hiçbir
+        # pencere boyunda sağdan kırpılmaz.
+        from ..widgets import VScroll   # yerel: dosya başındaki içe aktarmalar başka dalda değişiyor
+        scroll = VScroll()
         scroll.setWidget(right)
-        scroll.setMinimumWidth(480)
         split.addWidget(scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)

@@ -506,7 +506,7 @@ class Viewer3D(QWidget):
     def _draw_gizmo(self, qp):
         r, u, _ = self._basis()
         o = QPointF(34, self.height() - 52)
-        qp.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        qp.setFont(_hud_font(theme.LABEL_FAMILIES, 9, QFont.Bold))
         for vec, col, name in (((1, 0, 0), theme.AXIS_X, "X"), ((0, 1, 0), theme.AXIS_Y, "Y"), ((0, 0, 1), theme.AXIS_Z, "Z")):
             v = np.array(vec, float)
             p = QPointF(o.x() + 20 * float(v @ r), o.y() - 20 * float(v @ u))
@@ -515,11 +515,22 @@ class Viewer3D(QWidget):
             qp.drawText(QPointF(p.x() + 2, p.y() - 2), name)
 
     def _draw_hud(self, qp, fk):
+        from PySide6.QtGui import QFontMetricsF
         T = fk.tcp
-        qp.setFont(QFont("Consolas", 9))
-        qp.setPen(QColor(theme.TEXT_DIM))
-        txt = f"TCP  X {T[0]:+6.0f}   Y {T[1]:+6.0f}   Z {T[2]:+6.0f} mm   ·   erişim {fk.reach:.0f} mm"
-        qp.drawText(QRectF(70, self.height() - 26, self.width() - 80, 20), Qt.AlignLeft | Qt.AlignVCenter, txt)
+        # Konum okuması yarı saydam bir plaka üstünde: 3B sahnenin parlak yerlerinde de okunur.
+        f = _hud_font(theme.MONO_FAMILIES, 10)
+        qp.setFont(f)
+        txt = f"TCP  X {T[0]:+.0f}   Y {T[1]:+.0f}   Z {T[2]:+.0f} mm   ·   erişim {fk.reach:.0f} mm"
+        tw = QFontMetricsF(f).horizontalAdvance(txt)
+        plate = QRectF(66, self.height() - 32, min(tw + 20, self.width() - 76), 24)
+        bg = QColor(theme.HUD_PLATE)
+        bg.setAlpha(200)
+        qp.setPen(Qt.NoPen)
+        qp.setBrush(bg)
+        qp.drawRoundedRect(plate, theme.RADIUS_SM, theme.RADIUS_SM)
+        qp.setBrush(Qt.NoBrush)
+        qp.setPen(QColor(theme.TEXT))
+        qp.drawText(plate.adjusted(10, 0, -6, 0), Qt.AlignLeft | Qt.AlignVCenter, txt)
         msg = None
         if self._preview is not None:
             msg = f"KURU KOŞU ÖNİZLEMESİ · %{100 * self.preview_progress():.0f} · komut gönderilmiyor"
@@ -530,12 +541,22 @@ class Viewer3D(QWidget):
         elif self.model.singularity(self._disp):
             msg = "TEKİLLİK · düz çizgi ve XYZ jog kapalı"
         if msg:
-            qp.setFont(QFont("Segoe UI", 9, QFont.Bold))
-            qp.setPen(QColor(theme.WARN if self._connected else theme.TEXT_FAINT))
+            qp.setFont(_hud_font(theme.LABEL_FAMILIES, 10, QFont.Bold))
+            qp.setPen(QColor(theme.WARN if self._connected else theme.TEXT_DIM))
             qp.drawText(QRectF(0, 12, self.width() - 12, 20), Qt.AlignRight | Qt.AlignVCenter, msg)
         if self._ghost is not None:
             g = self.model.fk(self._ghost).tcp
-            qp.setFont(QFont("Consolas", 9))
-            qp.setPen(QColor(theme.OK_LED))
+            qp.setFont(_hud_font(theme.MONO_FAMILIES, 10))
+            qp.setPen(QColor(theme.ACCENT_HI))      # hedef: aksan rengi (yeşil "tamam" ile karışmasın)
             qp.drawText(QRectF(0, 32, self.width() - 12, 20), Qt.AlignRight | Qt.AlignVCenter,
                         f"hedef  X {g[0]:+.0f}  Y {g[1]:+.0f}  Z {g[2]:+.0f}")
+
+
+def _hud_font(families, pt: int, weight=None) -> QFont:
+    """HUD yazı tipi: temadaki aile listesinden ilk bulunan (Windows'ta Cascadia/Bahnschrift)."""
+    f = QFont()
+    f.setFamilies(list(families))
+    f.setPointSize(pt)
+    if weight is not None:
+        f.setWeight(weight)
+    return f

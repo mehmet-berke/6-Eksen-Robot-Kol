@@ -71,6 +71,7 @@ _P = {
     "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>'
             '<path d="M12 17h.01"/>',
     "redo": '<path d="M21 7v6h-6"/><path d="M20.5 13a9 9 0 1 1-2.6-7.1L21 9"/>',
+    "download": '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
 }
 
 
@@ -91,6 +92,7 @@ QTA = {
     "copy": "ph.copy", "power": "ph.power", "home": "ph.house", "plug": "ph.link", "check": "ph.check",
     "teach": "ph.map-pin", "undo": "ph.arrow-counter-clockwise", "calib": "ph.ruler",
     "help": "ph.question", "redo": "ph.arrow-clockwise",
+    "download": "ph.download-simple",
 }
 
 
@@ -172,6 +174,10 @@ def icon(name: str, color: str | None = None, active: str | None = None, size: i
     if active:
         ic.addPixmap(pixmap(name, active, size), QIcon.Normal, QIcon.On)
         ic.addPixmap(pixmap(name, active, size), QIcon.Active, QIcon.Off)
+    # Devre dışı: Qt'nin otomatik soluklaştırması koyu zeminde ikonu tamamen kaybettiriyordu.
+    dis = pixmap(name, theme.TEXT_DISABLED, size)
+    ic.addPixmap(dis, QIcon.Disabled, QIcon.Off)
+    ic.addPixmap(dis, QIcon.Disabled, QIcon.On)
     return ic
 
 

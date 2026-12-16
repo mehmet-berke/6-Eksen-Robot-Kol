@@ -60,6 +60,15 @@ def test_contrast_helper_matches_known_values():
     (theme.TEXT, theme.HOVER, 4.5),
     (theme.TEXT, theme.ZEBRA, 4.5),
     (theme.TEXT_DIM, theme.ZEBRA, 4.5),
+    (theme.TEXT_FAINT, theme.ZEBRA, 4.5),
+    (theme.TEXT_FAINT, theme.OVERLAY, 4.5),
+    (theme.TEXT_DIM, theme.OVERLAY, 4.5),
+    (theme.ALARM_TEXT, theme.ALARM_BAND, 4.5),     # alarm bandı metni
+    (theme.ALARM_DK, theme.ALARM_TEXT, 4.5),       # bant üzerindeki ters CLEAR FAULT
+    (theme.TEXT_ON_ACCENT, theme.ACCENT, 4.5),     # birincil buton
+    (theme.TEXT_ON_ACCENT, theme.ACCENT_HI, 4.5),
+    (theme.ACCENT_HI, theme.ACCENT_DK, 4.5),       # seçili segment
+    (theme.TEXT, theme.ACCENT_PRESSED, 4.5),
     ("#ffffff", theme.DANGER_SOLID, 4.5),          # E-STOP yazısı
     ("#ffffff", theme.DANGER_SOLID_DOWN, 4.5),
 ])
@@ -76,6 +85,8 @@ def test_text_contrast_is_at_least_aa(fg, bg, least):
     (theme.OK_LED, theme.BG),
     (theme.WARN, theme.BG),
     (theme.ALARM, theme.BG),
+    (theme.TEXT_DISABLED, theme.CARD),             # devre dışı metin hâlâ seçilebilir
+    (theme.TEXT_DISABLED, theme.BG),
 ])
 def test_component_contrast_is_at_least_3to1(fg, bg):
     assert contrast(fg, bg) >= 3.0, f"{fg} / {bg} = {contrast(fg, bg):.2f}:1"

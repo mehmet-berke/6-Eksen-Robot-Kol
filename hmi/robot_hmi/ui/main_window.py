@@ -27,7 +27,7 @@ from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
 from .pages.record import RecordPage
 from .pages.settings import SettingsPage
-from .widgets import SpeedBar, StatePill, StatusLed, label, set_css, set_role, vsep
+from .widgets import SpeedBar, StatePill, StatusLed, hsep, label, set_css, set_role, vsep
 
 MOCK = "MOCK"
 
@@ -315,8 +315,9 @@ class MainWindow(QMainWindow):
         h.addWidget(self.port_combo)
         self.btn_connect = QPushButton("Bağlan")
         self.btn_connect.setObjectName("primary")
-        self.btn_connect.setIcon(icons.icon("plug", theme.TEXT))
-        self.btn_connect.setMinimumWidth(104)
+        self.btn_connect.setIcon(icons.icon("plug", theme.TEXT_ON_ACCENT))
+        # "Bağlantıyı kes" metni de sığmalı: genişlik değişince üst bar zıplamasın, metin kırpılmasın.
+        self.btn_connect.setMinimumWidth(148)
         self.btn_connect.clicked.connect(self._toggle_connect)
         h.addWidget(self.btn_connect)
         h.addWidget(vsep())
@@ -363,28 +364,12 @@ class MainWindow(QMainWindow):
         self._on_speed(self.speed.value(), send=False)
 
         h.addSpacing(theme.SPACE_2)
-        self.btn_help = QToolButton()
-        self.btn_help.setObjectName("nav")
-        self.btn_help.setText("Yardım")
-        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.TEXT, size=20))
-        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.btn_help.setFixedSize(56, 52)
-        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
-        self.btn_help.clicked.connect(lambda: self.show_help())
-        h.addWidget(self.btn_help)
-        self.btn_update = QPushButton("Güncelleme hazır")
-        self.btn_update.setObjectName("primary")
-        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
-                                   "yeniden açılır (programlar ve ayarlar korunur)")
-        self.btn_update.clicked.connect(self._update_clicked)
-        self.btn_update.hide()
-        h.addWidget(self.btn_update)
-        h.addSpacing(theme.SPACE_2)
         h.addWidget(vsep())
         h.addSpacing(theme.SPACE_3)
 
         self.btn_stop = QPushButton("STOP")
         self.btn_stop.setObjectName("stopbtn")
+        self.btn_stop.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.btn_stop.setToolTip("Kontrollü duruş (rampayla). Programı da durdurur.")
         self.btn_stop.clicked.connect(self._stop)
         h.addWidget(self.btn_stop)
@@ -393,6 +378,7 @@ class MainWindow(QMainWindow):
         self.btn_estop.setObjectName("estop")
         self.btn_estop.setToolTip("Acil durdurma: anında durur, alarm kilitlenir (CLEAR FAULT gerekir)")
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
+        self.btn_estop.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
         return bar
@@ -401,7 +387,7 @@ class MainWindow(QMainWindow):
         # Üst barda E-STOP ve STOP hiçbir genişlikte kırpılmamalı: dar pencerede önce
         # marka bloğu, sonra hız çarpanı etiketi küçülür.
         super().resizeEvent(ev)
-        wide = self.width() >= 1180
+        wide = self.width() >= 1360
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
 
@@ -466,6 +452,19 @@ class MainWindow(QMainWindow):
             v.addWidget(b, 0, Qt.AlignHCenter)
         self.nav_group.idClicked.connect(self._goto)
         v.addStretch(1)
+        # Yardım bir sayfa değil, pencere açar: sayfa düğmelerinden çizgiyle ayrılır.
+        v.addWidget(hsep())
+        self.btn_help = QToolButton()
+        self.btn_help.setObjectName("helpbtn")
+        self.btn_help.setText("Yardım")
+        self.btn_help.setIcon(icons.icon("help", theme.TEXT_DIM, active=theme.TEXT, size=20))
+        self.btn_help.setIconSize(QSize(20, 20))
+        self.btn_help.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.btn_help.setFixedSize(68, 56)
+        self.btn_help.setToolTip("Pin kılavuzu, güvenlik, kalibrasyon, sorun giderme  (F1)")
+        self.btn_help.setAccessibleName("Yardım")
+        self.btn_help.clicked.connect(lambda: self.show_help())
+        v.addWidget(self.btn_help, 0, Qt.AlignHCenter)
         self.nav_badge = QLabel("")
         self.nav_badge.setAlignment(Qt.AlignCenter)
         self.nav_badge.setWordWrap(True)
@@ -487,6 +486,16 @@ class MainWindow(QMainWindow):
         sb.addWidget(w, 1)
         self.sb_right = label("", "faint")
         sb.addPermanentWidget(self.sb_right)
+        # Güncelleme düğmesi durum çubuğunda: üst barda tek birincil eylem (Bağlan) kalsın,
+        # E-STOP/STOP bölgesi dar pencerede itilmesin.
+        self.btn_update = QPushButton("Güncelleme hazır")
+        self.btn_update.setObjectName("primary")
+        self.btn_update.setIcon(icons.icon("download", theme.TEXT_ON_ACCENT, size=16))
+        self.btn_update.setToolTip("Yeni sürüm indirildi: tıklayın, uygulama kapanıp güncellenir ve "
+                                   "yeniden açılır (programlar ve ayarlar korunur)")
+        self.btn_update.clicked.connect(self._update_clicked)
+        self.btn_update.hide()
+        sb.addPermanentWidget(self.btn_update)
 
     # ================================================================= gezinme
     def _goto(self, idx: int):
@@ -495,7 +504,8 @@ class MainWindow(QMainWindow):
             self.pages[old].on_shown(False)
         self.stack.setCurrentIndex(idx)
         if old != idx:
-            fx.slide_in(self.stack.currentWidget())
+            # Yön bilgisi: alttaki sayfaya geçerken sağdan, üsttekine dönerken soldan kayar.
+            fx.slide_in(self.stack.currentWidget(), fx.SLIDE_DX if idx > old else -fx.SLIDE_DX)
         self.nav_group.button(idx).setChecked(True)
         self.pages[idx].on_shown(True)
         for i, p in enumerate(self.pages):
@@ -636,7 +646,10 @@ class MainWindow(QMainWindow):
         # üst bar
         self.btn_connect.setText("Bağlantıyı kes" if s.connected else ("Bekleyin…" if self._busy_link else "Bağlan"))
         self.btn_connect.setEnabled(not self._busy_link)
-        set_role(self.btn_connect, "" if s.connected else "primary")
+        role = "" if s.connected else "primary"
+        if self.btn_connect.objectName() != role:
+            self.btn_connect.setIcon(icons.icon("plug", theme.TEXT_ON_ACCENT if role else theme.TEXT))
+        set_role(self.btn_connect, role)
         self.port_combo.setEnabled(not s.connected and not self._busy_link)
         fsm = s.fsm
         if s.connected and s.tlm_stale and s.has_tlm:
