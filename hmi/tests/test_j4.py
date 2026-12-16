@@ -509,3 +509,16 @@ def test_estop_during_j4_step_holds_on_firmware(e2e, exe_both):
     time.sleep(0.4)
     assert st.snapshot().j4 == a and -90 < a < 90
     assert c.runner.status()[0] == "IDLE"
+
+
+def test_app_mock_port_has_gripper_and_j4():
+    """Arayüzdeki MOCK seçeneği tam donanımlı kolu taklit etmeli (yoksa J4 kartı hiç görünmez)."""
+    import ast
+    src = open(os.path.join(os.path.dirname(__file__), "..", "robot_hmi", "ui", "main_window.py"), encoding="utf-8").read()
+    calls = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)
+             and getattr(n.func, "id", "") == "MockRobotTransport"]
+    assert calls and all({k.arg: getattr(k.value, "value", None) for k in c.keywords} == {"gripper": True, "j4": True}
+                         for c in calls)
+    from robot_hmi.transport import make_transport
+    m = make_transport("MOCK")
+    assert m.gripper and m.j4
