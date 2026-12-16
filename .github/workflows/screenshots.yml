@@ -1,0 +1,50 @@
+# Arayüz PR'larında önce/sonra ekran görüntüleri (Windows, ekransız Qt, MOCK).
+# "once" = hedef dal (main), "sonra" = bu dal. Görüntüler iş sonunda artifact olarak iner.
+name: Ekran görüntüleri
+
+on:
+  pull_request:
+    paths: ["hmi/robot_hmi/ui/**", "hmi/tools/screenshots.py", ".github/workflows/screenshots.yml"]
+  push:
+    branches: ["ui/**"]
+    paths: ["hmi/robot_hmi/ui/**", "hmi/tools/screenshots.py", ".github/workflows/screenshots.yml"]
+  workflow_dispatch:
+
+jobs:
+  shots:
+    name: Önce / sonra
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: hmi/requirements*.txt
+      - name: Bağımlılıklar
+        working-directory: hmi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Hedef dalın kopyası
+        shell: bash
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          [ -n "$BASE" ] || BASE="origin/main"
+          git worktree add ../base "$BASE"
+      - name: Sonra (bu dal)
+        working-directory: hmi
+        run: python tools/screenshots.py ../shots/sonra
+      - name: Önce (hedef dal)
+        working-directory: hmi
+        run: python tools/screenshots.py ../shots/once --hmi ../../base/hmi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran-goruntuleri
+          path: shots/
