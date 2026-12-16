@@ -307,8 +307,9 @@ class MainWindow(QMainWindow):
         h.addWidget(self.brand_sep)
 
         self.port_combo = QComboBox()
-        self.port_combo.setMinimumWidth(110)
-        self.port_combo.setMaximumWidth(240)
+        self.port_combo.setMinimumWidth(150)
+        self.port_combo.setMaximumWidth(260)
+        self.port_combo.setMinimumContentsLength(15)     # "COM12 — USB-SER…" kırpılmadan okunur
         self.port_combo.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.port_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.port_combo.setToolTip("Seri port (ESP32) veya MOCK simülatör")
@@ -562,7 +563,7 @@ class MainWindow(QMainWindow):
         if self.store.snapshot().connected or self._busy_link:
             return
         ports = list_serial_ports()
-        items = [(MOCK, "MOCK — simülatör (donanımsız)")] + [(d, f"{d} — {desc}") for d, desc in ports]
+        items = [(MOCK, "MOCK · simülatör")] + [(d, f"{d} · {desc}") for d, desc in ports]
         cur = [self.port_combo.itemData(i) for i in range(self.port_combo.count())]
         if cur == [d for d, _ in items] and self.port_combo.count():
             return

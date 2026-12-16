@@ -192,7 +192,7 @@ QToolButton#nav:checked:focus {{ border-left: 3px solid {ACCENT}; }}
 QLabel#dim {{ color: {TEXT_DIM}; }}
 QLabel#ledsmall {{ color: {TEXT_DIM}; {_t('xs')} font-weight: 400; }}
 QLabel#faint {{ color: {TEXT_FAINT}; {_t('sm')} }}
-QLabel#h {{ color: {TEXT_DIM}; font-family: {LABEL_FONT}; {_t('xs')} letter-spacing: 1px; }}
+QLabel#h {{ color: {TEXT_DIM}; {_t('xs')} font-weight: 700; letter-spacing: 1px; }}
 QLabel#pagetitle {{ font-family: {LABEL_FONT}; {_t('xl')} letter-spacing: .3px; }}
 QLabel#readout {{ {_t('readout')} font-family: {MONO}; }}
 QLabel#readout_sm {{ {_t('readout_sm')} font-family: {MONO}; color: {ACCENT_HI}; }}
@@ -211,7 +211,8 @@ QLabel#fielderror {{ color: {ALARM_HI}; {_t('sm')} }}
 QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-top: 1px solid {CARD_EDGE};
     border-radius: {RADIUS_MD}px; }}
 QFrame#card_ro {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px; }}
-QLabel#cardtitle {{ color: {TEXT_DIM}; font-family: {LABEL_FONT}; {_t('xs')} letter-spacing: 1.2px; }}
+/* Küçük büyük harf başlıklar gövde yazı tipinde: Bahnschrift 12 px'te Ö/Ü noktalarını yutuyordu. */
+QLabel#cardtitle {{ color: {TEXT_DIM}; {_t('xs')} font-weight: 700; letter-spacing: 1.2px; }}
 QLabel#badge {{ background: {OVERLAY}; color: {TEXT_DIM}; border-radius: {RADIUS_SM}px;
     padding: 2px 8px; {_t('xs')} }}
 QLabel#badge_ok {{ background: {OK_DK}; color: {OK_LED}; border-radius: {RADIUS_SM}px;
@@ -352,7 +353,7 @@ QTableWidget {{ background: {SUNKEN}; border: 1px solid {BORDER}; border-radius:
 QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 QTableWidget::item {{ padding: 4px 6px; }}
 QHeaderView::section {{ background: {CARD}; color: {TEXT_DIM}; border: none;
-    border-bottom: 1px solid {BORDER_STRONG}; padding: 6px; font-family: {LABEL_FONT}; {_t('xs')} }}
+    border-bottom: 1px solid {BORDER_STRONG}; padding: 6px; {_t('xs')} font-weight: 700; }}
 QTableCornerButton::section {{ background: {CARD}; border: none; }}
 /* Kart içindeki tablo kartın parçası: zemin kartla aynı, satırları zebra ayırır. */
 QFrame#card QTableWidget {{ background: {CARD}; border: 1px solid transparent; }}
