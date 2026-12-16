@@ -10,6 +10,9 @@ on:
     paths: ["hmi/robot_hmi/ui/**", "hmi/tools/screenshots.py", ".github/workflows/screenshots.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write     # görüntüler ayrı "ekran-goruntuleri" dalına yazılır (PR açıklamasında görünsün)
+
 jobs:
   shots:
     name: Önce / sonra
@@ -48,3 +51,22 @@ jobs:
         with:
           name: ekran-goruntuleri
           path: shots/
+      - name: Görüntüleri ekran-goruntuleri dalına yaz
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          BR="${{ github.head_ref || github.ref_name }}"
+          DIR="${BR//\//-}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin ekran-goruntuleri; then
+            git worktree add ../shotsbr origin/ekran-goruntuleri
+            cd ../shotsbr && git checkout -B ekran-goruntuleri
+          else
+            git worktree add --detach ../shotsbr && cd ../shotsbr && git checkout --orphan ekran-goruntuleri && git rm -rfq .
+          fi
+          rm -rf "$DIR" && mkdir -p "$DIR" && cp -r "$GITHUB_WORKSPACE/shots/." "$DIR/"
+          echo "${{ github.sha }}" > "$DIR/COMMIT"
+          git add -A "$DIR"
+          git commit -qm "Ekran görüntüleri: $BR @ ${GITHUB_SHA::7}" || exit 0
+          git push origin ekran-goruntuleri
