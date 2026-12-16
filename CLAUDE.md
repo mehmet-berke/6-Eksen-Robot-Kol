@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (16 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.0, firmware fw0.12, yaklaşık 540 test geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında J4 kartı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.0, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında J4 kartı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -140,7 +140,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] HMI: Kontrol'de **J4 · Bilek** kartı (kaydırıcı, −/+ jog, 0°, Bırak), Ayarlar'da J4 kartı (orta darbe µs, min/max), 3B görünümde J4 yuvası ve **sade gripper** (taban 50×32×42, iki çene 35×15×5 mm; açıklık telemetriden, J4 açısıyla döner). Gripper'ın gerçek modeli lisans gereği repoya konmadı.
 - [x] Uç 143.5 mm uzadığı için tork tahmini arttı (link kütlesi 0 ile): kol yatayken J2 ≈ 2.9 N·m, **J3 ≈ 1.27 N·m** (önce 0.72).
 - [x] Program'a **J4 adımı** (Program > Bilek J4; dosya şeması v4), süre tahmini ve önizleme J4'ü sayar.
-- [x] 45 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu ve IK, program adımı; gerçek firmware koduyla al-çevir-bırak programı ve J4 adımında E-STOP. 5 arayüz testi (`test_ui.py`): J4 kartı, Ayarlar, Program adımı, 3B takım.
+- [x] 46 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu ve IK, program adımı; gerçek firmware koduyla al-çevir-bırak programı ve J4 adımında E-STOP. 5 arayüz testi (`test_ui.py`): J4 kartı, Ayarlar, Program adımı, 3B takım.
 
 **16 Aralık 2026: Gripper gerçek parçaya uyarlandı (fw0.11)**
 - [x] Parça: MakerWorld "Robotic gripper with MG90S" (kremayer-pinyon, tek MG90S). Kullanıcı Arduino Leonardo'da ölçtü: **40° tam açık, 180° tam kapalı**. Firmware kapalıyı **175°** alır (servo uçta zorlanmasın).
@@ -152,7 +152,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Kullanıcı isteği: "gripper mekanizması gelince uygulamaya onu da ekliycez, tüm temelleri at". Donanım yok; seçilen varsayılan **hobi servo (PWM)**, sinyal **GPIO22** (boşta, strapping değil).
 - [x] Firmware: `gripper.h` sürücü katmanı (`GRIPPER_TYPE`: `NONE`/`SERVO`; `STEPPER` yeri ayrıldı, seçilirse derleme durur). Komutlar `GRIP`, `GRIPOFF`, `GRIPCAL`; hız sınırı 100 %/s; STOP/E-STOP/`EN 0`/heartbeat kaybı gripper'ı **bulunduğu yerde dondurur** (nesne düşmez). Telemetriye iki alan eklenir.
 - [x] **Varsayılan firmware değişmedi:** gripper komutları `ERR NO_GRIPPER`, telemetri 9 alan, GPIO22'ye dokunulmaz. Gripper ayrı profilde: `esp32dev-gripper` (Ayarlar > Firmware yükleme kartında "Gripper (servo, GPIO22)").
-- [x] HMI: Kontrol sayfasında **Gripper** kartı (yalnız cihaz gripper bildirirse görünür: kaydırıcı, Kapat/Aç/Bırak), Program'a `GRIPPER` adımı (dosya şeması v3; gripper adımı yoksa v2 yazılır, eski sürümler okur), Ayarlar'da servo darbe ayarı (µs), MOCK'ta gripper var.
+- [x] HMI: Kontrol sayfasında **Gripper** kartı (yalnız cihaz gripper bildirirse görünür: kaydırıcı, Kapat/Aç/Bırak), Program'a `GRIPPER` adımı (dosya şeması v3; gripper adımı yoksa v2 yazılır, eski sürümler okur), Ayarlar'da servo darbe ayarı (µs), MOCK'ta gripper ve J4 var.
 - [x] Program düzenleyicide geri al artık köşe yuvarlatmasını (`blend`) silmiyor (`_clone` hatası).
 - [x] 46 yeni test (`test_gripper.py` ve arayüz): iki derlemenin davranışı, MOCK ↔ firmware sözleşmesi, gerçek firmware koduyla al-bırak programı.
 
@@ -952,7 +952,7 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 - 3B görünümde J4 yuvası ve sade gripper; uç boyu `l3` = 333.5 mm.
 - Program'a J4 adımı (dosya şeması v4).
 - Firmware yükleme: "Bilek ve gripper" profili.
-- 50 yeni test.
+- 51 yeni test (toplam 563).
 
 **HMI v1.9.0 — 13 Aralık 2026**
 - Ekranda ve güncelleme karşılaştırmasında tam derleme sürümü (`1.9.0.N`); "hep 1.8 görünüyor" hatası giderildi.
