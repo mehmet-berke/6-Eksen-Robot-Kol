@@ -612,7 +612,7 @@ def test_gripper_card_drives_mock_gripper(app, win):
     QTest.mouseClick(w.control.btn_grip_open, Qt.LeftButton)
     assert pump(app, 3, lambda: s().gripper == 100 and s().grip_state == "H")
     # Tut: basılıyken yavaş kapanır, bırakınca o açıklıkta durur (nesneyi ezmez)
-    assert w.control.btn_grip_touch.isEnabled()
+    assert pump(app, 2, lambda: w.control.btn_grip_touch.isEnabled())   # ekran 10 Hz yenilenir
     QTest.mousePress(w.control.btn_grip_touch, Qt.LeftButton)
     pump(app, 1.0)
     QTest.mouseRelease(w.control.btn_grip_touch, Qt.LeftButton)
