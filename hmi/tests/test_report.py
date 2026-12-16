@@ -114,9 +114,11 @@ def test_help_pin_map_matches_firmware_config():
     assert pins["Joystick X / Y / SW"] == f"{scalar('JOY_X')} / {scalar('JOY_Y')} / {scalar('JOY_SW')}"
     grip = re.search(r"#define GRIPPER_PIN (\d+)", src).group(1)
     assert pins["Gripper (servo sinyali)"] == grip
+    j4 = re.search(r"#define J4_PIN (\d+)", src).group(1)
+    assert pins["Servo J4 (bilek)"] == j4
 
     # Aynı GPIO iki işe verilmemeli; 34-39 yalnızca giriş, strapping pinleri (0, 2, 5, 12, 15) kullanılmamalı.
-    outs = [int(v) for v in step + dirs + ens] + [int(grip)]
+    outs = [int(v) for v in step + dirs + ens] + [int(grip), int(j4)]
     ins = [int(scalar(n)) for n in ("JOY_X", "JOY_Y", "JOY_SW", "ESTOP_PIN")]
     assert len(set(outs + ins)) == len(outs + ins)
     assert all(p < 34 for p in outs) and not set(outs + ins) & {0, 2, 5, 12, 15}

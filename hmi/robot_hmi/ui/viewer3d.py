@@ -21,6 +21,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QHBoxLayout, QToolButton, QWidget
 
+from ..config import (GRIPPER_BASE_MM, GRIPPER_JAW_MM, GRIPPER_MAX_GAP_MM, J4_FLANGE_FROM_J3_MM, J4_HOUSING_MM,
+                      TOOL_LEN_MM)
 from ..kinematics import KinematicModel, load_model
 from ..workspace import section as workspace_section
 from . import theme
@@ -30,6 +32,8 @@ C_BASE = (0.25, 0.28, 0.32)
 C_LINK1 = (0.78, 0.81, 0.85)
 C_LINK2 = (0.70, 0.74, 0.79)
 C_JOINT = (0.32, 0.56, 0.80)
+C_GRIP = (0.36, 0.38, 0.42)
+C_JAW = (0.86, 0.55, 0.22)
 C_GHOST = (0.35, 0.80, 0.55)
 C_PREVIEW = (0.42, 0.62, 0.86)
 PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alınır
@@ -54,6 +58,8 @@ class Viewer3D(QWidget):
         self._path_hits: Optional[np.ndarray] = None       # yol üzerinde çarpışan noktalar (M,3 mm)
         self._preview: Optional[dict] = None               # kuru koşu oynatması
         self._trail: list[np.ndarray] = []
+        self._j4 = 0.0                                     # bilek açısı (°): bilinmiyorsa 0 çizilir
+        self._grip = 50.0                                  # gripper açıklığı %: bilinmiyorsa yarı açık
         self._connected = False
         self._homed = False
         self._dirty = True
@@ -128,6 +134,14 @@ class Viewer3D(QWidget):
             self._dirty = True
         if immediate and not np.array_equal(self._disp, t):
             self._disp = t.copy()
+            self._dirty = True
+
+    def set_tool(self, j4_deg: Optional[float], grip_pct: Optional[float]):
+        """J4 bilek açısı (°) ve gripper açıklığı (%). None: bilinmiyor (0° / yarı açık çizilir)."""
+        j4 = 0.0 if j4_deg is None else float(j4_deg)
+        g = 50.0 if grip_pct is None else max(0.0, min(100.0, float(grip_pct)))
+        if j4 != self._j4 or g != self._grip:
+            self._j4, self._grip = j4, g
             self._dirty = True
 
     def set_ghost(self, deg):
@@ -316,10 +330,30 @@ class Viewer3D(QWidget):
         s.cylinder(S + m * lo, S + m * hi, 38, jc, seg=seg)               # J2 aktüatörü
         s.cylinder(S + lat, E, 22, l1, seg=seg)                                 # üst kol
         s.cylinder(E - m * 34, E + m * 24, 30, jc, seg=seg)               # J3 aktüatörü
-        s.cylinder(E, T, 17, l2, seg=seg)                                 # ön kol
         ext = (T - E) / max(1e-6, np.linalg.norm(T - E))
-        s.cylinder(T, T + ext * 24, 11, jc, seg=16)                       # uç / flanş
+        F = T - ext * TOOL_LEN_MM                                         # J4 mil ucu (flanş)
+        hd, hl = J4_HOUSING_MM
+        h0 = F - ext * min(hl, max(0.0, float((F - E) @ ext)))
+        s.cylinder(E, h0, 17, l2, seg=seg)                                # ön kol
+        s.cylinder(h0, F, hd / 2, jc, seg=seg)                            # J4 yuvası (MG996R)
+        self._build_gripper(s, F, ext, m, cols)
         return s, fk
+
+    def _build_gripper(self, s: TriSink, F, ext, m, cols):
+        """Sade gripper: taban kutusu + açıklığa göre kayan iki çene; J4 açısıyla ön kol ekseni etrafında döner.
+        J4 = 0°: çeneler yatay (kol düzlemine dik) açılır."""
+        a = math.radians(self._j4)
+        y0 = np.cross(ext, m)
+        xj = math.cos(a) * m + math.sin(a) * y0                         # çene açılma yönü
+        yj = np.cross(ext, xj)
+        R = np.stack([xj, yj, ext], axis=1)
+        bw, bt, bl = GRIPPER_BASE_MM
+        jt, jw, jl = GRIPPER_JAW_MM
+        grip_c, jaw_c = (cols[1], cols[3]) if len(set(cols)) == 1 else (C_GRIP, C_JAW)
+        s.box(F + ext * bl / 2, (bw, bt, bl), grip_c, R)
+        half = (GRIPPER_MAX_GAP_MM * self._grip / 100.0 + jt) / 2
+        for sgn in (-1.0, 1.0):
+            s.box(F + ext * (bl + jl / 2) + xj * sgn * half, (jt, jw, jl), jaw_c, R)
 
     # ---- çizim ----
     def paintEvent(self, _):

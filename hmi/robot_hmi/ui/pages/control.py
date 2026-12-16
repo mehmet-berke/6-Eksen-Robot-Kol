@@ -213,6 +213,50 @@ class ControlPage(Page):
         jog.body.addWidget(self.jog_hint)
         cl.addWidget(jog)
 
+        # J4 bilek servosu (fw0.12): yalnızca cihaz telemetride J4 bildirirse görünür
+        self._j4_sync = False
+        self.j4_card = Card("J4 · Bilek")
+        self.j4_state = label("", "dim")
+        self.j4_card.add_header_widget(self.j4_state)
+        self.j4_slider = QSlider(Qt.Horizontal)
+        self.j4_slider.setSingleStep(5)
+        self.j4_slider.setPageStep(15)
+        self.j4_slider.setAccessibleName("J4 bilek açısı (derece)")
+        self.j4_slider.setToolTip("Bileği ön kol ekseni etrafında döndürür. Bırakınca gönderilir.")
+        self.j4_slider.sliderReleased.connect(lambda: self._j4_move(self.j4_slider.value()))
+        self.j4_slider.valueChanged.connect(self._j4_slider_changed)
+        self.j4_value = label("", "dim")
+        self.j4_value.setMinimumWidth(56)
+        jrow = QHBoxLayout()
+        jrow.setSpacing(theme.SPACE_2)
+        self.j4_min_lbl, self.j4_max_lbl = label("", "h"), label("", "h")
+        jrow.addWidget(self.j4_min_lbl)
+        jrow.addWidget(self.j4_slider, 1)
+        jrow.addWidget(self.j4_max_lbl)
+        jrow.addWidget(self.j4_value)
+        self.btn_j4_minus = JogButton("−", "Basılı tutun: J4 eksi yönde döner, bırakınca durur")
+        self.btn_j4_plus = JogButton("+", "Basılı tutun: J4 artı yönde döner, bırakınca durur")
+        for btn, d in ((self.btn_j4_minus, -1), (self.btn_j4_plus, +1)):
+            btn.tick.connect(lambda d=d, b=btn: self._j4_tick(d, b))
+            btn.released_hold.connect(ctx.ctl.j4_jog_release)
+        self.btn_j4_zero = QPushButton("0°")
+        self.btn_j4_zero.setToolTip("Bileği ortaya (0°) getirir")
+        self.btn_j4_zero.clicked.connect(lambda: self._j4_move(0))
+        self.btn_j4_off = QPushButton("Bırak")
+        self.btn_j4_off.setToolTip("Servoya darbe kesilir: J4 tork vermez, elle çevrilebilir")
+        self.btn_j4_off.clicked.connect(self._j4_off)
+        jbrow = QHBoxLayout()
+        jbrow.setSpacing(theme.SPACE_2)
+        for w in (self.btn_j4_minus, self.btn_j4_zero, self.btn_j4_plus, self.btn_j4_off):
+            jbrow.addWidget(w, 1)
+        self.j4_card.body.addLayout(jrow)
+        self.j4_card.body.addLayout(jbrow)
+        self.j4_hint = label("", "faint", wrap=True)
+        self.j4_card.body.addWidget(self.j4_hint)
+        self._j4_set_range()
+        self.j4_card.hide()
+        cl.addWidget(self.j4_card)
+
         # gripper (fw0.11): yalnızca cihaz telemetride gripper bildirirse görünür
         self.grip_card = Card("Gripper")
         self.grip_state = label("", "dim")
@@ -470,6 +514,73 @@ class ControlPage(Page):
         self._go(r.solution)
 
     # ------------------------------------------------------------ jog / sürücü
+    # ------------------------------------------------------------ J4
+    def _j4_set_range(self):
+        mn, mx = self.ctx.ctl.j4_limits
+        if (self.j4_slider.minimum(), self.j4_slider.maximum()) != (round(mn), round(mx)):
+            self._j4_sync = True
+            try:
+                self.j4_slider.setRange(round(mn), round(mx))
+            finally:
+                self._j4_sync = False
+            self.j4_min_lbl.setText(f"{mn:.0f}°")
+            self.j4_max_lbl.setText(f"{mx:.0f}°")
+            self._j4_slider_changed_text()
+
+    def _j4_move(self, deg: float):
+        self.ctx.report(self.ctx.ctl.j4_move(float(deg)))
+
+    def _j4_tick(self, d: int, btn):
+        r = self.ctx.ctl.j4_jog(d)
+        if not r.ok:
+            self.ctx.notify("warn", f"J4 jog engellendi: {r.reason}")
+            btn.force_release()
+
+    def _j4_slider_changed_text(self):
+        self.j4_value.setText(f"{self.j4_slider.value()}°")
+
+    def _j4_slider_changed(self, value: int):
+        self._j4_slider_changed_text()
+        if not self._j4_sync and not self.j4_slider.isSliderDown():
+            self._j4_move(value)                   # klavye / tıklama ile adım: hemen gönder
+
+    def _j4_off(self):
+        if not self.ctx.confirm("J4 bırakılsın mı?", "Servoya darbe kesilir. Bilek gripper'ın ağırlığıyla "
+                                "dönebilir.", ok="Bırak", danger=True):
+            return
+        self.ctx.report(self.ctx.ctl.j4_release(), "J4 bırakıldı")
+
+    def _refresh_j4(self, s, busy: bool):
+        show = s.connected and s.has_j4
+        self.j4_card.setVisible(show)
+        if not show:
+            return
+        self._j4_set_range()
+        ok = self.ctx.ctl.validator.check_j4(s).ok and not busy
+        for w in (self.j4_slider, self.btn_j4_zero):
+            w.setEnabled(ok)
+        for b in (self.btn_j4_minus, self.btn_j4_plus):
+            b.setEnabled(ok and s.j4 is not None)                         # konum bilinmeli
+        self.btn_j4_off.setEnabled(s.j4_state in ("H", "M") and not busy)    # kilitliyken de
+        text = {"R": "serbest", "M": "dönüyor", "H": "tutuyor"}.get(s.j4_state, "")
+        self.j4_state.setText(f"{s.j4:.1f}° · {text}" if s.j4 is not None else text)
+        if s.j4 is not None and not self.j4_slider.isSliderDown() and s.j4_state == "H" \
+                and self.j4_slider.value() != round(s.j4):
+            self._j4_sync = True                   # jog ya da konsol değiştirdi: kaydırıcı izlesin
+            try:
+                self.j4_slider.setValue(round(s.j4))
+            finally:
+                self._j4_sync = False
+        if busy:
+            hint = "Program çalışıyor."
+        elif s.latched:
+            hint = "Kilitli alarm: J4 bulunduğu açıda tutuyor. Bırak ile serbest kalır."
+        elif s.j4_state == "R":
+            hint = "Serbest: ilk komutta servo hedefe kendi hızıyla gider. Önce 0° ile ortalayın."
+        else:
+            hint = "Motorlar kapalıyken de çalışır (servo ayrı beslenir). STOP ve E-STOP J4'ü yerinde tutar."
+        self._set_note(self.j4_hint, hint, warn=bool(s.latched))
+
     # ------------------------------------------------------------ gripper
     def _grip(self, pct: float):
         self.ctx.report(self.ctx.ctl.gripper(float(pct)))
@@ -548,10 +659,13 @@ class ControlPage(Page):
     @property
     def driving(self) -> bool:
         """Herhangi bir jog düğmesi basılı mı (dead-man akıyor mu)."""
-        return any(r.driving for r in self.rows + self.cart_rows)
+        return (any(r.driving for r in self.rows + self.cart_rows)
+                or self.btn_j4_minus.holding or self.btn_j4_plus.holding)
 
     def release_all(self):
         self.btn_grip_touch.force_release()
+        self.btn_j4_minus.force_release()
+        self.btn_j4_plus.force_release()
         for r in self.rows + self.cart_rows:
             r.minus.force_release()
             r.plus.force_release()
@@ -720,7 +834,9 @@ class ControlPage(Page):
                 self._ghost_goal = None
                 self._update_preview()
 
+        self._refresh_j4(s, busy)
         self._refresh_gripper(s, busy)
+        self.viewer.set_tool(s.j4, s.gripper)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def _refresh_gripper(self, s, busy: bool):

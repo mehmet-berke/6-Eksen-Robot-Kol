@@ -1,11 +1,13 @@
 // 6 Eksen Robot Kol - ESP32 firmware iskeleti
-// PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Gripper: config.h GRIPPER_TYPE (varsayılan kapalı).
+// PROTOTİP 1: 3x step (J1..J3, TMC2209 STEP/DIR). Gripper: config.h GRIPPER_TYPE, J4 bilek servosu:
+// config.h J4_SERVO (ikisi de varsayılan kapalı, `esp32dev-gripper` profilinde açık).
 // Haberleşme: USB seri, 115200, satır tabanlı ASCII (bkz. CLAUDE.md)
 #include <Arduino.h>
 #include <FastAccelStepper.h>
 #include <Preferences.h>
 #include "config.h"
 #include "gripper.h"
+#include "j4.h"
 
 // MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
 enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_FAULT_DRV, ST_ESTOP };
@@ -110,6 +112,71 @@ static void gripperService(uint32_t now) {
 
 static char gripState() { return !gripOn ? 'R' : gripPos != gripTarget ? 'M' : 'H'; }
 
+// ---------------- J4 bilek servosu (fw0.12, bkz. config.h ve j4.h) ----------------
+// Konum = derece (0 = servo ortası). Hedefe hız sınırıyla gidilir (j4Service); servo kendi hızında
+// (MG996R ~350 °/s) dönmez. Step eksenlerinden bağımsızdır: referans (ZERO) ve EN gerekmez, servo ayrı
+// beslenir. Her duruş (STOP, ESTOP, arıza, EN 0, HB kesintisi) J4'ü bulunduğu açıda dondurur ve TUTAR.
+// Açılışta serbesttir (darbe yok); ilk J4 komutunda servo hedefe KENDİ hızıyla gider (konumu bilinmez).
+// Serbest bırakmak yalnızca J4OFF ile (kilitliyken de çalışır).
+#if J4_SERVO
+#define J4_TAG " j4-servo"
+#else
+#define J4_TAG ""
+#endif
+static bool j4On = false;                  // darbe veriliyor (servo tutuyor)
+static float j4Pos = 0, j4Target = 0;      // komut edilen anlık açı ve hedef (°); j4On değilse anlamsız
+static uint32_t j4LastMs = 0;
+static float j4Speed = J4_MAX_VEL_DEG_S;   // bu hareketin hızı (°/s, çarpan uygulanmadan)
+static float j4JogVel = 0;                 // JOG 4: -1..1 (dead-man)
+static uint32_t j4JogEndMs = 0;
+static float j4CenterUs = J4_US_CENTER_DEFAULT;
+static float j4Min = J4_MIN_DEG, j4Max = J4_MAX_DEG;
+
+static void j4Out() { j4_hw::writeUs(j4CenterUs + j4Pos * J4_US_PER_DEG); }
+
+static void j4Set(float deg, float speed) {
+  j4Speed = speed;
+  j4JogVel = 0;
+  if (!j4On) { j4Pos = deg; j4On = true; }   // konum bilinmiyor: servo hedefe kendi hızıyla gider
+  j4Target = deg;
+  j4LastMs = millis();
+  j4Out();
+}
+
+static void j4Hold() { if (j4On) j4Target = j4Pos; j4JogVel = 0; }
+
+static void j4Release() {
+  j4_hw::release();
+  j4On = false;
+  j4JogVel = 0;
+}
+
+static void j4Service(uint32_t now) {
+  if (!J4_ENABLED || !j4On) return;
+  if (j4JogVel != 0 && (int32_t)(j4JogEndMs - now) <= 0) j4Hold();          // dead-man: tik gelmedi, dur
+  int32_t dt = (int32_t)(now - j4LastMs);
+  if (dt <= 0) return;
+  j4LastMs = now;
+  if (j4Pos == j4Target) return;
+  float d = j4Target - j4Pos;
+  float stepDegs = j4Speed * (speedPct / 100.0f) * dt / 1000.0f;
+  j4Pos = fabsf(d) <= stepDegs ? j4Target : j4Pos + (d > 0 ? stepDegs : -stepDegs);
+  j4Out();
+}
+
+// JOG 4 v [ttl]: hedef sınıra konur, hız |v| ile ölçeklenir; TTL dolunca olduğu yerde durur.
+static void j4Jog(float v, uint32_t ttl, uint32_t now) {
+  v = constrain(v, -1.0f, 1.0f);
+  if (v == 0) { j4Hold(); return; }
+  j4Speed = fmaxf(J4_VEL_MIN_DEG_S, fabsf(v) * J4_MAX_VEL_DEG_S);
+  j4Target = v > 0 ? j4Max : j4Min;
+  j4JogVel = v;
+  j4JogEndMs = now + min(ttl, JOG_TTL_MAX_MS);
+  if (j4LastMs == 0 || (int32_t)(now - j4LastMs) > 100) j4LastMs = now;
+}
+
+static char j4State() { return !j4On ? 'R' : j4Pos != j4Target ? 'M' : 'H'; }
+
 static bool jogActive(uint32_t now) {
   for (int i = 0; i < 3; i++) if (jogVel[i] != 0 && (int32_t)(jogEndMs[i] - now) > 0) return true;
   return false;
@@ -153,6 +220,7 @@ static void stopAll(bool hard) {
   }
   if (hard) needPrime = true;
   gripperHold();                                     // gripper bulunduğu yerde durur ve tutar
+  j4Hold();                                          // J4 de bulunduğu açıda durur ve tutar
   moveWatch = false;                                 // iptal edilen hareket adım kaybı sayılmaz
   if (tr && !hard && trajPhase == TR_RUN) trajHold = true;   // yol üstünde kalarak yavaşla
   else trajPhase = TR_IDLE;
@@ -591,6 +659,18 @@ static void handleLine(char* line) {
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
     gripperHold(); reply(true, "GRIPHOLD"); return;
   }
+  if (!strcmp(cmd, "J4OFF")) {                           // J4 servosuna darbeyi kes (serbest)
+    if (!J4_ENABLED) { reply(false, "NO_J4"); return; }
+    j4Release(); reply(true, "J4OFF"); return;
+  }
+  if (!strcmp(cmd, "J4CAL")) {                           // J4CAL <orta_us> <min_derece> <max_derece>
+    if (!J4_ENABLED) { reply(false, "NO_J4"); return; }
+    if (n != 3 || arg[0] < J4_CENTER_MIN || arg[0] > J4_CENTER_MAX || arg[1] < J4_MIN_DEG || arg[2] > J4_MAX_DEG ||
+        arg[2] - arg[1] < J4_SPAN_MIN_DEG) { reply(false, "ARGS"); return; }
+    if (j4On) { reply(false, "J4_ACTIVE"); return; }     // tutarken orta nokta değişirse bilek sıçrardı
+    j4CenterUs = arg[0]; j4Min = arg[1]; j4Max = arg[2];
+    reply(true, "J4CAL"); return;
+  }
   if (!strcmp(cmd, "GRIPCAL")) {                         // GRIPCAL <kapalı_us> <açık_us>
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
     if (n != 2 || arg[0] < GRIPPER_US_MIN || arg[0] > GRIPPER_US_MAX || arg[1] < GRIPPER_US_MIN ||
@@ -617,6 +697,11 @@ static void handleLine(char* line) {
     for (int i = 0; i < 3; i++) st[i]->setCurrentPosition(n == 3 ? degToSteps(i, arg[i]) : 0);
     homed = true; state = ST_READY; reply(true, "ZERO"); return;
   }
+  if (J4_ENABLED && !strcmp(cmd, "JOG") && n >= 2 && arg[0] == 4) {   // J4: servo, EN/referans gerekmez
+    if (!j4On) { reply(false, "J4_RELEASED"); return; }    // konum bilinmeden jog yok: önce J4 <açı>
+    j4Jog(arg[1], n >= 3 ? (uint32_t)constrain(arg[2], 0.0f, (float)JOG_TTL_MAX_MS) : JOG_TTL_DEFAULT, now);
+    return;
+  }
   if (!strcmp(cmd, "JOG") && n >= 2) {
     int j = (int)arg[0] - 1;
     if (j < 0 || j > 2) { reply(false, "JOINT"); return; }
@@ -642,6 +727,12 @@ static void handleLine(char* line) {
         (n == 2 && !(arg[1] >= GRIPPER_SPEED_MIN_PCT_S && arg[1] <= GRIPPER_SPEED_PCT_S))) { reply(false, "ARGS"); return; }
     gripperSet(arg[0], n == 2 ? arg[1] : GRIPPER_SPEED_PCT_S); reply(true, "GRIP"); return;
   }
+  if (!strcmp(cmd, "J4")) {                              // J4 <açı °> [hız °/s]: bilek dönüşü (roll)
+    if (!J4_ENABLED) { reply(false, "NO_J4"); return; }
+    if (n < 1 || n > 2 || (n == 2 && !(arg[1] >= J4_VEL_MIN_DEG_S && arg[1] <= J4_MAX_VEL_DEG_S))) { reply(false, "ARGS"); return; }
+    if (arg[0] < j4Min || arg[0] > j4Max) { reply(false, "SOFT_LIMIT"); return; }
+    j4Set(arg[0], n == 2 ? arg[1] : J4_MAX_VEL_DEG_S); reply(true, "J4"); return;
+  }
   reply(false, "UNKNOWN");
 }
 
@@ -659,19 +750,19 @@ static void readSerial() {
   }
 }
 
-// T,ms,durum,j1,j2,j3,en,homed,speed[,gripper_%,gripper_durum]  (son ikisi yalnızca gripper'lı derlemede;
-// gripper_% -1 = bilinmiyor, durum R serbest / M gidiyor / H tutuyor)
+// T,ms,durum,j1,j2,j3,en,homed,speed[,gripper_%,gripper_durum[,j4_derece,j4_durum]]
+// Gripper alanları gripper'lı ya da J4'lü derlemede gelir (gripper yoksa "-1,N"); J4 alanları yalnızca J4'lü
+// derlemede. gripper_% -1 = bilinmiyor; durum R serbest / M gidiyor / H tutuyor / N gripper yok.
+// j4_derece serbestken (R) anlamsızdır (0 yazılır).
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
-  if (GRIPPER_ENABLED) {
-    Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u,%ld,%c\n", (unsigned long)now, STATE_NAME[state],
-                  stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct,
-                  gripOn ? (long)lroundf(gripPos) : -1L, gripState());
-    return;
-  }
-  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u\n", (unsigned long)now, STATE_NAME[state],
+  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u", (unsigned long)now, STATE_NAME[state],
                 stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
+  if (GRIPPER_ENABLED) Serial.printf(",%ld,%c", gripOn ? (long)lroundf(gripPos) : -1L, gripState());
+  else if (J4_ENABLED) Serial.printf(",-1,N");
+  if (J4_ENABLED) Serial.printf(",%.1f,%c", j4On ? j4Pos : 0.0f, j4State());
+  Serial.printf("\n");
 }
 
 void setup() {
@@ -685,6 +776,7 @@ void setup() {
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
   grip_hw::begin();                                                      // gripper'sız derlemede boş
+  j4_hw::begin();                                                        // J4'süz derlemede boş
   analogReadResolution(12);
   joyCenter = analogRead(JOY_Y);
 
@@ -712,7 +804,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.11" BOOT_TAG GRIP_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.12" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -734,6 +826,7 @@ void loop() {
   limitService();
   idleService(now);
   gripperService(now);
+  j4Service(now);
 
   if (!latched()) {
     bool running = anyRunning();

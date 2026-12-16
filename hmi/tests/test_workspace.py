@@ -69,7 +69,7 @@ def _corner_speed(m, plan, corner_xyz):
 
 
 def test_blend_does_not_stop_at_corner_and_is_faster():
-    m = KinematicModel()
+    m = KinematicModel(l3=190)                         # köşe START etrafında sabit sayılarla seçildi
     p0 = m.tcp(START)
     c = p0 + np.array([0.0, 90.0, 0.0])
     t2 = c + np.array([0.0, 0.0, -90.0])

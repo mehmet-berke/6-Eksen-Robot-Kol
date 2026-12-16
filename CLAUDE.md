@@ -6,13 +6,13 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (16 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.11, yaklaşık 500 test geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.0, firmware fw0.12, yaklaşık 540 test geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında J4 kartı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
 - **Şu anki aşama:** Aşama 0 (ölçü ve MOCK) ve Aşama 2 (parça temini) paralel.
 - **Kullanıcıdan beklenen:**
-  1. J3 ekseni → uç (TCP) mesafesi ve yanal ofset. Tasarımın son STEP dosyası gelirse ikisi de dosyadan çıkarılır.
+  1. Yanal ofset. Uç mesafesi `Montaj1.STEP`'ten alındı (l3 = 333.5 mm); montajda J2→uç arasında ~28 mm yana kaçıklık görünüyor, Kalibrasyon sihirbazıyla ölçülmeli.
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
@@ -132,6 +132,15 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
 - [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
 
+**16 Aralık 2026: J4 bilek servosu ve sade gripper modeli (fw0.12 / HMI v1.10.0)**
+- [x] Kullanıcı isteği: gripper'ı döndüren MG996R (J4) arayüze ve firmware'e. Sinyal **GPIO16**, sınır **±90°** (180° dönüş, Ayarlar'dan daraltılır). Eksen `Montaj1.STEP`'ten: J4 ön kol ekseni etrafında döner (roll), uç bu eksen üzerinde; kol 3R kalır, yalnız `l3` değişir.
+- [x] `l3` 190 → **333.5 mm**: J3 ekseninden J4 kaplin ucuna 256.5 mm (montaj) + gripper tabanı 42 + çene 35 mm (kullanıcının ölçüleri). Montajda ~28 mm yanal kaçıklık var; varsayılan 0 bırakıldı, kalibrasyonla ölçülecek.
+- [x] Firmware: `j4.h` (LEDC kanal 1, 50 Hz), `J4`, `J4OFF`, `J4CAL`, `JOG 4`; hız sınırı 60 °/s (hız çarpanıyla); STOP/E-STOP/`EN 0`/HB kaybı J4'ü bulunduğu açıda tutar; açılışta serbest. Telemetriye iki alan. Varsayılan firmware değişmedi (`ERR NO_J4`).
+- [x] `esp32dev-gripper` profili artık J4'ü de sürer: "Bilek ve gripper (J4 GPIO16, gripper GPIO22)".
+- [x] HMI: Kontrol'de **J4 · Bilek** kartı (kaydırıcı, −/+ jog, 0°, Bırak), Ayarlar'da J4 kartı (orta darbe µs, min/max), 3B görünümde J4 yuvası ve **sade gripper** (taban 50×32×42, iki çene 35×15×5 mm; açıklık telemetriden, J4 açısıyla döner). Gripper'ın gerçek modeli lisans gereği repoya konmadı.
+- [x] Uç 143.5 mm uzadığı için tork tahmini arttı (link kütlesi 0 ile): kol yatayken J2 ≈ 2.9 N·m, **J3 ≈ 1.27 N·m** (önce 0.72).
+- [x] 35 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu.
+
 **16 Aralık 2026: Gripper gerçek parçaya uyarlandı (fw0.11)**
 - [x] Parça: MakerWorld "Robotic gripper with MG90S" (kremayer-pinyon, tek MG90S). Kullanıcı Arduino Leonardo'da ölçtü: **40° tam açık, 180° tam kapalı**. Firmware kapalıyı **175°** alır (servo uçta zorlanmasın).
 - [x] Açı → darbe: 0° = 500 µs, 180° = 2400 µs (`Servo.attach(pin, 500, 2400)` ile aynı). Açık 922 µs, kapalı 2347 µs. `GRIPPER_OPEN_DEG` / `GRIPPER_CLOSED_DEG` derleme sabiti; Ayarlar > Gripper artık **derece** ister.
@@ -206,7 +215,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Prototip 1 kapsamı
 
-İlk prototip yalnızca J1–J3 (NEMA17 + TMC2209). Servolar (J4, J5, gripper) kapsam dışı. Firmware ve HMI 3 eksenli.
+İlk prototip yalnızca J1–J3 (NEMA17 + TMC2209). Servolar kapsam dışı; J4 bilek servosu ve gripper yine de `esp32dev-gripper` profilinde hazır (fw0.12). J5 yok. Kinematik 3R (J4 yalnız ucu döndürür).
 
 ## Repo yapısı
 
@@ -237,7 +246,7 @@ flowchart LR
 **Aşama 0: Ölçü ve MOCK denemesi** (donanım gerekmez)
 
 - [ ] (K) HMI'ı **MOCK** ile dene: home, eklem jog, XYZ jog, MoveL, program kaydet/oynat, E-STOP ve CLEAR FAULT.
-- [ ] (K) J3 ekseninden uca (TCP) mesafeyi ölç (`l3`, şu an tahmini 190 mm).
+- [x] (C) J3 ekseninden uca (TCP) mesafe `Montaj1.STEP` ve gripper ölçülerinden: `l3` = 333.5 mm (16 Aralık). (K) Gerçek kolda cetvelle doğrula.
 - [ ] (K) Yanal ofseti ölç (`lateral`, şu an 0): kol dikken ucun taban ekseninden yana kaçıklığı, kol ileri bakarken sol +.
 - [ ] (K) İki değeri Ayarlar'a gir ve bildir (ya da Kalibrasyon sayfasının 4. adımını kullan: dik duruşta uç yüksekliğini ve yana kaçıklığı girince ikisini kendisi yazar). (C) Paketle gelen `robot_config.json` değerlerini güncelle.
 - **Bitti ölçütü:** MOCK'ta bir program baştan sona çalışıyor, iki ölçü girilmiş.
@@ -307,9 +316,11 @@ flowchart LR
 
 - [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
-- [ ] (C) Firmware: bilek servo çıkışları (GPIO16/17), hız sınırlı hareket, E-STOP'ta güvenli duruş. Gripper servosu (GPIO22) fw0.11'de hazır.
+- [x] (C) Firmware: J4 servo çıkışı (GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO22) fw0.11'de hazır.
+- [ ] (C) Firmware: J5 (GPIO17), eksen sayısı kesinleşirse.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
-- [ ] (C) HMI: servo eklemleri. (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
+- [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
+- [ ] (C) HMI: program adımına J4 açısı.
 - [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
 - [ ] (C) Pick-and-place: nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`; yaklaşma ve uzaklaşma mesafesi. Bağlantı kabloyla, Wi-Fi yok.
 - **Bitti ölçütü:** bir parçayı 20 kez arka arkaya alıp bırakıyor.
@@ -511,7 +522,7 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | Joystick X / Y / SW | 34 / 35 / 32 (X henüz kullanılmıyor) |
 | Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
 
-Sonraki prototip için öneri: Servo J4 / J5 = 16 / 17. **Gripper servo sinyali = 22** (fw0.11, yalnız `esp32dev-gripper` profilinde sürülür).
+**J4 bilek servosu (MG996R) sinyali = 16** (fw0.12), **gripper servo sinyali = 22** (fw0.11); ikisi de yalnız `esp32dev-gripper` profilinde sürülür. J5 için öneri: 17.
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -567,7 +578,7 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-joystick -t upload` | Joystick GPIO34/35/32'ye bağlandıktan sonra |
 | `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
-| `pio run -e esp32dev-gripper -t upload` | **Gripper (servo, GPIO22):** varsayılanla aynı, ek olarak servo gripper sürülür (aşağıda "Gripper") |
+| `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO16) ve servo gripper (GPIO22) sürülür (aşağıda "Gripper" ve "J4") |
 | `pio device monitor` | Seri ekran, 115200 |
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
@@ -635,15 +646,19 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 | `TRUN` | Yüklenen yörüngeyi denetle ve başlat |
 | `MOVEJ a1 a2 a3` | Derece hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
-| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed`; gripper'lı derlemede sonuna `,grip,gstate` |
+| `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed`; gripper'lı derlemede sonuna `,grip,gstate`; J4'lü derlemede ayrıca `,j4,j4state` (gripper yoksa `-1,N` önce gelir; j4state `R` serbest / `M` dönüyor / `H` tutuyor) |
 | `GRIP p [v]` | Gripper açıklığı %0 (kapalı)–%100 (açık); `v` isteğe bağlı hız 5–100 %/s; kapanırken son %20'de en fazla 25 %/s; kilitliyken `ERR LATCHED` (fw0.11) |
 | `GRIPHOLD` | Gripper'ı bulunduğu açıklıkta dondur (nesneyi ezmeden tut); serbestse etkisiz |
 | `GRIPOFF` | Gripper servosuna darbeyi kes (serbest); kilitliyken de çalışır |
 | `GRIPCAL c o` | Kapalı/açık darbe µs (500–2400, fark ≥ 200; ters takılan servo için c > o olabilir). Yalnız gripper serbestken, yoksa `ERR GRIP_ACTIVE` |
+| `J4 a [v]` | J4 bilek açısı (derece, sınır içinde; dışında `ERR SOFT_LIMIT`); `v` isteğe bağlı hız 1–60 °/s, hız çarpanıyla ölçeklenir; kilitliyken `ERR LATCHED` (fw0.12) |
+| `JOG 4 v [ttl]` | J4 jog (v = -1..1, yanıt yok); J4 serbestse `ERR J4_RELEASED` (önce `J4 a`) |
+| `J4OFF` | J4 servosuna darbeyi kes (serbest); kilitliyken de çalışır |
+| `J4CAL c min max` | Orta darbe µs (1200–1800) ve açı sınırları (−90..90, aralık ≥ 10°). Yalnız J4 serbestken, yoksa `ERR J4_ACTIVE` |
 
 Alarm kodları ve kullanıcıya gösterilen Türkçe karşılıkları `hmi/robot_hmi/faults.py` içindedir (tek kaynak): `E101 ESTOP`, `E201 SOFT_LIMIT_TRIP`, `E301 FAULT_COMM_TIMEOUT`, `E302 LINK_LOST`, `E303 DEVICE_RESET`, `E401 STEPPER_INIT`, `E402 DRIVER_FAULT`, `E403 MOTION_TIMEOUT`, `E404 STEP_MISMATCH`, `E501 HMI_FAULT`; uyarılar `W101 POWER_LOSS`, `W201 HOME_LOST`, `W202 LIMIT_NEAR`.
 
-Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `NO_GRIPPER`, `GRIP_ACTIVE`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
+Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, `SOFT_LIMIT`, `BUSY`, `JOINT`, `ARGS`, `LINE_TOO_LONG`, `TRAJ_DATA`, `TRAJ_START`, `TRAJ_SPEED`, `NO_GRIPPER`, `GRIP_ACTIVE`, `NO_J4`, `J4_ACTIVE`, `J4_RELEASED`, `UNKNOWN`). Alarmlar `ALARM ...`, uyarılar `WARN ...` satırı.
 
 ### Gripper (fw0.11; varsayılan derlemede kapalı)
 
@@ -652,7 +667,7 @@ Parça: **MG90S** servolu kremayer-pinyon gripper. Ölçülen açılar: 40° tam
 **Donanım gelince:**
 1. Servo beslemesini **ayrı 5 V regülatörden** ver, ESP32'nin 5 V'undan değil. GND'ler ortak.
 2. Sinyal kablosu **GPIO22**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
-3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Gripper (servo, GPIO22)". Seri ekranda `BOOT robot-kol fw0.11 gripper-servo` görünmeli.
+3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Bilek ve gripper". Seri ekranda `BOOT robot-kol fw0.12 gripper-servo j4-servo` görünmeli.
 4. Arayüz telemetriden gripper'ı tanır; Kontrol sayfasında **Gripper** kartı çıkar. Açılışta gripper **serbesttir** (darbe yok, servo oynamaz); ilk komutta servo hedefe kendi hızıyla gider.
 5. Ayarlar > **Gripper**: tam kapalı ve tam açık **açı** (varsayılan 175° / 40°); karşılık gelen darbe µs olarak yanında görünür. Uçta servo vınlıyorsa açıyı birkaç derece geri al. Ayar cihaza gripper **Bırak** ile serbestken gönderilir. Kalıcı yapmak için `-DGRIPPER_CLOSED_DEG=.. -DGRIPPER_OPEN_DEG=..`.
 6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s), yavaş bölge (%20, 25 %/s) ve açılar derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
@@ -664,6 +679,23 @@ Parça: **MG90S** servolu kremayer-pinyon gripper. Ölçülen açılar: 40° tam
 **Program:** `GRIPPER` adımı hedef açıklığı gönderir, gripper varıp tutana kadar (± %1) ve 0.3 s oturma süresi bekler; süre aşılırsa program durur. Gripper'sız cihazda gripper adımı olan program başlamaz.
 
 **Step motorlu gripper** gerekirse: `config.h`'da `GRIPPER_STEPPER` için yer ayrıldı (şimdilik derleme durur); `gripper.h`'a sürücü yazılır, protokol ve arayüz aynı kalır.
+
+### J4 bilek servosu (fw0.12; varsayılan derlemede kapalı)
+
+Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında döndürür (roll). Eksen ve boylar `Montaj1.STEP`'ten: J3 ekseninden J4 kaplin ucuna 256.5 mm. Açı → darbe: 0° = orta darbe (varsayılan 1500 µs), 2000/180 µs/°.
+
+**Donanım gelince:**
+1. Servo beslemesi gripper'la aynı **ayrı 5–6 V regülatörden** (MG996R kalkışta ~2.5 A çekebilir), GND'ler ortak.
+2. Sinyal kablosu **GPIO16**. Başka pin: `-DJ4_PIN=..`.
+3. Bilek ve gripper profilini yükle (yukarıda). Açılışta J4 **serbesttir**; ilk `J4` komutunda servo hedefe kendi hızıyla gider, sonra 60 °/s ile sınırlanır.
+4. Kontrol sayfası > **J4 · Bilek**: kaydırıcı (bırakınca gönderir), −/+ basılı tut jog, **0°**, **Bırak**. Ayarlar > **J4 · Bilek**: orta darbe ve min/max açı; J4 serbestken cihaza gönderilir, kalıcı yapmak için `-DJ4_MIN_DEG=.. -DJ4_MAX_DEG=..`.
+5. Sıfır: kaydırıcıyı 0°'ye al; gripper çeneleri yatay açılmıyorsa Ayarlar'dan orta darbeyi kaydır.
+
+**Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı J4'ü bulunduğu açıda **tutar** (yük düşmez). Kilitliyken `J4` reddedilir, `J4OFF` çalışır. Jog dead-man: tik gelmezse durur.
+
+**Kinematik:** uç J4 ekseninin üstünde olduğu için J4 TCP konumunu değiştirmez; kol 3R kalır. `l3` = 256.5 + gripper (taban 42 + çene 35) = **333.5 mm**. Program adımında J4 açısı henüz yok.
+
+**3B görünüm:** J4 yuvası silindir, gripper **sade model** (taban 50×32×42 mm, iki çene 35×15×5 mm, en geniş açıklık ~40 mm tahmini); J4 açısıyla döner, açıklık gripper telemetrisinden. Gerçek gripper modeli (MakerWorld) lisans gereği repoya konmadı.
 
 ### Kullanım akışı
 
@@ -852,7 +884,7 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 - **Çalışma hacmi** (`workspace.py`): kol düzleminde (r, z) ızgarası; bir hücre, iki dirsek duruşundan biri eklem limitleri içinde kalıyor ve dirsek+uç zemin payının üstündeyse erişilebilir. Tekillikten uzak alt küme ayrı maskede (MoveL/XYZ jog yalnız orada serbest). Hesap ~7 ms, arayüzde model değişince yenilenir. `check_program` aynı planlayıcılarla programı kuru kuruya yürütür ve sorunlu adımı sebebiyle döner.
 - **XYZ jog:** Jacobian ile eklem hızları, çizgiden sapma geri beslemeli; en fazla 60 mm/s.
 - Dirsek "yukarı/aşağı" geometrik: dirsek omuz→TCP doğrusunun üstündeyse "yukarı". Seçilen duruş mümkün değilse sessizce diğerine geçmez, sebebini söyler.
-- Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 190 (**öneri**), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
+- Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 333.5 (`Montaj1.STEP` + gripper ölçüleri, gerçek kolda doğrulanmalı), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
 - **Yasak bölge (keep-out) kutuları** (`collision.py`): `robot_config.json` içinde isteğe bağlı `obstacles` listesi, eksen hizalı kutular. Kol üç kapsül: taban kolonu (yarıçap 55 mm), üst kol ve ön kol (30 mm) — bu kalınlıklar **yazılım tercihi**, tasarım bitince ölçülecek. Örnek:
 
 ```json
@@ -911,6 +943,12 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.10.0 / fw0.12 — 16 Aralık 2026**
+- J4 bilek servosu (MG996R, GPIO16, ±90°): Kontrol ve Ayarlar'da J4 kartı, `J4`/`J4OFF`/`J4CAL`/`JOG 4`, telemetride J4.
+- 3B görünümde J4 yuvası ve sade gripper; uç boyu `l3` = 333.5 mm.
+- Firmware yükleme: "Bilek ve gripper" profili.
+- 35 yeni test.
 
 **HMI v1.9.0 — 13 Aralık 2026**
 - Ekranda ve güncelleme karşılaştırmasında tam derleme sürümü (`1.9.0.N`); "hep 1.8 görünüyor" hatası giderildi.

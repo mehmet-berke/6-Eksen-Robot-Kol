@@ -345,7 +345,9 @@ def test_estop_during_program_stops_everything(rig, fw_exe):
     ("-DJOYSTICK_ENABLED=true",),                              # env:esp32dev-joystick
     ("-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),    # env:esp32dev-estop-joystick
     ("-DIDLE_RELEASE_MS=2000",),                               # env:esp32dev-akim-test
-    ("-DGRIPPER_TYPE=1",),                                     # env:esp32dev-gripper
+    ("-DGRIPPER_TYPE=1", "-DJ4_SERVO=1"),                      # env:esp32dev-gripper (bilek ve gripper)
+    ("-DGRIPPER_TYPE=1",),                                     # yalnız gripper
+    ("-DJ4_SERVO=1",),                                         # yalnız J4
     ("-DGRIPPER_TYPE=1", "-DHW_ESTOP_ENABLED=true", "-DJOYSTICK_ENABLED=true"),   # gripper + diğer donanım
     # env:esp32dev-diag — pinler config.h'de yazılır; buradaki değerler yalnızca derleme testi için
     ("-DDRIVER_DIAG_ENABLED=true", "-DDIAG_PINS={16,17,22}"),
@@ -368,7 +370,8 @@ def test_platformio_profiles_match_build_flags():
         assert m and flag in m.group(1), env
     h = open(os.path.join(FW, "src", "config.h"), encoding="utf-8").read()
     for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED", "DRIVER_DIAG_ENABLED", "DIAG_PINS", "IDLE_RELEASE_MS",
-                 "GRIPPER_TYPE", "GRIPPER_PIN", "GRIPPER_CLOSED_DEG", "GRIPPER_OPEN_DEG", "GRIPPER_SPEED_PCT_S"):  # -D ile ezilebilir
+                 "GRIPPER_TYPE", "GRIPPER_PIN", "GRIPPER_CLOSED_DEG", "GRIPPER_OPEN_DEG", "GRIPPER_SPEED_PCT_S",
+                 "J4_SERVO", "J4_PIN", "J4_MIN_DEG", "J4_MAX_DEG", "J4_MAX_VEL_DEG_S"):  # -D ile ezilebilir
         assert f"#ifndef {name}" in h, name
 
 
