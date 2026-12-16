@@ -139,7 +139,8 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] `esp32dev-gripper` profili artık J4'ü de sürer: "Bilek ve gripper (J4 GPIO16, gripper GPIO22)".
 - [x] HMI: Kontrol'de **J4 · Bilek** kartı (kaydırıcı, −/+ jog, 0°, Bırak), Ayarlar'da J4 kartı (orta darbe µs, min/max), 3B görünümde J4 yuvası ve **sade gripper** (taban 50×32×42, iki çene 35×15×5 mm; açıklık telemetriden, J4 açısıyla döner). Gripper'ın gerçek modeli lisans gereği repoya konmadı.
 - [x] Uç 143.5 mm uzadığı için tork tahmini arttı (link kütlesi 0 ile): kol yatayken J2 ≈ 2.9 N·m, **J3 ≈ 1.27 N·m** (önce 0.72).
-- [x] 35 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu.
+- [x] Program'a **J4 adımı** (Program > Bilek J4; dosya şeması v4), süre tahmini ve önizleme J4'ü sayar.
+- [x] 45 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu ve IK, program adımı; gerçek firmware koduyla al-çevir-bırak programı ve J4 adımında E-STOP. 5 arayüz testi (`test_ui.py`): J4 kartı, Ayarlar, Program adımı, 3B takım.
 
 **16 Aralık 2026: Gripper gerçek parçaya uyarlandı (fw0.11)**
 - [x] Parça: MakerWorld "Robotic gripper with MG90S" (kremayer-pinyon, tek MG90S). Kullanıcı Arduino Leonardo'da ölçtü: **40° tam açık, 180° tam kapalı**. Firmware kapalıyı **175°** alır (servo uçta zorlanmasın).
@@ -320,7 +321,7 @@ flowchart LR
 - [ ] (C) Firmware: J5 (GPIO17), eksen sayısı kesinleşirse.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
-- [ ] (C) HMI: program adımına J4 açısı.
+- [x] (C) HMI: program adımına J4 açısı (`J4` adımı, şema v4).
 - [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
 - [ ] (C) Pick-and-place: nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`; yaklaşma ve uzaklaşma mesafesi. Bağlantı kabloyla, Wi-Fi yok.
 - **Bitti ölçütü:** bir parçayı 20 kez arka arkaya alıp bırakıyor.
@@ -693,7 +694,9 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 
 **Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı J4'ü bulunduğu açıda **tutar** (yük düşmez). Kilitliyken `J4` reddedilir, `J4OFF` çalışır. Jog dead-man: tik gelmezse durur.
 
-**Kinematik:** uç J4 ekseninin üstünde olduğu için J4 TCP konumunu değiştirmez; kol 3R kalır. `l3` = 256.5 + gripper (taban 42 + çene 35) = **333.5 mm**. Program adımında J4 açısı henüz yok.
+**Kinematik:** uç J4 ekseninin üstünde olduğu için J4 TCP konumunu değiştirmez; kol 3R kalır. `l3` = 256.5 + gripper (taban 42 + çene 35) = **333.5 mm**. 
+
+**Program:** `J4` adımı (Program > **Bilek J4**: bileğin şu anki açısını kaydeder) hedef açıyı gönderir, J4 varıp tutana kadar (± 1°) ve 0.3 s oturma süresi bekler; süre aşılırsa ya da açı Ayarlar'daki sınırın dışındaysa program durur. J4 adımı olan dosya `schema_version` 4 yazılır (eski arayüz reddeder, sessizce atlamaz). J4'süz cihazda program başlamaz.
 
 **3B görünüm:** J4 yuvası silindir, gripper **sade model** (taban 50×32×42 mm, iki çene 35×15×5 mm, en geniş açıklık ~40 mm tahmini); J4 açısıyla döner, açıklık gripper telemetrisinden. Gerçek gripper modeli (MakerWorld) lisans gereği repoya konmadı.
 
@@ -947,8 +950,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 **HMI v1.10.0 / fw0.12 — 16 Aralık 2026**
 - J4 bilek servosu (MG996R, GPIO16, ±90°): Kontrol ve Ayarlar'da J4 kartı, `J4`/`J4OFF`/`J4CAL`/`JOG 4`, telemetride J4.
 - 3B görünümde J4 yuvası ve sade gripper; uç boyu `l3` = 333.5 mm.
+- Program'a J4 adımı (dosya şeması v4).
 - Firmware yükleme: "Bilek ve gripper" profili.
-- 35 yeni test.
+- 50 yeni test.
 
 **HMI v1.9.0 — 13 Aralık 2026**
 - Ekranda ve güncelleme karşılaştırmasında tam derleme sürümü (`1.9.0.N`); "hep 1.8 görünüyor" hatası giderildi.

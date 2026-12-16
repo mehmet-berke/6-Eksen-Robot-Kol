@@ -167,9 +167,10 @@ def check_program(m: KinematicModel, steps: Sequence, start_angles: Sequence[flo
 def program_duration(m: KinematicModel, steps: Sequence, start_angles: Sequence[float],
                      speed_pct: int) -> float:
     """Programın tahmini süresi (sn): MOVE_L/zincir planından, MOVE_J için yamuk profil tahmini."""
-    from .program import estimate_move_time
+    from .program import estimate_move_time, j4_step_time
     total = 0.0
     cur = list(start_angles)
+    j4 = None                                          # J4 başta bilinmiyor: ilk J4 adımı en kötü durum
     i, n = 0, len(steps)
     while i < n:
         st = steps[i]
@@ -179,6 +180,11 @@ def program_duration(m: KinematicModel, steps: Sequence, start_angles: Sequence[
             continue
         if st.type == "GRIPPER":
             total += GRIPPER_STEP_S                    # en kötü durum: tam strok + oturma payı
+            i += 1
+            continue
+        if st.type == "J4":
+            total += j4_step_time(j4, st.j4, speed_pct)
+            j4 = st.j4
             i += 1
             continue
         if st.type not in MOVE_TYPES or not st.angles:

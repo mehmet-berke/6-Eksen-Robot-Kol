@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFi
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ...config import BLEND_MAX_FRAC, JOINTS, data_dir
+from ...config import BLEND_MAX_FRAC, J4_MAX_DEG, J4_MIN_DEG, JOINTS, data_dir
 from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
 from ...collision import program_preview
 from ...workspace import check_program, program_duration
@@ -21,7 +21,7 @@ from ..widgets import Card, empty_state, hsep, label, set_role
 from .base import Ctx, Page
 
 MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
-TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle", "GRIPPER": "Gripper"}
+TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle", "GRIPPER": "Gripper", "J4": "Bilek J4"}
 
 
 def _btn(text, icon=None, obj="", tip=""):
@@ -51,7 +51,7 @@ class ProgramPage(Page):
         self._loading = False          # _on_select alanları doldururken kirli işareti çıkmasın
         self._ed_dirty = False
 
-        h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT / GRIPPER).")
+        h = self.header("Program", "Noktaları öğretin, sıralayın, kaydedin ve çalıştırın (MOVE_J / MOVE_L / WAIT / GRIPPER / J4).")
         self.b_undo = _btn("", "undo", tip="Geri al  (Ctrl+Z)")
         self.b_undo.clicked.connect(self.undo)
         self.b_redo = _btn("", "redo", tip="Yinele  (Ctrl+Y)")
@@ -105,13 +105,16 @@ class ProgramPage(Page):
         self.b_grip = _btn("Gripper", "plus", tip="Gripper adımı ekler: gripper'ın şu anki açıklığını kaydeder "
                                                   "(Kontrol > Gripper > Tut ile nesneyi kavratıp ekleyin)")
         self.b_grip.clicked.connect(self._add_gripper_step)
+        self.b_j4 = _btn("Bilek J4", "plus", tip="J4 adımı ekler: bileğin şu anki açısını kaydeder "
+                                                 "(Kontrol > J4 · Bilek ile döndürüp ekleyin)")
+        self.b_j4.clicked.connect(self._add_j4_step)
         self.b_up = _btn("", "up", tip="Yukarı taşı")
         self.b_up.clicked.connect(lambda: self._move_sel(-1))
         self.b_down = _btn("", "down", tip="Aşağı taşı")
         self.b_down.clicked.connect(lambda: self._move_sel(+1))
         self.b_del = _btn("", "trash", tip="Sil")
         self.b_del.clicked.connect(self._delete_sel)
-        for b in (self.b_teach, self.b_wait, self.b_grip):
+        for b in (self.b_teach, self.b_wait, self.b_grip, self.b_j4):
             tb.addWidget(b)
         tb.addStretch(1)
         for b in (self.b_up, self.b_down, self.b_del):
@@ -256,9 +259,39 @@ class ProgramPage(Page):
         g3.addLayout(quick, 2, 1)
         g3.addWidget(b_apply3, 3, 1)
         self.editor.addWidget(gt)
+        # J4 düzenleyici (bilek açısı, °)
+        jt = QWidget()
+        g4 = QGridLayout(jt)
+        g4.setContentsMargins(0, 0, 0, 0)
+        self.j_name = QLineEdit()
+        self.j_deg = QDoubleSpinBox()
+        self.j_deg.setRange(J4_MIN_DEG, J4_MAX_DEG)
+        self.j_deg.setDecimals(1)
+        self.j_deg.setSuffix(" °")
+        self.j_deg.setSingleStep(5)
+        b_j0 = _btn("0°")
+        b_j0.clicked.connect(lambda: self.j_deg.setValue(0))
+        b_jnow = _btn("Şu anki")
+        b_jnow.setToolTip("Bileğin şu anki açısını al")
+        b_jnow.clicked.connect(self._j4_from_device)
+        b_apply4 = _btn("Uygula", "check")
+        b_apply4.clicked.connect(self._apply_edit)
+        quick4 = QHBoxLayout()
+        quick4.setSpacing(theme.SPACE_2)
+        quick4.addWidget(b_j0)
+        quick4.addWidget(b_jnow)
+        quick4.addStretch(1)
+        g4.addWidget(label("Ad", "dim"), 0, 0)
+        g4.addWidget(self.j_name, 0, 1)
+        g4.addWidget(label("Açı", "dim"), 1, 0)
+        g4.addWidget(self.j_deg, 1, 1)
+        g4.addLayout(quick4, 2, 1)
+        g4.addWidget(b_apply4, 3, 1)
+        self.editor.addWidget(jt)
         ed.body.addWidget(self.editor)
         self.ed_card = ed
-        for wdg in [self.e_name, self.e_blend, self.w_name, self.w_sec, self.g_name, self.g_pct] + self.e_ang:
+        for wdg in [self.e_name, self.e_blend, self.w_name, self.w_sec, self.g_name, self.g_pct,
+                    self.j_name, self.j_deg] + self.e_ang:
             sig = getattr(wdg, "textEdited", None) or wdg.valueChanged
             sig.connect(self._mark_editor_dirty)
         rl.addWidget(ed)
@@ -418,6 +451,21 @@ class ProgramPage(Page):
         else:
             self._insert(Step("GRIPPER", "Aç" if pos >= 100 else "Kapat" if pos <= 0 else "Tut", grip=float(pos)))
 
+    def _current_j4(self):
+        s = self.ctx.store.snapshot()
+        return round(s.j4, 1) if (s.connected and s.has_j4 and s.j4 is not None) else None
+
+    def _add_j4_step(self):
+        deg = self._current_j4()
+        self._insert(Step("J4", "Bilek", j4=0.0 if deg is None else float(deg)))
+
+    def _j4_from_device(self):
+        deg = self._current_j4()
+        if deg is None:
+            self.ctx.notify("warn", "J4 açısı bilinmiyor: bağlanın ve J4'ü bir açıya gönderin")
+            return
+        self.j_deg.setValue(deg)
+
     def _grip_from_device(self):
         pos = self._current_grip()
         if pos is None:
@@ -472,6 +520,9 @@ class ProgramPage(Page):
             elif st.type == "GRIPPER":
                 st.name = self.g_name.text().strip() or st.name
                 st.grip = float(self.g_pct.value())
+            elif st.type == "J4":
+                st.name = self.j_name.text().strip() or st.name
+                st.j4 = round(float(self.j_deg.value()), 1)
             else:
                 st.name = self.w_name.text().strip() or st.name
                 st.seconds = self.w_sec.value()
@@ -570,6 +621,11 @@ class ProgramPage(Page):
             self.editor.setCurrentIndex(3)
             self.g_name.setText(s.name)
             self.g_pct.setValue(s.grip)
+            self.viewer.set_ghost(None)
+        elif s.type == "J4":
+            self.editor.setCurrentIndex(4)
+            self.j_name.setText(s.name)
+            self.j_deg.setValue(s.j4)
             self.viewer.set_ghost(None)
         else:
             self.editor.setCurrentIndex(2)
@@ -673,7 +729,7 @@ class ProgramPage(Page):
         self.b_pause.setText("Devam" if state == "PAUSED" else "Duraklat")
         self.b_pause.setIcon(icons.icon("play" if state == "PAUSED" else "pause", theme.TEXT_DIM))
         self.b_abort.setEnabled(active)
-        for b in (self.b_wait, self.b_grip, self.b_up, self.b_down, self.b_del):
+        for b in (self.b_wait, self.b_grip, self.b_j4, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not active)
         self.b_check.setEnabled(not active and bool(self.program.steps))
         self.b_preview.setEnabled(bool(self.program.steps) or self.viewer.preview_active)

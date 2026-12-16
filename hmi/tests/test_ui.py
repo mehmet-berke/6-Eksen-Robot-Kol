@@ -694,3 +694,123 @@ def test_settings_gripper_calibration_saved(app, win):
     w.settings.sp_grip_closed.setValue(GRIPPER_CLOSED_DEG)
     w.settings.sp_grip_open.setValue(GRIPPER_OPEN_DEG)
     w.settings._grip_apply()
+
+
+# ------------------------------------------------------------------ J4 bilek (fw0.12)
+def test_j4_card_drives_mock_j4(app, win):
+    w = win
+    s = w.store.snapshot
+    card = w.control.j4_card
+    assert not card.isVisible()
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().has_j4 and card.isVisible()), "MOCK J4'ü kart göstermedi"
+    assert s().j4 is None and s().j4_state == "R"                       # açılışta serbest
+    assert (w.control.j4_slider.minimum(), w.control.j4_slider.maximum()) == (-90, 90)
+    assert not w.control.btn_j4_plus.isEnabled()                        # konum bilinmeden jog yok
+    w.control.j4_slider.setValue(30)                                    # klavye/tık adımı hemen gider
+    assert pump(app, 3, lambda: s().j4 == 30 and s().j4_state == "H")
+    assert pump(app, 2, lambda: w.control.btn_j4_plus.isEnabled())
+    QTest.mousePress(w.control.btn_j4_plus, Qt.LeftButton)               # basılı tut: artı yönde döner
+    pump(app, 0.6)
+    QTest.mouseRelease(w.control.btn_j4_plus, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().j4_state == "H")
+    held = s().j4
+    assert 30 < held <= 90
+    pump(app, 0.4)
+    assert s().j4 == held                                               # dead-man: bırakınca durdu
+    QTest.mouseClick(w.control.btn_j4_zero, Qt.LeftButton)
+    assert pump(app, 4, lambda: s().j4 == 0 and s().j4_state == "H")
+    assert pump(app, 1, lambda: w.control.j4_slider.value() == 0)
+    w.control.j4_slider.setValue(-45)
+    pump(app, 0.2)
+    key(w, Qt.Key_Escape)                                               # E-STOP: J4 bulunduğu açıda tutar
+    assert pump(app, 2, lambda: s().fsm == "ESTOP")
+    pump(app, 0.3)
+    frozen = s().j4
+    pump(app, 0.4)
+    assert s().j4 == frozen and s().j4_state == "H"
+    assert not w.control.j4_slider.isEnabled() and w.control.btn_j4_off.isEnabled()
+    QTest.mouseClick(w.control.btn_j4_off, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().j4_state == "R" and s().j4 is None)
+    QTest.mouseClick(w.btn_clear, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().fsm == "READY")
+
+
+def test_j4_card_hidden_without_j4(app, win, monkeypatch):
+    from robot_hmi.transport import MockRobotTransport
+    from robot_hmi.ui import main_window
+
+    class GripperOnly(MockRobotTransport):
+        def __init__(self, *a, **k):
+            super().__init__(gripper=True)
+
+    monkeypatch.setattr(main_window, "MockRobotTransport", GripperOnly)
+    w = win
+    bring_up(app, w)
+    pump(app, 0.3)
+    assert w.store.snapshot().has_gripper and not w.store.snapshot().has_j4
+    assert not w.control.j4_card.isVisible()
+    assert not w.ctl.j4_move(10).ok
+
+
+def test_settings_j4_calibration_saved(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    assert pump(app, 2, lambda: s().has_j4)
+    w._goto(w.pages.index(w.settings))
+    st = w.settings
+    assert (st.sp_j4_center.value(), st.sp_j4_min.value(), st.sp_j4_max.value()) == (1500, -90, 90)
+    st.sp_j4_center.setValue(1520)
+    st.sp_j4_min.setValue(-60)
+    st.sp_j4_max.setValue(75)
+    st._j4_apply()
+    assert w.ctl.j4_cal == (1520, -60, 75) and w.ctl.j4_limits == (-60.0, 75.0)
+    m = w.mock_transport()
+    assert m is not None and pump(app, 2, lambda: m._j4_center == 1520)
+    w._goto(0)
+    assert pump(app, 2, lambda: (w.control.j4_slider.minimum(), w.control.j4_slider.maximum()) == (-60, 75))
+    assert not w.ctl.j4_move(80).ok                                     # yeni sınırın dışı
+    st.sp_j4_center.setValue(1500)
+    st.sp_j4_min.setValue(-90)
+    st.sp_j4_max.setValue(90)
+    st._j4_apply()
+
+
+def test_program_j4_step_edit_and_run(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    w._goto(1)
+    p = w.program
+    QTest.mouseClick(p.b_j4, Qt.LeftButton)                            # J4 serbest: varsayılan 0°
+    assert [st.type for st in p.program.steps] == ["J4"] and p.program.steps[0].j4 == 0
+    p.table.selectRow(0)
+    pump(app, 0.05)
+    assert p.editor.currentIndex() == 4
+    p.j_deg.setValue(40)
+    p._apply_edit()
+    assert p.program.steps[0].j4 == 40 and "Bilek J4 +40.0°" in p.table.item(0, 3).text()
+    click_until(app, p.b_run, lambda: w.ctl.runner.active, msg="Çalıştır")
+    assert pump(app, 8, lambda: not w.ctl.runner.active)
+    assert w.ctl.runner.cycles == 1 and s().j4 == 40
+    assert pump(app, 2, lambda: p.b_j4.isEnabled())
+    p.table.selectRow(0)
+    QTest.mouseClick(p.b_j4, Qt.LeftButton)                            # öğretme: şu anki açı
+    assert len(p.program.steps) == 2 and p.program.steps[1].j4 == 40
+
+
+def test_viewer_tool_follows_j4_and_gripper(app, win):
+    w = win
+    s = w.store.snapshot
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().has_j4)
+    w.control.j4_slider.setValue(60)
+    assert pump(app, 3, lambda: s().j4 == 60)
+    v = w.control.viewer
+    assert pump(app, 2, lambda: abs(v._j4 - 60) < 1e-6)
+    img = v.grab()
+    assert not img.isNull()

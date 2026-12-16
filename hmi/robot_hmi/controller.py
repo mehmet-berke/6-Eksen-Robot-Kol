@@ -94,7 +94,7 @@ class RobotController:
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
-                                    gripper=self._gripper_internal)
+                                    gripper=self._gripper_internal, j4=self._j4_internal)
         self.grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)   # servo darbesi (µs): kapalı, açık
         self.j4_cal = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)   # J4: orta darbe (µs), sınırlar (°)
         self._tx = TxQueue()
@@ -342,6 +342,10 @@ class RobotController:
         """J4'ü açıya götür (°, 0 = servo ortası). speed °/s (yoksa firmware en yüksek hızı, SPEED çarpanıyla)."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        return self._j4_internal(deg, speed)
+
+    def _j4_internal(self, deg: float, speed: Optional[float] = None) -> Result:
+        """Program adımı ve Kontrol kartı için ortak J4 gönderimi (güvenlik denetimiyle)."""
         r = self.validator.check_j4(self.store.snapshot(), deg, self.j4_limits)
         if r.ok:
             try:

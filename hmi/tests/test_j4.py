@@ -3,21 +3,25 @@
 J4 (MG996R, GPIO16) ön kol ekseni etrafında döner (roll). `-DJ4_SERVO=1` ile açılır; `esp32dev-gripper`
 profili ("Bilek ve gripper") gripper ile birlikte açar. Bkz. CLAUDE.md "J4".
 """
+import json
 import os
 import re
 import subprocess
 import time
 
+import numpy as np
 import pytest
 
 from robot_hmi import config, protocol as pr
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import KinematicModel
-from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
+from robot_hmi.program import Program, ProgramRunner, Step, _clone
+from robot_hmi.safety import Result
+from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotSnapshot, RobotStateStore
 from robot_hmi.transport import MockRobotTransport
 
 from .fwsim import FW, FirmwareSimTransport, build
-from .test_endtoend import _replies, texts
+from .test_endtoend import HOME, _replies, connect, texts
 from .test_firmware_sim import Run
 
 J4 = "-DJ4_SERVO=1"
@@ -331,3 +335,177 @@ def test_default_tcp_is_gripper_tip():
     assert KinematicModel().l3 == pytest.approx(config.J4_FLANGE_FROM_J3_MM + config.TOOL_LEN_MM)
     from robot_hmi.kinematics import load_model, BUNDLED_CONFIG
     assert load_model(BUNDLED_CONFIG).l3 == pytest.approx(333.5)
+
+
+def test_ik_roundtrip_with_gripper_tcp_and_lateral_offset():
+    """l3 = 333.5 ve ölçülecek ~28 mm yanal ofsetle FK -> IK tutarlı, limitler içinde."""
+    for m in (KinematicModel(), KinematicModel(lateral=28.0)):
+        rng = np.random.default_rng(7)
+        lo = np.array([j.min_deg for j in config.JOINTS]) + 8
+        hi = np.array([j.max_deg for j in config.JOINTS]) - 8
+        n = 0
+        for _ in range(300):
+            q = rng.uniform(lo, hi)
+            if abs(q[2]) < 8 or m.fk(q).elbow[2] < m.floor_z + m.clearance:
+                continue
+            t = m.tcp(q)
+            if t[2] < m.floor_z + m.clearance:
+                continue
+            r = m.ik_solve(t, q)
+            assert r.solution is not None, (q, r.reason)
+            assert np.linalg.norm(m.tcp(r.solution) - t) < 1e-6
+            n += 1
+        assert n > 100
+    assert KinematicModel().max_reach() == pytest.approx(246 + 333.5, abs=1e-6)
+
+
+# ------------------------------------------------------------------ program adımı
+def test_j4_step_schema_roundtrip(tmp_path):
+    p = Program("b", [Step("MOVE_J", "P1", angles=list(HOME)), Step("J4", "Bilek", j4=45.0),
+                      Step("GRIPPER", "Kapat", grip=0.0)])
+    d = json.loads(p.to_json())
+    assert d["schema_version"] == 4
+    assert d["steps"][1] == {"type": "J4", "name": "Bilek", "j4": 45.0}
+    path = str(tmp_path / "b.json")
+    p.save(path)
+    q = Program.load(path)
+    assert q.steps[1].j4 == 45.0 and q.steps[1].describe() == "Bilek J4 +45.0°"
+    assert _clone(q).steps[1].j4 == 45.0
+    # J4 adımı yoksa eski sürümlerin okuduğu şema yazılır
+    assert json.loads(Program("g", [Step("GRIPPER", grip=0.0)]).to_json())["schema_version"] == 3
+    assert json.loads(Program("w", [Step("WAIT", seconds=1)]).to_json())["schema_version"] == 2
+    with pytest.raises(ValueError):
+        Program.from_json(json.dumps({"schema_version": 5, "steps": []}))
+
+
+def test_j4_step_validation():
+    for bad in (-90.5, 91.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            Step("J4", "x", j4=bad).validate()
+    Step("J4", "x", j4=-90.0).validate()
+    Step("J4", "x", j4=90.0).validate()
+
+
+def _snap(**kw):
+    base = dict(connected=True, tlm_stale=False, enabled=True, homed=True, fsm="READY", speed_pct=100)
+    return RobotSnapshot(**{**base, **kw})
+
+
+def test_runner_refuses_j4_program_without_j4():
+    snap = _snap()
+    r = ProgramRunner(lambda t: Result(True), lambda: None, lambda: snap, lambda *a: None, j4=lambda d: Result(True))
+    err = r.start(Program("p", [Step("J4", "b", j4=10.0)]))
+    assert err and "J4 yok" in err
+    r2 = ProgramRunner(lambda t: Result(True), lambda: None, lambda: snap, lambda *a: None)
+    assert "desteklenmiyor" in r2.start(Program("p", [Step("J4", "b", j4=10.0)]))
+
+
+def test_runner_waits_for_j4_to_arrive_and_settle():
+    clock = [0.0]
+    snap = [_snap(has_j4=True, j4=0.0, j4_state="H")]
+    sent, notes = [], []
+    r = ProgramRunner(lambda t: Result(True), lambda: None, lambda: snap[0], lambda lvl, t: notes.append(t),
+                      clock=lambda: clock[0], j4=lambda d: sent.append(d) or Result(True))
+    assert r.start(Program("p", [Step("J4", "b", j4=60.0)])) is None
+    r.tick()
+    assert sent == [60.0]
+    for t, pos, st in ((0.2, 12.0, "M"), (0.6, 36.0, "M"), (1.0, 60.0, "H")):
+        clock[0] = t
+        snap[0] = RobotSnapshot(**{**vars(snap[0]), "j4": pos, "j4_state": st})
+        r.tick()
+        assert r.state == "RUNNING"
+    clock[0] = 1.0 + config.J4_SETTLE_S + 0.01
+    r.tick()
+    assert r.state == "IDLE" and any("tamamlandı" in n for n in notes)
+
+
+def test_runner_j4_timeout_and_refusal_fail():
+    clock = [0.0]
+    snap = _snap(has_j4=True, j4=0.0, j4_state="M")
+    notes = []
+    r = ProgramRunner(lambda t: Result(True), lambda: None, lambda: snap, lambda lvl, t: notes.append(t),
+                      clock=lambda: clock[0], j4=lambda d: Result(True))
+    r.start(Program("p", [Step("J4", "b", j4=90.0)]))
+    r.tick()
+    clock[0] = 2 * (90 / config.J4_MAX_VEL_DEG_S + config.J4_SETTLE_S) + 2.5
+    r.tick()
+    assert r.state == "IDLE" and any("J4 hedefe varmadı" in n for n in notes)
+    r3 = ProgramRunner(lambda t: Result(True), lambda: None, lambda: snap, lambda lvl, t: notes.append(t),
+                       clock=lambda: clock[0], j4=lambda d: Result(False, "sınır dışı"))
+    r3.start(Program("p", [Step("J4", "b", j4=80.0)]))
+    r3.tick()
+    assert r3.state == "IDLE" and "sınır dışı" in notes[-1]
+
+
+def test_program_duration_and_preview_count_j4_steps():
+    from robot_hmi.collision import program_preview
+    from robot_hmi.program import j4_step_time
+    from robot_hmi.workspace import program_duration
+    m = KinematicModel()
+    steps = [Step("J4", "a", j4=60.0), Step("J4", "b", j4=-30.0), Step("WAIT", "c", seconds=1.0)]
+    first = 180 / config.J4_MAX_VEL_DEG_S + config.J4_SETTLE_S      # başta J4 bilinmiyor: en kötü durum
+    second = 90 / config.J4_MAX_VEL_DEG_S + config.J4_SETTLE_S
+    assert j4_step_time(None, 60.0, 100) == pytest.approx(first)
+    assert j4_step_time(0.0, 30.0, 50) == pytest.approx(1.0 + config.J4_SETTLE_S)   # hız çarpanı
+    assert program_duration(m, steps, list(HOME), 100) == pytest.approx(first + second + 1.0)
+    pv = program_preview(m, steps, list(HOME), 100)
+    assert pv.duration == pytest.approx(first + second + 1.0) and not pv.issues
+
+
+def test_controller_limits_apply_to_program_steps(rig):
+    c, st, ev, log, w = rig
+    assert c.set_j4_cal(1500, -45, 45).ok
+    _connect(c, st, w, j4=True)
+    assert c.runner.start(Program("p", [Step("J4", "b", j4=60.0)])) is None   # dosya sınırı ±90 içinde
+    assert w(lambda: c.runner.status()[0] == "IDLE")
+    assert "Program hata ile durdu" in texts(ev) and st.snapshot().j4 is None
+
+
+# ------------------------------------------------------------------ uçtan uca: gerçek firmware kodu
+@pytest.fixture
+def e2e(waiter):
+    st, ev, log = RobotStateStore(), EventBuffer(), LogBuffer()
+    c = RobotController(st, RingBuffer(), log, ev, model=KinematicModel())
+    yield c, st, ev, log, waiter
+    c.shutdown()
+
+
+def test_pick_rotate_place_program_on_firmware(e2e, exe_both):
+    """J1–J3 + J4 + gripper: al, bileği çevir, bırak; gerçek firmware koduyla."""
+    c, st, ev, log, w = e2e
+    connect(c, st, w, exe_both)
+    c.set_speed(100)
+    assert w(lambda: st.snapshot().has_j4 and st.snapshot().has_gripper and st.snapshot().j4_state == "R")
+    p = Program("al-çevir-bırak", [
+        Step("GRIPPER", "Aç", grip=100.0),
+        Step("J4", "Düz", j4=0.0),
+        Step("MOVE_J", "Al", angles=[8.0, 20.0, 60.0]),
+        Step("GRIPPER", "Kapat", grip=0.0),
+        Step("J4", "Çevir", j4=90.0),
+        Step("MOVE_L", "Bırak", angles=list(HOME)),
+        Step("J4", "Eğ", j4=-45.0),
+        Step("GRIPPER", "Aç", grip=100.0),
+    ])
+    assert c.runner.start(p, "once") is None
+    assert w(lambda: c.runner.status()[0] == "IDLE" and c.runner.cycles == 1, timeout=60), texts(ev)
+    assert "Program tamamlandı" in texts(ev), texts(ev)
+    s = st.snapshot()
+    assert s.j4 == -45 and s.j4_state == "H" and s.gripper == 100 and not s.alarms
+    assert all(abs(a - b) < 0.2 for a, b in zip(s.angles, HOME))
+
+
+def test_estop_during_j4_step_holds_on_firmware(e2e, exe_both):
+    c, st, ev, log, w = e2e
+    connect(c, st, w, exe_both)
+    c.set_speed(20)                                             # 12 °/s: yarı yolda yakalanır
+    assert c.j4_move(-90).ok
+    assert w(lambda: st.snapshot().j4 == -90 and st.snapshot().j4_state == "H")
+    assert c.runner.start(Program("j", [Step("J4", "b", j4=90.0)]), "once") is None
+    assert w(lambda: st.snapshot().j4_state == "M", timeout=3)
+    time.sleep(0.5)
+    c.estop()
+    assert w(lambda: st.snapshot().fsm == "ESTOP" and st.snapshot().j4_state == "H", timeout=2)
+    a = st.snapshot().j4
+    time.sleep(0.4)
+    assert st.snapshot().j4 == a and -90 < a < 90
+    assert c.runner.status()[0] == "IDLE"
