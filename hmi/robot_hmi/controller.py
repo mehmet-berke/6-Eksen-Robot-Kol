@@ -13,7 +13,9 @@ from typing import Optional, Sequence
 import numpy as np
 
 from . import faults, protocol as pr
-from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_US_MAX, GRIPPER_US_MIN, GRIPPER_US_MIN_SPAN,
+from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
+                     GRIPPER_US_MAX, GRIPPER_US_MIN,
+                     GRIPPER_US_MIN_SPAN,
                      N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import KinematicModel
@@ -265,17 +267,44 @@ class RobotController:
         return Result(True)
 
     # ---- gripper (fw0.11) ----
-    def gripper(self, pct: float) -> Result:
-        """Gripper açıklığı: 0 kapalı, 100 açık. Program koşarken elle komut yok."""
+    def gripper(self, pct: float, speed: Optional[float] = None) -> Result:
+        """Gripper açıklığı: 0 kapalı, 100 açık; speed %/s (yoksa firmware varsayılanı).
+
+        Program koşarken elle komut yok."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
-        return self._gripper_internal(pct)
+        return self._gripper_internal(pct, speed)
 
-    def _gripper_internal(self, pct: float) -> Result:
+    def _gripper_internal(self, pct: float, speed: Optional[float] = None) -> Result:
         r = self.validator.check_gripper(self.store.snapshot(), pct)
         if r.ok:
-            self._queue(pr.grip(pct))
+            try:
+                line = pr.grip(pct, speed)
+            except ValueError as e:
+                return Result(False, str(e))
+            self._queue(line)
         return r
+
+    def gripper_touch(self) -> Result:
+        """Tut (basılı tutulan butonun her tikinde): yavaşça kapan. Bırakınca gripper_hold() o açıklıkta durdurur.
+
+        Dead-man: hedef her tikte yalnız GRIPPER_TOUCH_LEAD_PCT öne alınır; tik gelmezse gripper kendiliğinden
+        durur, tam kapanıp nesneyi ezmez. Konum bilinmeden (gripper serbest) kullanılamaz."""
+        s = self.store.snapshot()
+        if s.connected and s.has_gripper and s.gripper is None:
+            return Result(False, "Gripper serbest: önce Aç ile konumlandırın")
+        pos = s.gripper if s.gripper is not None else 0.0
+        return self.gripper(max(0.0, pos - GRIPPER_TOUCH_LEAD_PCT), GRIPPER_TOUCH_PCT_S)
+
+    def gripper_hold(self) -> Result:
+        """Gripper'ı o anki açıklıkta durdur ve tut (nesneyi ezmeden). Yalnız durdurur: kilitliyken de."""
+        s = self.store.snapshot()
+        if not (s.connected and s.has_gripper):
+            return Result(False, "Cihazda gripper yok")
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        self._queue(pr.grip_hold())
+        return Result(True)
 
     def gripper_release(self) -> Result:
         """Darbeleri keser: servo tork vermez. Kilitli alarmda da serbest (sıkışmayı kurtarmak için)."""
@@ -435,8 +464,10 @@ class RobotController:
                 self.set_speed(int(float(args[0]))); return Result(True)
             if head in ("TLM", "BYE"):
                 return Result(False, f"{head} bağlantı yönetimi için ayrılmıştır")
-            if head == "GRIP" and len(args) == 1:
-                return self.gripper(float(args[0]))
+            if head == "GRIP" and len(args) in (1, 2):
+                return self.gripper(float(args[0]), float(args[1]) if len(args) == 2 else None)
+            if head == "GRIPHOLD" and not args:
+                return self.gripper_hold()
             if head == "GRIPOFF" and not args:
                 return self.gripper_release()
             if head == "GRIPCAL":

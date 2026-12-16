@@ -23,7 +23,7 @@ PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("Donanım E-STOP", "4", "NC buton → GND, INPUT_PULLUP; `esp32dev-estop` profili"),
     ("Joystick X / Y / SW", "34 / 35 / 32", "X henüz kullanılmıyor; takılı değilse kapalı; `esp32dev-joystick` profili"),
     ("Servo J4 / J5", "16 / 17", "öneri, prototip 2, henüz kullanılmıyor"),
-    ("Gripper (servo sinyali)", "22", "`esp32dev-gripper` profili (fw0.11); servo beslemesi ayrı 5–6 V, GND ortak"),
+    ("Gripper (servo sinyali)", "22", "MG90S, `esp32dev-gripper` profili (fw0.11); servo beslemesi ayrı 5 V regülatör, GND ortak"),
 )
 
 VOLTAGE_RULES = (

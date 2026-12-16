@@ -4,9 +4,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 > **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
 
-## Kaldığımız yer (13 Aralık 2026)
+## Kaldığımız yer (16 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.11, yaklaşık 500 test geçiyor. **Gripper altyapısı hazır** (varsayılan derlemede kapalı; donanım gelince aşağıdaki "Gripper" bölümü).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.9.0, firmware fw0.11, yaklaşık 500 test geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -131,6 +131,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Üst bar dar pencerede (< 1180 px) marka bloğunu gizleyerek E-STOP taşmasını önler.
 - [x] Renk körü uyumlu grafik serisi: üç renk birbirinden en az 1.2:1 ayrık, her biri arka plandan ≥ 3:1.
 - [x] 42 yeni tasarım testi (`test_design.py`): kontrast, token taraması, sert kodlanmış renk/font denetimi, odak kuralları, E-STOP önceliği, ikon kataloğu, durum/seviye tabloları.
+
+**16 Aralık 2026: Gripper gerçek parçaya uyarlandı (fw0.11)**
+- [x] Parça: MakerWorld "Robotic gripper with MG90S" (kremayer-pinyon, tek MG90S). Kullanıcı Arduino Leonardo'da ölçtü: **40° tam açık, 180° tam kapalı**. Firmware kapalıyı **175°** alır (servo uçta zorlanmasın).
+- [x] Açı → darbe: 0° = 500 µs, 180° = 2400 µs (`Servo.attach(pin, 500, 2400)` ile aynı). Açık 922 µs, kapalı 2347 µs. `GRIPPER_OPEN_DEG` / `GRIPPER_CLOSED_DEG` derleme sabiti; Ayarlar > Gripper artık **derece** ister.
+- [x] **Nesneyi ezmeden tutma** (ek donanımsız): kapanırken hedefe son %20'de hız 25 %/s'ye düşer; `GRIP p v` ile hız seçilir (5–100 %/s); `GRIPHOLD` gripper'ı olduğu yerde dondurur. Kontrol sayfasında **Tut** düğmesi: basılıyken yavaşça kapanır, bırakınca o açıklıkta durur. Program'daki gripper adımı gripper'ın **şu anki açıklığını** (nesneye göre öğretilen) alır; tam kapatmaz.
+- [x] Donanımlı seçenek (yapılmadı, kullanıcıya soruldu): servo akımını ölçüp (INA219 ya da şönt + ESP32 ADC) nesneye değince otomatik durmak.
 
 **13 Aralık 2026: Gripper altyapısı (fw0.11)**
 - [x] Kullanıcı isteği: "gripper mekanizması gelince uygulamaya onu da ekliycez, tüm temelleri at". Donanım yok; seçilen varsayılan **hobi servo (PWM)**, sinyal **GPIO22** (boşta, strapping değil).
@@ -304,7 +310,7 @@ flowchart LR
 - [ ] (C) Firmware: bilek servo çıkışları (GPIO16/17), hız sınırlı hareket, E-STOP'ta güvenli duruş. Gripper servosu (GPIO22) fw0.11'de hazır.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
 - [ ] (C) HMI: servo eklemleri. (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
-- [ ] (K) Gripper geldiğinde: tip (servo mu, step mi), servo modeli ve açık/kapalı uçlarda ölçülen darbe (µs); sonra "Gripper" bölümündeki adımlar.
+- [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
 - [ ] (C) Pick-and-place: nokta tipleri `1 = tut`, `2 = ara nokta`, `3 = bırak`; yaklaşma ve uzaklaşma mesafesi. Bağlantı kabloyla, Wi-Fi yok.
 - **Bitti ölçütü:** bir parçayı 20 kez arka arkaya alıp bırakıyor.
 
@@ -352,7 +358,7 @@ flowchart BT
     J2 --> J3["J3 Dirsek<br/>NEMA17"]
     J3 -.-> J4["J4 Bilek 1<br/>MG996R (sonra)"]
     J4 -.-> J5["J5 Bilek 2<br/>MG996R (sonra)"]
-    J5 -.-> G["Gripper<br/>MG90S (sonra)"]
+    J5 -.-> G["Gripper<br/>MG90S (GPIO22)"]
 ```
 
 ### Taban dişlisi (geçersiz)
@@ -630,9 +636,10 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 | `MOVEJ a1 a2 a3` | Derece hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
 | `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed`; gripper'lı derlemede sonuna `,grip,gstate` |
-| `GRIP p` | Gripper açıklığı %0 (kapalı)–%100 (açık); kilitliyken `ERR LATCHED` (fw0.11) |
+| `GRIP p [v]` | Gripper açıklığı %0 (kapalı)–%100 (açık); `v` isteğe bağlı hız 5–100 %/s; kapanırken son %20'de en fazla 25 %/s; kilitliyken `ERR LATCHED` (fw0.11) |
+| `GRIPHOLD` | Gripper'ı bulunduğu açıklıkta dondur (nesneyi ezmeden tut); serbestse etkisiz |
 | `GRIPOFF` | Gripper servosuna darbeyi kes (serbest); kilitliyken de çalışır |
-| `GRIPCAL c o` | Kapalı/açık darbe µs (500–2500, fark ≥ 200; ters takılan servo için c > o olabilir). Yalnız gripper serbestken, yoksa `ERR GRIP_ACTIVE` |
+| `GRIPCAL c o` | Kapalı/açık darbe µs (500–2400, fark ≥ 200; ters takılan servo için c > o olabilir). Yalnız gripper serbestken, yoksa `ERR GRIP_ACTIVE` |
 
 Alarm kodları ve kullanıcıya gösterilen Türkçe karşılıkları `hmi/robot_hmi/faults.py` içindedir (tek kaynak): `E101 ESTOP`, `E201 SOFT_LIMIT_TRIP`, `E301 FAULT_COMM_TIMEOUT`, `E302 LINK_LOST`, `E303 DEVICE_RESET`, `E401 STEPPER_INIT`, `E402 DRIVER_FAULT`, `E403 MOTION_TIMEOUT`, `E404 STEP_MISMATCH`, `E501 HMI_FAULT`; uyarılar `W101 POWER_LOSS`, `W201 HOME_LOST`, `W202 LIMIT_NEAR`.
 
@@ -640,15 +647,17 @@ Yanıtlar: `OK <komut>` veya `ERR <sebep>` (`LATCHED`, `NOT_HOMED`, `DISABLED`, 
 
 ### Gripper (fw0.11; varsayılan derlemede kapalı)
 
-Altyapı hazır, donanım bekleniyor. Varsayılan seçim hobi servo (MG996R / DS3218 sınıfı).
+Parça: **MG90S** servolu kremayer-pinyon gripper. Ölçülen açılar: 40° tam açık, 180° tam kapalı (firmware 175° kullanır). Açı → darbe: 0° = 500 µs, 180° = 2400 µs.
 
 **Donanım gelince:**
-1. Servo beslemesini **ayrı 5–6 V** kaynaktan ver (XL4016 5.5 V önerisi), ESP32'nin 5 V'undan değil. GND'ler ortak.
+1. Servo beslemesini **ayrı 5 V regülatörden** ver, ESP32'nin 5 V'undan değil. GND'ler ortak.
 2. Sinyal kablosu **GPIO22**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
 3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Gripper (servo, GPIO22)". Seri ekranda `BOOT robot-kol fw0.11 gripper-servo` görünmeli.
 4. Arayüz telemetriden gripper'ı tanır; Kontrol sayfasında **Gripper** kartı çıkar. Açılışta gripper **serbesttir** (darbe yok, servo oynamaz); ilk komutta servo hedefe kendi hızıyla gider.
-5. Ayarlar > **Gripper**: servonun tam kapalı ve tam açık olduğu darbeyi (µs) küçük adımlarla bul (varsayılan 1000 / 2000). Uçlarda servo zorlanıp vınlıyorsa değer fazla. Ayar cihaza gripper **Bırak** ile serbestken gönderilir.
-6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s) derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
+5. Ayarlar > **Gripper**: tam kapalı ve tam açık **açı** (varsayılan 175° / 40°); karşılık gelen darbe µs olarak yanında görünür. Uçta servo vınlıyorsa açıyı birkaç derece geri al. Ayar cihaza gripper **Bırak** ile serbestken gönderilir. Kalıcı yapmak için `-DGRIPPER_CLOSED_DEG=.. -DGRIPPER_OPEN_DEG=..`.
+6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s), yavaş bölge (%20, 25 %/s) ve açılar derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
+
+**Nesneyi ezmeden tutma:** MG90S'te konum/akım geri bildirimi yok; firmware nesneye değdiğini bilemez. Bu yüzden: (1) kapanış hedefe son %20'de 25 %/s'ye yavaşlar; (2) **Tut** düğmesi basılıyken her 75 ms'de "biraz daha kapan" (15 %/s) gönderir, bırakınca `GRIPHOLD` ile o açıklıkta durur; sinyal kesilirse gripper en fazla ~%5 ilerler; (3) programdaki gripper adımı nesnenin genişliğine öğretilir (Tut ile nesneyi kavra, sonra Program > Gripper ya da "Şu anki"). **Kapat** tam kapatır; nesne varken servo zorlanır. Otomatik algılama için donanım gerekir: servo akımını INA219 ya da şönt direnç + ESP32 ADC ile ölçüp akım sıçrayınca durmak.
 
 **Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı gripper'ı bulunduğu yerde dondurur; tutulan nesne düşmez. Kilitliyken `GRIP` reddedilir, `GRIPOFF` (Bırak) çalışır. Gripper motor gücüne bağlı değildir: motorlar kapalıyken de açılıp kapanabilir.
 

@@ -102,8 +102,9 @@ class ProgramPage(Page):
         self.b_teach.clicked.connect(self.add_current_pose)
         self.b_wait = _btn("Bekleme", "plus")
         self.b_wait.clicked.connect(lambda: self._insert(Step("WAIT", "Bekle", seconds=1.0)))
-        self.b_grip = _btn("Gripper", "plus", tip="Gripper aç/kapat adımı ekler (varsayılan: kapat)")
-        self.b_grip.clicked.connect(lambda: self._insert(Step("GRIPPER", "Kapat", grip=0.0)))
+        self.b_grip = _btn("Gripper", "plus", tip="Gripper adımı ekler: gripper'ın şu anki açıklığını kaydeder "
+                                                  "(Kontrol > Gripper > Tut ile nesneyi kavratıp ekleyin)")
+        self.b_grip.clicked.connect(self._add_gripper_step)
         self.b_up = _btn("", "up", tip="Yukarı taşı")
         self.b_up.clicked.connect(lambda: self._move_sel(-1))
         self.b_down = _btn("", "down", tip="Aşağı taşı")
@@ -237,12 +238,16 @@ class ProgramPage(Page):
         b_gclose.clicked.connect(lambda: self.g_pct.setValue(0))
         b_gopen = _btn("Açık")
         b_gopen.clicked.connect(lambda: self.g_pct.setValue(100))
+        b_gnow = _btn("Şu anki")
+        b_gnow.setToolTip("Gripper'ın şu anki açıklığını al (nesneyi Tut ile kavratıp öğretin: tam kapanmaz, ezmez)")
+        b_gnow.clicked.connect(self._grip_from_device)
         b_apply3 = _btn("Uygula", "check")
         b_apply3.clicked.connect(self._apply_edit)
         quick = QHBoxLayout()
         quick.setSpacing(theme.SPACE_2)
         quick.addWidget(b_gclose)
         quick.addWidget(b_gopen)
+        quick.addWidget(b_gnow)
         quick.addStretch(1)
         g3.addWidget(label("Ad", "dim"), 0, 0)
         g3.addWidget(self.g_name, 0, 1)
@@ -401,6 +406,24 @@ class ProgramPage(Page):
             self.program.steps.insert(i, step)
             return i
         self._edit(f"{step.name or step.type} eklendi", do)
+
+    def _current_grip(self):
+        s = self.ctx.store.snapshot()
+        return round(s.gripper) if (s.connected and s.has_gripper and s.gripper is not None) else None
+
+    def _add_gripper_step(self):
+        pos = self._current_grip()
+        if pos is None:
+            self._insert(Step("GRIPPER", "Kapat", grip=0.0))
+        else:
+            self._insert(Step("GRIPPER", "Aç" if pos >= 100 else "Kapat" if pos <= 0 else "Tut", grip=float(pos)))
+
+    def _grip_from_device(self):
+        pos = self._current_grip()
+        if pos is None:
+            self.ctx.notify("warn", "Gripper açıklığı bilinmiyor: bağlanın ve gripper'ı konumlandırın")
+            return
+        self.g_pct.setValue(pos)
 
     def add_current_pose(self):
         s = self.ctx.store.snapshot()

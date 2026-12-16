@@ -11,12 +11,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 import numpy as np
 
 from ...collision import check_path
-from ...config import JOINTS, N_JOINTS
+from ...config import JOINTS, N_JOINTS, grip_us_to_deg
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import icons, theme
 from ..viewer3d import Viewer3D
-from ..widgets import Card, CartRow, JointRow, Segmented, hsep, label, set_css, set_role
+from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, hsep, label, set_css, set_role
 from .base import Ctx, Page
 
 STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
@@ -226,24 +226,32 @@ class ControlPage(Page):
         self.grip_slider.sliderReleased.connect(lambda: self._grip(self.grip_slider.value()))
         self.grip_slider.valueChanged.connect(self._grip_slider_changed)
         self.grip_value = label("", "dim")
-        self.grip_value.setMinimumWidth(56)
+        self.grip_value.setMinimumWidth(84)
         srow = QHBoxLayout()
         srow.setSpacing(theme.SPACE_2)
         srow.addWidget(label("KAPALI", "h"))
         srow.addWidget(self.grip_slider, 1)
         srow.addWidget(label("AÇIK", "h"))
         srow.addWidget(self.grip_value)
-        self.btn_grip_close = QPushButton("Kapat")
-        self.btn_grip_close.clicked.connect(lambda: self._grip(0))
         self.btn_grip_open = QPushButton("Aç")
         self.btn_grip_open.clicked.connect(lambda: self._grip(100))
+        # Tut: basılı tutuldukça yavaşça kapanır, nesneye değince bırakın: o açıklıkta durur ve tutar
+        # (MG90S'de konum/akım geri bildirimi yok; sıkmayı durduran kullanıcının bırakmasıdır).
+        self.btn_grip_touch = JogButton("Tut", "Basılı tutun: yavaşça kapanır. Nesneye değince bırakın, "
+                                               "gripper o açıklıkta durup tutar (ezmez)")
+        self.btn_grip_touch.tick.connect(self._grip_touch_tick)
+        self.btn_grip_touch.released_hold.connect(self._grip_touch_release)
+        self.btn_grip_close = QPushButton("Kapat")
+        self.btn_grip_close.setToolTip("Tam kapatır (boşken). Nesne tutmak için Tut'u kullanın: tam kapanış nesneyi sıkar")
+        self.btn_grip_close.clicked.connect(lambda: self._grip(0))
         self.btn_grip_off = QPushButton("Bırak")
         self.btn_grip_off.setToolTip("Servoya darbe kesilir: tork yok, elle açılabilir (tutulan nesne düşer)")
         self.btn_grip_off.clicked.connect(self._grip_off)
         brow = QHBoxLayout()
         brow.setSpacing(theme.SPACE_2)
-        brow.addWidget(self.btn_grip_close, 1)
         brow.addWidget(self.btn_grip_open, 1)
+        brow.addWidget(self.btn_grip_touch, 1)
+        brow.addWidget(self.btn_grip_close, 1)
         brow.addWidget(self.btn_grip_off, 1)
         self.grip_card.body.addLayout(srow)
         self.grip_card.body.addLayout(brow)
@@ -466,8 +474,25 @@ class ControlPage(Page):
     def _grip(self, pct: float):
         self.ctx.report(self.ctx.ctl.gripper(float(pct)))
 
+    def _grip_touch_tick(self):
+        r = self.ctx.ctl.gripper_touch()
+        if not r.ok:
+            self.btn_grip_touch.force_release()
+            self.ctx.report(r)
+
+    def _grip_touch_release(self):
+        self.ctx.ctl.gripper_hold()
+
+    def _grip_deg(self, pct: float) -> float:
+        c, o = self.ctx.ctl.grip_cal
+        return grip_us_to_deg(c + (o - c) * pct / 100.0)
+
+    def _grip_slider_changed_text(self):
+        v = self.grip_slider.value()
+        self.grip_value.setText(f"%{v} · {self._grip_deg(v):.0f}°")
+
     def _grip_slider_changed(self, value: int):
-        self.grip_value.setText(f"%{value}")
+        self._grip_slider_changed_text()
         if not self._grip_sync and not self.grip_slider.isSliderDown():
             self._grip(value)                      # klavye / tıklama ile adım: hemen gönder
 
@@ -526,6 +551,7 @@ class ControlPage(Page):
         return any(r.driving for r in self.rows + self.cart_rows)
 
     def release_all(self):
+        self.btn_grip_touch.force_release()
         for r in self.rows + self.cart_rows:
             r.minus.force_release()
             r.plus.force_release()
@@ -705,10 +731,11 @@ class ControlPage(Page):
         ok = self.ctx.ctl.validator.check_gripper(s).ok and not busy
         for w in (self.grip_slider, self.btn_grip_close, self.btn_grip_open):
             w.setEnabled(ok)
+        self.btn_grip_touch.setEnabled(ok and s.gripper is not None)        # konum bilinmeli (serbest değil)
         self.btn_grip_off.setEnabled(s.grip_state in ("H", "M") and not busy)    # kilitliyken de
         pos = s.gripper
         text = {"R": "serbest", "M": "hareket ediyor", "H": "tutuyor"}.get(s.grip_state, "")
-        self.grip_state.setText(f"%{pos:.0f} · {text}" if pos is not None else text)
+        self.grip_state.setText(f"%{pos:.0f} · {self._grip_deg(pos):.0f}° · {text}" if pos is not None else text)
         if pos is not None and not self.grip_slider.isSliderDown() and s.grip_state == "H" \
                 and self.grip_slider.value() != round(pos):
             self._grip_sync = True                 # program ya da konsol değiştirdi: kaydırıcı izlesin
@@ -717,13 +744,14 @@ class ControlPage(Page):
             finally:
                 self._grip_sync = False
         if not self.grip_value.text():
-            self.grip_value.setText(f"%{self.grip_slider.value()}")
+            self._grip_slider_changed_text()
         if busy:
             hint = "Program çalışıyor: gripper programdan sürülüyor."
         elif s.latched:
             hint = "Kilitli alarm: gripper bulunduğu yerde tutuyor. Bırak ile serbest kalır."
         elif s.grip_state == "R":
-            hint = "Serbest: ilk komutta servo hedefe kendi hızıyla gider."
+            hint = "Serbest: ilk komutta servo hedefe kendi hızıyla gider. Tut için önce Aç."
         else:
-            hint = "STOP ve E-STOP gripper'ı bulunduğu yerde dondurur, nesne düşmez."
+            hint = ("Nesne tutmak için Tut'u basılı tutun, değince bırakın: o açıklıkta durur, sıkmaz. "
+                    "STOP ve E-STOP gripper'ı yerinde dondurur, nesne düşmez.")
         self._set_note(self.grip_hint, hint, warn=bool(s.latched))

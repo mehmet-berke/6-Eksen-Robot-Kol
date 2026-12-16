@@ -51,10 +51,18 @@ def traj_run() -> str: return "TRUN"
 
 
 # Gripper (fw0.11): açıklık yüzdesi, 0 = kapalı, 100 = açık
-def grip(pct: float) -> str:
+def grip(pct: float, speed: Optional[float] = None) -> str:
+    """GRIP p [v]: açıklık %, isteğe bağlı hız %/s (5..100; kapanışın son %20'si yine yavaş)."""
     if not (math.isfinite(pct) and 0.0 <= pct <= 100.0):
         raise ValueError("gripper açıklığı 0..100 olmalı")
-    return f"GRIP {pct:.1f}"
+    if speed is None:
+        return f"GRIP {pct:.1f}"
+    if not (math.isfinite(speed) and 5.0 <= speed <= 100.0):
+        raise ValueError("gripper hızı 5..100 %/s olmalı")
+    return f"GRIP {pct:.1f} {speed:.0f}"
+
+
+def grip_hold() -> str: return "GRIPHOLD"   # o anki açıklıkta dur ve tut
 
 
 def grip_off() -> str: return "GRIPOFF"
@@ -76,7 +84,7 @@ def priority_of(cmd: str) -> int:
     head = head_of(cmd)
     if head in ("ESTOP", "STOP"):
         return P0
-    if head in ("HB",):
+    if head in ("HB", "GRIPHOLD"):           # GRIPHOLD: "Tut" bırakılınca bekletmeden dur
         return P1
     if head in JOG_HEADS + ("SPEED",):
         return P2

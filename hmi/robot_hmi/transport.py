@@ -6,8 +6,9 @@ import math
 import time
 from typing import Callable, List, Optional
 
-from .config import (BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SPEED_PCT_S, GRIPPER_US_MAX,
-                     GRIPPER_US_MIN, GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS)
+from .config import (BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT,
+                     GRIPPER_SPEED_MIN_PCT_S, GRIPPER_SPEED_PCT_S, GRIPPER_US_MAX, GRIPPER_US_MIN,
+                     GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS)
 
 # firmware/src/config.h ile aynı (test_firmware_sim.py denetler)
 LIMIT_SLOW_DEG = 3.0
@@ -272,6 +273,7 @@ class MockRobotTransport(ITransport):
         self._grip_on = False                  # firmware ile aynı: açılışta darbe yok
         self._grip_pos = self._grip_target = -1.0
         self._grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)
+        self._grip_speed = GRIPPER_SPEED_PCT_S
 
     @property
     def positions(self) -> List[float]:
@@ -348,7 +350,9 @@ class MockRobotTransport(ITransport):
         self._limit_service()
         self._move_service(t)
         if self._grip_on and self._grip_pos != self._grip_target:
-            d, lim = self._grip_target - self._grip_pos, GRIPPER_SPEED_PCT_S * dt
+            d = self._grip_target - self._grip_pos
+            v = min(self._grip_speed, GRIPPER_SLOW_PCT_S) if -GRIPPER_SLOW_ZONE_PCT <= d < 0 else self._grip_speed
+            lim = v * dt
             self._grip_pos = self._grip_target if abs(d) <= lim else self._grip_pos + math.copysign(lim, d)
         if self._tlm_period > 0 and t >= self._next_tlm:
             self._next_tlm = t + self._tlm_period
@@ -448,6 +452,12 @@ class MockRobotTransport(ITransport):
                 return self._reply(False, "NO_GRIPPER")
             self._grip_on, self._grip_pos, self._grip_target = False, -1.0, -1.0
             return self._reply(True, "GRIPOFF")
+        if cmd == "GRIPHOLD":                      # yalnız durdurur: kilitliyken de
+            if not self.gripper:
+                return self._reply(False, "NO_GRIPPER")
+            if self._grip_on:
+                self._grip_target = self._grip_pos
+            return self._reply(True, "GRIPHOLD")
         if cmd == "GRIPCAL":
             if not self.gripper:
                 return self._reply(False, "NO_GRIPPER")
@@ -495,8 +505,10 @@ class MockRobotTransport(ITransport):
         elif cmd == "GRIP":
             if not self.gripper:
                 return self._reply(False, "NO_GRIPPER")
-            if len(f) != 1 or not 0 <= f[0] <= 100:
+            if (not 1 <= len(f) <= 2 or not 0 <= f[0] <= 100
+                    or (len(f) == 2 and not GRIPPER_SPEED_MIN_PCT_S <= f[1] <= GRIPPER_SPEED_PCT_S)):
                 return self._reply(False, "ARGS")
+            self._grip_speed = f[1] if len(f) == 2 else GRIPPER_SPEED_PCT_S
             if not self._grip_on:                  # bırakılmışken konum bilinmiyor: doğrudan hedef
                 self._grip_on, self._grip_pos = True, f[0]
             self._grip_target = f[0]

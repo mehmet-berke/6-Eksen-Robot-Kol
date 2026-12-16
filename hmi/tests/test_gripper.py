@@ -89,9 +89,17 @@ def test_hmi_gripper_constants_match_firmware_config():
         return float(re.search(name + r"\s*=\s*([\d.]+)", src).group(1))
 
     assert define("GRIPPER_SPEED_PCT_S") == config.GRIPPER_SPEED_PCT_S
-    assert define("GRIPPER_CLOSED_US") == config.GRIPPER_CLOSED_US
-    assert define("GRIPPER_OPEN_US") == config.GRIPPER_OPEN_US
+    assert define("GRIPPER_CLOSED_DEG") == config.GRIPPER_CLOSED_DEG == 175   # ölçülen 180°'nin 5° gerisi
+    assert define("GRIPPER_OPEN_DEG") == config.GRIPPER_OPEN_DEG == 40
     assert define("GRIPPER_PIN") == 22                         # boşta, strapping değil (yardım pin haritası)
+    assert const("GRIPPER_SERVO_US_0DEG") == config.GRIPPER_SERVO_US_0DEG == 500     # Servo.attach(pin, 500, 2400)
+    assert const("GRIPPER_SERVO_US_180DEG") == config.GRIPPER_SERVO_US_180DEG == 2400
+    assert const("GRIPPER_SLOW_ZONE_PCT") == config.GRIPPER_SLOW_ZONE_PCT
+    assert const("GRIPPER_SLOW_PCT_S") == config.GRIPPER_SLOW_PCT_S
+    assert const("GRIPPER_SPEED_MIN_PCT_S") == config.GRIPPER_SPEED_MIN_PCT_S
+    assert (config.GRIPPER_OPEN_US, config.GRIPPER_CLOSED_US) == (922, 2347)
+    assert config.grip_us_to_deg(config.grip_deg_to_us(123)) == pytest.approx(123, abs=0.1)
+    assert config.grip_pct_to_deg(0) == 175 and config.grip_pct_to_deg(100) == 40
     assert const("GRIPPER_US_MIN ") == config.GRIPPER_US_MIN
     assert const("GRIPPER_US_MAX ") == config.GRIPPER_US_MAX
     assert const("GRIPPER_US_MIN_SPAN") == config.GRIPPER_US_MIN_SPAN
@@ -126,20 +134,23 @@ def test_boot_released_until_first_command(gsim):
 
 
 def test_grip_pwm_duty_and_speed_limit(gsim):
-    r = gsim("0 TLM 100\n10 GRIP 100\n20 !LEDC 0\n500 GRIP 0\n800 !LEDC 0\n1700 !LEDC 0\n1800 \n")
+    """MG90S, 500-2400 µs: açık 40° = 922 µs, kapalı 175° = 2347 µs (Leonardo'da ölçülen açılar)."""
+    r = gsim("0 TLM 100\n10 GRIP 100\n20 !LEDC 0\n500 GRIP 0\n800 !LEDC 0\n2300 !LEDC 0\n2400 \n")
     assert r.has("OK GRIP")
     lc = ledc(r)
-    assert lc[0] == (22, duty(2000))                            # bırakılmışken ilk komut doğrudan hedefe
-    assert lc[1][0] == 22 and duty(1000) < lc[1][1] < duty(2000)   # yolda
-    assert lc[2] == (22, duty(1000))
+    assert lc[0] == (22, duty(922))                             # bırakılmışken ilk komut doğrudan hedefe
+    assert lc[1][0] == 22 and duty(922) < lc[1][1] < duty(2347)    # yolda
+    assert lc[2] == (22, duty(2347))
     g = dict((ms, (p, s)) for ms, p, s in grip_tlm(r))
     assert g[400] == (100, "H")
     assert g[600][1] == "M" and 85 <= g[600][0] <= 95           # 100 %/s: 0.1 sn'de ~10 puan
     assert g[1000][1] == "M" and 45 <= g[1000][0] <= 55
-    assert g[1600] == (0, "H")                                  # tam strok ~1 sn
+    assert g[1500][1] == "M" and 13 <= g[1500][0] <= 17         # son %20: 25 %/s (yavaş temas)
+    assert g[2200] == (0, "H")                                  # 0.8 sn hızlı + 0.8 sn yavaş
 
 
-@pytest.mark.parametrize("cmd", ["GRIP 101", "GRIP -1", "GRIP", "GRIP 1 2", "GRIP x"])
+@pytest.mark.parametrize("cmd", ["GRIP 101", "GRIP -1", "GRIP", "GRIP 1 2 3", "GRIP x", "GRIP 50 4",
+                                 "GRIP 50 101", "GRIP 50 x"])
 def test_grip_rejects_bad_args(gsim, cmd):
     r = gsim(f"0 {cmd}\n50 !LEDC 0\n100 \n")
     assert r.has("ERR ARGS") and ledc(r) == [(-1, 0)]
@@ -152,7 +163,7 @@ def test_any_stop_freezes_gripper_and_keeps_holding(gsim, stop):
     assert g and len({p for _, p, _ in g}) == 1 and all(s == "H" for _, _, s in g)
     assert 60 <= g[0][1] <= 80                                  # kapanmanın ortasında durdu
     pin, d = ledc(r)[0]
-    assert pin == 22 and duty(1000) < d < duty(2000)            # darbe sürüyor: nesne düşmez
+    assert pin == 22 and duty(922) < d < duty(2347)             # darbe sürüyor: nesne düşmez
 
 
 def test_heartbeat_loss_freezes_gripper(gsim):
@@ -170,7 +181,7 @@ def test_latched_blocks_grip_but_allows_release_and_cal(gsim):
     assert ledc(r) == [(-1, 0), (22, duty(900))]                # bırakıldı; yeni ayarla kapalı = 900 µs
 
 
-@pytest.mark.parametrize("args", ["400 2000", "1000 2600", "1000 1100", "1000", "1000 2000 3"])
+@pytest.mark.parametrize("args", ["400 2000", "1000 2450", "1000 1100", "1000", "1000 2000 3"])
 def test_gripcal_validation(gsim, args):
     r = gsim(f"0 GRIPCAL {args}\n50 \n")
     assert r.has("ERR ARGS")
@@ -179,6 +190,36 @@ def test_gripcal_validation(gsim, args):
 def test_reversed_servo_calibration_is_allowed(gsim):
     r = gsim("0 GRIPCAL 2000 1000\n10 GRIP 0\n20 !LEDC 0\n50 \n")
     assert r.has("OK GRIPCAL") and ledc(r) == [(22, duty(2000))]
+
+
+def test_griphold_freezes_at_current_opening(gsim):
+    """Nesneyi ezmeden tutmak: kapanırken GRIPHOLD o anki açıklıkta durdurur, darbe sürer."""
+    r = gsim("0 TLM 100\n10 GRIP 100\n200 GRIP 0 20\n1200 GRIPHOLD\n1300 !LEDC 0\n2000 \n")
+    assert r.has("OK GRIPHOLD")
+    g = [(p, s) for ms, p, s in grip_tlm(r) if ms >= 1300]
+    assert len(set(g)) == 1 and g[0][1] == "H" and 78 <= g[0][0] <= 82   # 20 %/s x 1 sn = %20 kapandı
+    pin, d = ledc(r)[0]
+    assert pin == 22 and duty(922) < d < duty(2347)
+
+
+def test_griphold_is_allowed_when_latched_and_harmless_when_released(gsim):
+    r = gsim("0 GRIPHOLD\n10 GRIP 50\n20 ESTOP\n30 GRIPHOLD\n40 GRIP 10\n50 \n")
+    assert [m for m in r.msgs() if m.startswith(("OK G", "ERR"))] == \
+        ["OK GRIPHOLD", "OK GRIP", "OK GRIPHOLD", "ERR LATCHED"]
+
+
+def test_released_griphold_does_not_start_pwm(gsim):
+    r = gsim("0 GRIPHOLD\n10 !LEDC 0\n50 \n")
+    assert r.has("OK GRIPHOLD") and ledc(r) == [(-1, 0)]
+
+
+def test_grip_speed_argument_and_slow_zone(gsim):
+    r = gsim("0 TLM 100\n10 GRIP 100\n200 GRIP 50 10\n1200 \n")
+    g = dict((ms, p) for ms, p, _ in grip_tlm(r))
+    assert 89 <= g[1200] <= 91                                  # 10 %/s: 1 sn'de %10
+    r = gsim("0 TLM 100\n10 GRIP 0\n200 GRIP 100\n1300 \n")
+    g = dict((ms, p) for ms, p, _ in grip_tlm(r))
+    assert g[1300] == 100                                       # açılış hep hızlı (yavaşlama yalnız kapanışta)
 
 
 # ------------------------------------------------------------------ protokol
@@ -196,9 +237,14 @@ def test_parse_old_and_new_telemetry():
 def test_grip_command_builders():
     assert pr.grip(0) == "GRIP 0.0" and pr.grip(100) == "GRIP 100.0"
     assert pr.grip_off() == "GRIPOFF" and pr.grip_cal(1000, 2000) == "GRIPCAL 1000 2000"
+    assert pr.grip(50, 15) == "GRIP 50.0 15" and pr.grip_hold() == "GRIPHOLD"
+    assert pr.priority_of("GRIPHOLD") == pr.P1                  # "Tut" bırakılınca kuyrukta beklemez
     for bad in (-1, 101, float("nan")):
         with pytest.raises(ValueError):
             pr.grip(bad)
+    for bad in (4, 101, float("nan")):
+        with pytest.raises(ValueError):
+            pr.grip(50, bad)
     assert "GRIP" in pr.MOTION_HEADS and "GRIPOFF" not in pr.MOTION_HEADS   # STOP bekleyen GRIP'i atar
     assert pr.explain_err("NO_GRIPPER").startswith("cihaz yazılımında gripper yok")
 
@@ -206,7 +252,8 @@ def test_grip_command_builders():
 # ------------------------------------------------------------------ MOCK <-> firmware sözleşmesi
 GRIP_SCRIPT = [
     "GRIP 50", "GRIP 101", "GRIP", "GRIPCAL 900 2100", "GRIPOFF", "GRIPCAL 900 2100", "GRIPCAL 400 2000",
-    "GRIPCAL 1000 1100", "GRIP 0", "STOP", "ESTOP", "GRIP 10", "GRIPOFF", "CLEAR", "GRIP 70", "EN 0",
+    "GRIPCAL 1000 1100", "GRIPCAL 1000 2450", "GRIP 0", "GRIP 50 10", "GRIP 50 4", "GRIP 50 101",
+    "GRIPHOLD", "STOP", "ESTOP", "GRIP 10", "GRIPHOLD", "GRIPOFF", "GRIPHOLD", "CLEAR", "GRIP 70", "EN 0",
     "STAT",
 ]
 
@@ -220,9 +267,9 @@ def test_mock_with_gripper_matches_gripper_firmware(exe_grip):
 
 
 def test_mock_without_gripper_matches_default_firmware(exe_plain):
-    script = ["GRIP 50", "GRIPOFF", "GRIPCAL 1000 2000", "GRIP 200"]
+    script = ["GRIP 50", "GRIPOFF", "GRIPCAL 1000 2000", "GRIP 200", "GRIPHOLD"]
     assert _replies(MockRobotTransport(), script) == _replies(FirmwareSimTransport(exe_plain), script) \
-        == ["ERR NO_GRIPPER"] * 4
+        == ["ERR NO_GRIPPER"] * 5
 
 
 def test_mock_boot_line_and_telemetry_fields():
@@ -303,11 +350,44 @@ def test_gripper_allowed_with_motors_off_but_not_when_latched(rig):
     assert w(lambda: st.snapshot().grip_state == "R")
 
 
+def test_touch_closes_slowly_and_hold_stops_without_squeezing(rig):
+    """Kontrol > Gripper > Tut: basılıyken yavaş kapanır, bırakınca (GRIPHOLD) o açıklıkta kalır."""
+    c, st, ev, log, w = rig
+    m = _ready(c, st, w)
+    r = c.gripper_touch()
+    assert not r.ok and "Aç" in r.reason                        # serbestken konum bilinmez
+    assert c.gripper(100).ok
+    assert w(lambda: st.snapshot().gripper == 100 and st.snapshot().grip_state == "H")
+    t_end = time.monotonic() + 1.0
+    while time.monotonic() < t_end:                              # basılı buton: JOG_PERIOD_S tikleri
+        assert c.gripper_touch().ok
+        time.sleep(0.075)
+    assert c.gripper_hold().ok
+    assert w(lambda: st.snapshot().grip_state == "H")
+    held = st.snapshot().gripper
+    assert 75 <= held <= 92                                     # ~15 %/s ile ~1 sn
+    time.sleep(0.4)
+    assert st.snapshot().gripper == held and m._grip_target == m._grip_pos
+
+
+def test_touch_is_dead_man(rig):
+    """Arayüz takılır da tik gelmezse gripper en fazla ~%5 daha kapanıp kendiliğinden durur."""
+    c, st, ev, log, w = rig
+    _ready(c, st, w)
+    assert c.gripper(100).ok
+    assert w(lambda: st.snapshot().gripper == 100 and st.snapshot().grip_state == "H")
+    assert c.gripper_touch().ok                                 # tek tik, sonra sessizlik
+    assert w(lambda: st.snapshot().grip_state == "H" and st.snapshot().gripper < 100, timeout=3)
+    assert st.snapshot().gripper >= 100 - config.GRIPPER_TOUCH_LEAD_PCT - 1
+
+
 def test_console_gripper_commands(rig):
     c, st, ev, log, w = rig
     _ready(c, st, w)
     assert c.console("grip 60").ok
     assert w(lambda: st.snapshot().gripper == 60)
+    assert c.console("GRIP 40 50").ok and c.console("GRIPHOLD").ok
+    assert not c.console("GRIP 40 2").ok
     assert not c.console("GRIPCAL 1000 2000").ok
     assert c.console("GRIPOFF").ok
     assert w(lambda: st.snapshot().grip_state == "R")

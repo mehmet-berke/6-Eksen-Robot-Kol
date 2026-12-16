@@ -368,7 +368,7 @@ def test_platformio_profiles_match_build_flags():
         assert m and flag in m.group(1), env
     h = open(os.path.join(FW, "src", "config.h"), encoding="utf-8").read()
     for name in ("HW_ESTOP_ENABLED", "JOYSTICK_ENABLED", "DRIVER_DIAG_ENABLED", "DIAG_PINS", "IDLE_RELEASE_MS",
-                 "GRIPPER_TYPE", "GRIPPER_PIN", "GRIPPER_CLOSED_US", "GRIPPER_OPEN_US", "GRIPPER_SPEED_PCT_S"):  # -D ile ezilebilir
+                 "GRIPPER_TYPE", "GRIPPER_PIN", "GRIPPER_CLOSED_DEG", "GRIPPER_OPEN_DEG", "GRIPPER_SPEED_PCT_S"):  # -D ile ezilebilir
         assert f"#ifndef {name}" in h, name
 
 

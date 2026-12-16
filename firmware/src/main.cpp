@@ -59,6 +59,9 @@ static uint32_t nextPoseSaveMs = 0;
 // Konum = açıklık yüzdesi (0 kapalı, 100 açık). Hedefe hız sınırıyla gidilir (gripperService).
 // Her duruş (STOP, ESTOP, arıza, EN 0, HB kesintisi) gripper'ı bulunduğu yerde dondurur ve TUTAR:
 // nesne düşmez. Serbest bırakmak yalnızca açık GRIPOFF komutuyla (kilitliyken de çalışır).
+// Nesneyi ezmeden tutmak (MG90S'de konum/akım geri bildirimi yok): kapanış hedefe yaklaşınca yavaşlar,
+// GRIPHOLD gripper'ı o anki açıklıkta dondurur. HMI "Tut" butonu basılıyken yavaş kapatır, bırakınca
+// GRIPHOLD gönderir; program adımı ise öğretilen açıklığa (nesne genişliği) kapanır, tam kapanmaz.
 #if GRIPPER_TYPE == GRIPPER_SERVO
 #define GRIP_TAG " gripper-servo"
 #else
@@ -68,13 +71,15 @@ static bool gripOn = false;                // darbe veriliyor (servo tutuyor)
 static float gripPos = -1;                 // komut edilen anlık açıklık %; -1 = bilinmiyor (bırakılmış)
 static float gripTarget = -1;
 static uint32_t gripLastMs = 0;
+static float gripSpeed = GRIPPER_SPEED_PCT_S;   // bu hareketin hızı (%/s)
 static uint16_t gripClosedUs = GRIPPER_CLOSED_US, gripOpenUs = GRIPPER_OPEN_US;
 
 static void gripperOut() {
   grip_hw::writeUs(gripClosedUs + (gripOpenUs - (float)gripClosedUs) * gripPos / 100.0f);
 }
 
-static void gripperSet(float pct) {
+static void gripperSet(float pct, float speed) {
+  gripSpeed = speed;
   if (!gripOn) {                           // bırakılmışken konum bilinmiyor: servo hedefe kendi hızıyla gider
     gripPos = pct;
     gripOn = true;
@@ -96,8 +101,9 @@ static void gripperService(uint32_t now) {
   int32_t dt = (int32_t)(now - gripLastMs);
   if (!GRIPPER_ENABLED || !gripOn || gripPos == gripTarget || dt <= 0) return;
   gripLastMs = now;
-  float stepPct = GRIPPER_SPEED_PCT_S * dt / 1000.0f;
   float d = gripTarget - gripPos;
+  float v = (d < 0 && -d <= GRIPPER_SLOW_ZONE_PCT) ? fminf(gripSpeed, GRIPPER_SLOW_PCT_S) : gripSpeed;
+  float stepPct = v * dt / 1000.0f;
   gripPos = fabsf(d) <= stepPct ? gripTarget : gripPos + (d > 0 ? stepPct : -stepPct);
   gripperOut();
 }
@@ -581,6 +587,10 @@ static void handleLine(char* line) {
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
     gripperRelease(); reply(true, "GRIPOFF"); return;
   }
+  if (!strcmp(cmd, "GRIPHOLD")) {                        // o anki açıklıkta dur ve tut (yalnız durdurur)
+    if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
+    gripperHold(); reply(true, "GRIPHOLD"); return;
+  }
   if (!strcmp(cmd, "GRIPCAL")) {                         // GRIPCAL <kapalı_us> <açık_us>
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
     if (n != 2 || arg[0] < GRIPPER_US_MIN || arg[0] > GRIPPER_US_MAX || arg[1] < GRIPPER_US_MIN ||
@@ -626,10 +636,11 @@ static void handleLine(char* line) {
   if (!strcmp(cmd, "TRAJ")) { trajBegin(arg, n); return; }
   if (!strcmp(cmd, "TP")) { trajPoint(arg, n); return; }
   if (!strcmp(cmd, "TRUN")) { trajRun(); return; }
-  if (!strcmp(cmd, "GRIP")) {                            // GRIP <açıklık %>: 0 kapalı, 100 açık
+  if (!strcmp(cmd, "GRIP")) {                            // GRIP <açıklık %> [hız %/s]: 0 kapalı, 100 açık
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
-    if (n != 1 || arg[0] < 0 || arg[0] > 100) { reply(false, "ARGS"); return; }
-    gripperSet(arg[0]); reply(true, "GRIP"); return;
+    if (n < 1 || n > 2 || !(arg[0] >= 0 && arg[0] <= 100) ||
+        (n == 2 && !(arg[1] >= GRIPPER_SPEED_MIN_PCT_S && arg[1] <= GRIPPER_SPEED_PCT_S))) { reply(false, "ARGS"); return; }
+    gripperSet(arg[0], n == 2 ? arg[1] : GRIPPER_SPEED_PCT_S); reply(true, "GRIP"); return;
   }
   reply(false, "UNKNOWN");
 }
