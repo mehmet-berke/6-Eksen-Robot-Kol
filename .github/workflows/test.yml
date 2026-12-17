@@ -67,6 +67,7 @@ jobs:
     # Gerçek kurulum paketi: eski sürüm temizliği ve uygulama açıkken üstüne kurulum ("kod 5" olmasın)
     name: Kurulum denemesi (Windows)
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
