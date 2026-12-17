@@ -1,0 +1,48 @@
+## 1366x768 (ölçek %100, pencere 1366x698)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 1470 px (+974)
+[acil durum] sorun yok
+
+## 1920x1080 (ölçek %100, pencere 1920x1010)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1824x885
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 808 px, içerik 1029 px (+221)
+[acil durum] sorun yok
+
+## 1920x1080-125 (ölçek %125, pencere 1536x794)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 1029 px (+437)
+[acil durum] sorun yok
+
+## 1920x1080-150 (ölçek %150, pencere 1280x650)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 1504 px (+1056)
+[acil durum] sorun yok
