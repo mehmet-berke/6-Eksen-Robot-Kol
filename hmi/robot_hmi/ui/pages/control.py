@@ -573,7 +573,12 @@ class ControlPage(Page):
             state = "J4 serbest: önce J4 0° ile bir açıya gönderin."
         else:
             state = f"J4 {text} · motorlar kapalıyken de döner, STOP ve E-STOP yerinde tutar."
-        self._set_note(self.j4_state, state, warn=bool(s.latched))
+        short = state
+        if self._density == "compact":            # kısa ekranda tek satır; tamamı ipucunda
+            short = ("Programdan sürülüyor" if busy else "Kilitli alarm: J4 tutuyor" if s.latched
+                     else "Önce J4 0° ile açı verin" if s.j4_state == "R" else f"J4 {text}")
+        self.j4_state.setToolTip(state)
+        self._set_note(self.j4_state, short, warn=bool(s.latched))
 
     # ------------------------------------------------------------ gripper
     def _grip(self, pct: float):
@@ -741,7 +746,7 @@ class ControlPage(Page):
     def _schedule_fit(self):
         sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
                self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density,
-               tuple(st.isVisibleTo(self) for st in self.steps))
+               tuple(st.isVisibleTo(self) for st in self.steps), self.mv_card.isVisibleTo(self))
         if sig != self._fit_sig:
             self._fit_sig = sig
             self.grip_fit.schedule()
@@ -754,9 +759,10 @@ class ControlPage(Page):
         done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
         cur = next((i for i, d in enumerate(done) if not d), None)
         self.setup.setVisible(cur is not None)
-        # Referans/motor yokken Hedefe git zaten kullanılamaz: kısa ekranda yerini 3B'ye bırakır.
-        self.mv_card.setVisible(cur is None or self._density != "compact")
-        self.ready_line.setVisible(cur is None)
+        # Referans/motor yokken ya da kilitli alarmda Hedefe git zaten kullanılamaz:
+        # kısa ekranda yerini 3B'ye bırakır.
+        self.mv_card.setVisible(self._density != "compact" or (cur is None and not s.latched))
+        self.ready_line.setVisible(cur is None and not s.latched)   # alarmda "Hazır" yazmaz
         if cur is None:
             self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")
         for i, st in enumerate(self.steps):

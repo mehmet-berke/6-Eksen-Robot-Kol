@@ -122,7 +122,7 @@ class ProgramPage(Page):
         for b in (self.b_up, self.b_down, self.b_del):     # sırala/sil: başlık satırında, ad kutusunun yanında
             left.add_header_widget(b)
         left.body.addLayout(tb)
-        self.table.setMinimumHeight(72)
+        self.table.setMinimumHeight(64)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
@@ -214,7 +214,7 @@ class ProgramPage(Page):
         g.addWidget(self.e_blend, 1, 2)
         bt = QHBoxLayout()
         bt.setSpacing(theme.SPACE_2)
-        bt.setContentsMargins(0, theme.SPACE_1, 0, 0)
+        bt.setContentsMargins(0, 0, 0, 0)
         bt.addWidget(self.b_retouch)
         bt.addWidget(self.b_apply)
         bt.addStretch(1)
