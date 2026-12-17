@@ -917,9 +917,13 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     """Hazırlık rehberi geniş ekranda sağ sütunda, Gripper'ın altında; J4 ve Gripper her zaman görünür."""
     w = win
     c = w.control
-    w.resize(1900, 1040)
+    w.resize(1920, 1010)                                                 # 1920x1080 %100, büyütülmüş
     pump(app, 0.5)
     assert c.setup_fit.is_home and c.grip_fit.is_home
+    sc = c.setup_fit.scroll
+    from robot_hmi.ui.fit import _need
+    assert sc.viewport().height() - _need(sc.widget(), sc.viewport().width()) > 40   # Windows yazı tipine pay
+    assert sum(st.isVisible() for st in c.steps) == 1 and c.setup_progress.text() == "adım 1/3"
     assert c.setup.parentWidget() is c.grip_card.parentWidget()
     assert c.setup.y() > c.grip_card.y()
     assert c.j4_row.isVisible() and c.grip_card.isVisible() and c.setup.isVisible()

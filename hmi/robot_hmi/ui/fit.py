@@ -48,6 +48,10 @@ class ColumnFit(QObject):
     def schedule(self):
         self._timer.start()
 
+    def _gone(self) -> bool:
+        """Kart sütunda yer kaplamıyor: taşınmış ya da gizli."""
+        return not self.is_home or not self.card.isVisibleTo(self.card.window())
+
     def check(self):
         if self.is_home and self.first is not None and self.first.is_home:
             self.first.check()
@@ -63,7 +67,7 @@ class ColumnFit(QObject):
             return
         need = _need(self.scroll.widget(), width)
         extra = _need(self.card, width) if self.card.isVisibleTo(self.card.window()) else 0
-        if self.is_home and need > avail and extra and (self.first is None or not self.first.is_home):
+        if self.is_home and need > avail and extra and (self.first is None or self.first._gone()):
             self.away.addWidget(self.card)
             self.is_home = False
         elif (not self.is_home and need + extra <= avail

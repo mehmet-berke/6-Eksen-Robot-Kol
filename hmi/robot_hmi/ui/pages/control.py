@@ -146,6 +146,9 @@ class ControlPage(Page):
         ]
         for st in self.steps:
             self.setup.body.addWidget(st)
+        # Yalnız sıradaki adım görünür (kart sağ sütunda Gripper'ın altına sığsın); ilerleme başlıkta.
+        self.setup_progress = label("", "dim")
+        self.setup.add_header_widget(self.setup_progress)
         # Kart gizlenince alttaki kartlar yukarı zıplıyordu: yerine tek satırlık özet kalır.
         self.ready_line = label("", "oktext")
         self.ready_line.hide()
@@ -775,8 +778,10 @@ class ControlPage(Page):
             self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
-            st.setVisible(self._density != "compact" or i == cur)   # sıkı düzende yalnız sıradaki adım
-            st.hint.setVisible(i == cur)                # açıklama yalnız sıradaki adımda: kart sağ sütuna sığar
+            st.setVisible(i == cur)                     # yalnız sıradaki adım: kart sağ sütuna sığar
+            st.hint.setVisible(i == cur)
+        if cur is not None:
+            self.setup_progress.setText(f"adım {cur + 1}/{len(self.steps)}")
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok
