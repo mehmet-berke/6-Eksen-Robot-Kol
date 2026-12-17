@@ -236,3 +236,99 @@ def test_default_channel_is_dev():
 def test_settings_channel_default_follows_updater(app, win):           # noqa: F811
     assert win.settings.cb_channel.currentData() == "dev"
     assert win.updates.channel == "dev"
+
+
+# ------------------------------------------- latest.json okunamayınca "güncel" denmemeli
+DEV_SETUP = "RobotHMI-Setup-1.10.1.21.exe"
+
+
+def dev_release(with_setup=True, body="main dalındaki son değişiklikten otomatik üretildi: 1.10.1.21"):
+    assets = [{"name": "latest.json", "browser_download_url": "https://x/latest.json"},
+              {"name": EXE, "browser_download_url": f"https://x/{EXE}"}]
+    if with_setup:
+        assets.append({"name": DEV_SETUP, "browser_download_url": f"https://x/{DEV_SETUP}"})
+    return {"tag_name": "dev", "body": body, "assets": assets}
+
+
+def manifest_fails(rel, exc=None, fail_times=99, calls=None):
+    """API yanıt verir ama latest.json indirmesi düşer (ör. Windows'ta eksik kök sertifika)."""
+    n = {"man": 0}
+
+    def fetch(url, timeout=0):
+        if calls is not None:
+            calls.append(url)
+        if url.endswith("latest.json"):
+            n["man"] += 1
+            if n["man"] <= fail_times:
+                raise exc or urllib.error.URLError("CERTIFICATE_VERIFY_FAILED")
+            return json.dumps({"version": "1.10.1.21", "sha256": {DEV_SETUP: PKG_SHA}}).encode()
+        if url.startswith("https://api.github.com"):
+            return json.dumps(rel).encode()
+        return PKG
+    return fetch
+
+
+def test_dev_release_found_even_if_manifest_download_fails():
+    """Berke'nin hatası: dev etiketinde sayı yok, latest.json düşünce sürüm 0.0.0 sayılıp 'güncel' deniyordu."""
+    info = check("dev", "1.10.0.20", manifest_fails(dev_release()))
+    assert info is not None and info.version == "1.10.1.21"
+    assert "CERTIFICATE_VERIFY_FAILED" in info.manifest_error
+
+
+def test_manifest_failure_and_same_version_is_really_uptodate():
+    assert check("dev", "1.10.1.21", manifest_fails(dev_release())) is None
+
+
+def test_version_from_release_body_when_no_setup_asset():
+    info = check("dev", "1.10.0.20", manifest_fails(dev_release(with_setup=False)))
+    assert info is not None and info.version == "1.10.1.21"
+
+
+def test_unknown_version_is_error_not_uptodate():
+    with pytest.raises(UpdateError, match="sürüm okunamadı"):
+        check("dev", "1.10.0.20", manifest_fails(dev_release(with_setup=False, body="")))
+
+
+def test_manifest_fetch_retried_once():
+    calls = []
+    info = check("dev", "1.10.0.20", manifest_fails(dev_release(), fail_times=1, calls=calls))
+    assert info.sha256 == {DEV_SETUP: PKG_SHA} and info.manifest_error == ""
+    assert sum(u.endswith("latest.json") for u in calls) == 2
+
+
+def test_download_without_manifest_tells_why(tmp_path):
+    info = check("dev", "1.10.0.20", manifest_fails(dev_release()))
+    with pytest.raises(UpdateError, match="latest.json okunamadı"):
+        download(info, "setup", str(tmp_path), manifest_fails(dev_release()))
+
+
+def test_release_version_sources():
+    assert updater.release_version({"tag_name": "dev", "assets": [{"name": "RobotHMI-Setup-1.9.0.12.exe"}]}) == "1.9.0.12"
+    assert updater.release_version({"tag_name": "v1.8.0"}) == "1.8.0"
+    assert updater.release_version({"tag_name": "dev"}) == ""
+
+
+def test_ssl_context_includes_certifi_roots():
+    certifi = pytest.importorskip("certifi")
+    updater._SSL_CTX = None
+    ctx = updater.ssl_context()
+    import ssl
+    ref = ssl.create_default_context(cafile=certifi.where())
+    assert ctx.cert_store_stats()["x509_ca"] >= ref.cert_store_stats()["x509_ca"]
+
+
+def test_service_remembers_remote_version_when_uptodate(app, tmp_path):
+    svc = UpdateService("dev", "1.10.1.21", manifest_fails(dev_release()), str(tmp_path))
+    ok = []
+    svc.uptodate.connect(lambda: ok.append(True))
+    svc.check_async()
+    svc.wait()
+    pump(app, 0.2)
+    assert ok and svc.remote_version == "1.10.1.21"
+
+
+def test_uptodate_message_names_remote_version(app, win):          # noqa: F811
+    win.updates.remote_version = "1.10.1.21"
+    win.updates.channel = "dev"
+    win._update_uptodate()
+    assert "v1.10.1.21" in win.settings.lbl_update.text()

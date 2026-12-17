@@ -8,8 +8,10 @@ from PyInstaller.utils.hooks import collect_data_files
 esptool_datas = collect_data_files("esptool")
 # QtAwesome ikon fontları (.ttf + charmap .json) pakette olmalı; yoksa ikonlar SVG yedeğine düşer.
 qta_datas = collect_data_files("qtawesome")
+# certifi kök sertifikaları (cacert.pem): güncelleyici Windows deposunda eksik kök olsa da GitHub'a bağlanabilsin.
+certifi_datas = collect_data_files("certifi")
 
-hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets", "qtawesome", "qtpy"]
+hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets", "qtawesome", "qtpy", "certifi"]
 
 excludes = [
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.Qt3DCore",
@@ -24,7 +26,7 @@ a = Analysis(
     ["run.py"],
     pathex=[],
     binaries=[],
-    datas=[("robot_hmi/assets", "robot_hmi/assets")] + esptool_datas + qta_datas,
+    datas=[("robot_hmi/assets", "robot_hmi/assets")] + esptool_datas + qta_datas + certifi_datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
