@@ -140,8 +140,9 @@ def test_install_setup_is_silent_and_closes_app():
     updater.install_setup("C:\\tmp\\setup.exe", run=run)
     a = seen["args"]
     assert a[0].endswith("setup.exe")
-    for flag in ("/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"):
+    for flag in ("/SILENT", "/NOCLOSEAPPLICATIONS", "/RELAUNCH=1"):
         assert flag in a
+    assert "/CLOSEAPPLICATIONS" not in a and "/RESTARTAPPLICATIONS" not in a     # Restart Manager: "kod 5"
 
 
 def test_swap_script_waits_then_replaces_and_restarts():

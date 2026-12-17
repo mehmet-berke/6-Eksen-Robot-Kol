@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.0, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.1, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -961,6 +961,12 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.1 — 17 Aralık 2026**
+- Kurulum, açık uygulamayı kendisi kapatır. Windows'un Restart Manager'ı tek dosya exe'yi kapatamıyordu: "uygulamalar kapatılamadı" uyarısı, sonra "kod 5" (erişim reddedildi). Artık önce uygulamanın kapanması beklenir, sonra kapat isteği gönderilir, olmazsa sorularak zorla kapatılır. Uygulama içinden güncellemede kurulum bitince uygulama yeniden açılır (`/RELAUNCH=1`).
+- Kurulum eski sürümleri ve gereksiz dosyaları siler: `%APPDATA%\RobotHMI\updates` içindeki indirilmiş eski paketler, Indirilenler'deki `RobotHMI-Setup-*.exe`, `RobotHMI.exe`, `RobotHMI (n).exe`, kurulum klasöründeki `*.old`/`*.part`/`robothmi_update.cmd`, `%TEMP%` içinde eski sürümlerin bıraktığı açılmış kopyalar (`_MEI*`, yalnızca içinde `robot_hmi\assets` olanlar ve kullanımda olmayanlar). **Ayarlar, kalibrasyon, programlar ve kayıtlar silinmez.**
+- Kurulum elle açılmışken uygulama kapanışta ikinci bir kurulum başlatmaz (`SetupMutex`).
+- CI'da yeni "Kurulum denemesi (Windows)" işi: gerçek paketi kurar, temizliği ve uygulama açıkken güncellemeyi dener.
 
 **HMI v1.11.0 — 17 Aralık 2026**
 - 3B ikiz Berke'nin gerçek tasarımıyla çizilir (`Montaj1.STEP`'ten dört parça mesh'i, J1–J3 ile döner; gripper sade).

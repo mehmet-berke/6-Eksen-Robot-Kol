@@ -62,3 +62,38 @@ jobs:
       - name: Profilleri derle
         working-directory: firmware
         run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-joystick -e esp32dev-estop-joystick -e esp32dev-akim-test -e esp32dev-gripper
+
+  kurulum:
+    # Gerçek kurulum paketi: eski sürüm temizliği ve uygulama açıkken üstüne kurulum ("kod 5" olmasın)
+    name: Kurulum denemesi (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: hmi/requirements*.txt
+      - name: Bağımlılıklar
+        working-directory: hmi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Tek dosya exe (PyInstaller)
+        working-directory: hmi
+        run: python -m PyInstaller --noconfirm --clean RobotHMI.spec
+      - name: Kurulum paketi (Inno Setup)
+        working-directory: hmi
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\RobotHMI.iss
+      - name: Uygulama açıkken kur, eski sürümleri temizle
+        working-directory: hmi
+        shell: pwsh
+        run: ./installer/test_install.ps1
+      - name: Kurulum günlükleri
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kurulum-gunlukleri
+          path: hmi/installer/Output/*.log
+          if-no-files-found: ignore
