@@ -39,9 +39,13 @@ class ColumnFit(QObject):
         self._timer.setInterval(0)
         self._timer.timeout.connect(self.check)
         scroll.viewport().installEventFilter(self)
+        # İçerik yüksekliği de değişebilir (yoğunluk, not satırı, kart görünürlüğü): görünür alan
+        # değişmese bile yeniden bak. Yoksa denetim düzen oturmadan çalışıp kaydırma çubuğu kalabiliyordu.
+        if scroll.widget() is not None:
+            scroll.widget().installEventFilter(self)
 
     def eventFilter(self, obj, ev):  # noqa: N802
-        if ev.type() == QEvent.Resize:
+        if ev.type() in (QEvent.Resize, QEvent.LayoutRequest):
             self.schedule()
         return False
 

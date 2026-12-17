@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QWidget
 
 from robot_hmi.controller import RobotController
 from robot_hmi.kinematics import load_model
@@ -922,7 +922,10 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     assert c.setup_fit.is_home and c.grip_fit.is_home
     sc = c.setup_fit.scroll
     from robot_hmi.ui.fit import _need
-    assert sc.viewport().height() - _need(sc.widget(), sc.viewport().width()) > 40   # Windows yazı tipine pay
+    room = sc.viewport().height() - _need(sc.widget(), sc.viewport().width())
+    assert room > 40, [(x.title() if hasattr(x, "title") else type(x).__name__, x.height())
+                       for x in sc.widget().findChildren(QWidget, options=Qt.FindDirectChildrenOnly)]
+    assert sc.verticalScrollBar().maximum() == 0
     assert sum(st.isVisible() for st in c.steps) == 1 and c.setup_progress.text() == "adım 1/3"
     assert c.setup.parentWidget() is c.grip_card.parentWidget()
     assert c.setup.y() > c.grip_card.y()
