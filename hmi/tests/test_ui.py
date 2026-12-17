@@ -939,7 +939,9 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     assert c.setup.y() > c.grip_card.y()
     assert c.j4_row.isVisible() and c.grip_card.isVisible() and c.setup.isVisible()
     w.resize(1366, 728)                                                  # kısa ekran: önce Hazırlık sola
-    # Taşıma pencere yeniden boyutlanınca olay kuyruğundan yapılır; yüklü Windows makinesinde 0.5 sn
-    # yetmeyebiliyordu (aynı commit'te bir koşu geçti, biri kaldı). Sabit süre yerine taşınmayı bekle.
-    pump(app, 4.0, until=lambda: not c.setup_fit.is_home)
+    # Taşıma pencere yeniden boyutlanınca olay kuyruğundan, düzen oturdukça adım adım yapılır (ara
+    # ölçümde Gripper da bir an taşınıp geri dönebilir). Yüklü Windows makinesinde sabit 0.5 sn
+    # yetmeyebiliyordu: son duruma varılmasını bekle, sonra kısa süre daha işleyip durağan olduğunu gör.
+    pump(app, 4.0, until=lambda: not c.setup_fit.is_home and c.grip_fit.is_home)
+    pump(app, 0.3)
     assert not c.setup_fit.is_home and c.grip_fit.is_home and c.grip_card.isVisible()
