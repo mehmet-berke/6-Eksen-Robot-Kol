@@ -3,7 +3,7 @@ import os
 import time
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
@@ -553,7 +553,11 @@ def test_speed_bar_animates_and_keeps_slider_api(app, win):
     bar.setValue(40)
     pump(app, 0.4)
     bar.setValue(90)
-    assert pump(app, 0.5, lambda: 41 < bar.shown_value() < 89)           # yolda: kayarak gidiyor
+    # Yolda: kayarak gidiyor. Ara değer zamanla değil animasyonun ortasına sarılarak denetlenir;
+    # CI'da tek bir yavaş kare 220 ms'lik animasyonu baştan sona atlatabiliyordu.
+    assert bar._val_anim.state() == QAbstractAnimation.Running
+    bar._val_anim.setCurrentTime(bar._val_anim.duration() // 2)
+    assert 41 < bar.shown_value() < 89
     assert pump(app, 1.0, lambda: abs(bar.shown_value() - 90) < 0.01)
     assert w.lbl_speed.text().startswith("%90")
     assert bar._fill_color(90).name() == QColor(theme.WARN).name()
