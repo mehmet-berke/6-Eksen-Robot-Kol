@@ -83,6 +83,15 @@ if out["available"]:
         cv.repaint()
         app.processEvents()
     out["fps"] = n / (time.perf_counter() - t)
+    # Aynı makinede eski (yazılımsal) yol: mutlak fps makineye bağlı, oran değil
+    n2, t = 10, time.perf_counter()
+    for i in range(n2):
+        sw.az = (sw.az + 3) % 360
+        sw._dirty = True
+        sw._tick()
+        sw.repaint()
+        app.processEvents()
+    out["sw_fps"] = n2 / (time.perf_counter() - t)
     # Çizimdeki hata yazılımsal yola düşmeli, genel hata kancasına (E-STOP) gitmemeli
     hooked = []
     sys.excepthook = lambda *a: hooked.append(a)

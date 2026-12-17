@@ -91,5 +91,6 @@ def test_gpu_render_matches_software_and_is_fast():
     assert not r["sw_gpu"]
     assert r["robot_px"] > 2000                                         # kol çizildi
     assert r["iou"] > 0.85 and r["mean_diff"] < 12, r                  # yazılımsal yolla aynı resim
-    assert r["fps"] > 15, r                                             # yazılım GL'de bile (eski yol ~10)
+    # Hız: aynı makinedeki eski yazılımsal yoldan belirgin hızlı (CI'da GL de yazılımla, 2 çekirdek)
+    assert r["fps"] > 1.5 * r["sw_fps"], r
     assert r["fell_back"] and r["hooked"] == 0 and r["after_fallback_ok"], r
