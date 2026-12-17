@@ -66,8 +66,15 @@ jobs:
           else
             git worktree add --detach ../shotsbr && cd ../shotsbr && git checkout --orphan ekran-goruntuleri && git rm -rfq .
           fi
-          rm -rf "$DIR" && mkdir -p "$DIR" && cp -r "$GITHUB_WORKSPACE/shots/." "$DIR/"
-          echo "${{ github.sha }}" > "$DIR/COMMIT"
-          git add -A "$DIR"
-          git commit -qm "Ekran görüntüleri: $BR @ ${GITHUB_SHA::7}" || exit 0
-          git push origin ekran-goruntuleri
+          # Aynı commit için push ve pull_request işleri aynı anda yazabilir: reddedilirse dalın
+          # son hâline yeniden kur ve tekrar dene.
+          for i in 1 2 3 4 5; do
+            rm -rf "$DIR" && mkdir -p "$DIR" && cp -r "$GITHUB_WORKSPACE/shots/." "$DIR/"
+            echo "${{ github.sha }}" > "$DIR/COMMIT"
+            git add -A "$DIR"
+            git commit -qm "Ekran görüntüleri: $BR @ ${GITHUB_SHA::7}" || exit 0
+            git push origin ekran-goruntuleri && exit 0
+            sleep $((i * 5))
+            git fetch origin ekran-goruntuleri && git reset -q --hard origin/ekran-goruntuleri
+          done
+          exit 1
