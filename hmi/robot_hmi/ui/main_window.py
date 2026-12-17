@@ -17,7 +17,7 @@ from ..controller import RobotController
 from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
-from . import fx, icons, theme
+from . import fx, icons, theme, window_chrome
 from .help import HelpDialog
 from .pages.base import Ctx
 from .pages.calibration import CalibrationPage
@@ -73,7 +73,10 @@ class MainWindow(QMainWindow):
         self.prefs = QSettings(os.path.join(data_dir(), "hmi.ini"), QSettings.IniFormat)
         self.setWindowTitle(f"{APP_NAME}  ·  Prototip 1 (J1–J3)")
         self.setWindowIcon(icons.app_icon())
-        self.setMinimumSize(1280, 740)
+        # Çerçevesiz pencere: başlık çubuğu üst barın kendisi (macOS tarzı kapat/küçült/büyüt).
+        # En küçük boyut 1366x768 ve 1920x1080 @ %150 ekranlara da sığar (eskiden 740 px yükseklik taşıyordu).
+        self.setWindowFlags(window_chrome.frameless_flags())
+        self.setMinimumSize(1200, 600)
         fx.install()                    # buton parlaması (E-STOP/STOP/jog hariç)
         self._busy_link = False
         self._ev_seen = 0
@@ -87,6 +90,8 @@ class MainWindow(QMainWindow):
         v.setSpacing(0)
         self.topbar = self._build_topbar()
         v.addWidget(self.topbar)
+        self.chrome = window_chrome.WindowChrome(self, self.topbar)
+        self.chrome.lights = self.lights
         v.addWidget(self._build_alarmbar())
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -290,11 +295,14 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(theme.SPACE_4, theme.SPACE_2, theme.SPACE_4, theme.SPACE_2)
+        h.setContentsMargins(theme.SPACE_3, theme.SPACE_2, theme.SPACE_4, theme.SPACE_2)
         h.setSpacing(theme.SPACE_2)
 
+        self.lights = window_chrome.TrafficLights(self)
+        h.addWidget(self.lights, 0, Qt.AlignTop)
+        h.addSpacing(theme.SPACE_2)
         logo = QLabel()
-        logo.setPixmap(icons.app_icon().pixmap(34, 34))
+        logo.setPixmap(icons.app_icon().pixmap(30, 30))
         h.addWidget(logo)
         self.brand = QWidget()
         b = QVBoxLayout(self.brand)
@@ -316,7 +324,6 @@ class MainWindow(QMainWindow):
         self.btn_connect = QPushButton("Bağlan")
         self.btn_connect.setObjectName("primary")
         self.btn_connect.setIcon(icons.icon("plug", theme.TEXT))
-        self.btn_connect.setMinimumWidth(104)
         self.btn_connect.clicked.connect(self._toggle_connect)
         h.addWidget(self.btn_connect)
         h.addWidget(vsep())
@@ -401,9 +408,15 @@ class MainWindow(QMainWindow):
         # Üst barda E-STOP ve STOP hiçbir genişlikte kırpılmamalı: dar pencerede önce
         # marka bloğu, sonra hız çarpanı etiketi küçülür.
         super().resizeEvent(ev)
-        wide = self.width() >= 1180
+        wide = self.width() >= 1320
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if not getattr(self, "_native_done", False):
+            self._native_done = True
+            window_chrome.polish_native(self)     # Windows 11: yuvarlak köşe + sistem gölgesi
 
     def show_help(self, topic: str = ""):
         """Yardım penceresi (F1). Modal değil: açıkken robot sürülebilir, E-STOP çalışır."""
@@ -445,10 +458,10 @@ class MainWindow(QMainWindow):
     def _build_nav(self) -> QFrame:
         nav = QFrame()
         nav.setObjectName("navrail")
-        nav.setFixedWidth(84)
+        nav.setFixedWidth(96)
         v = QVBoxLayout(nav)
-        v.setContentsMargins(8, 12, 8, 12)
-        v.setSpacing(6)
+        v.setContentsMargins(6, 10, 6, 10)
+        v.setSpacing(4)
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         for i, (key, text) in enumerate(self.PAGES):
@@ -459,7 +472,7 @@ class MainWindow(QMainWindow):
             b.setIconSize(QSize(22, 22))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
-            b.setFixedSize(68, 60)
+            b.setFixedSize(84, 56)
             b.setToolTip(f"{text}  (Ctrl+{i + 1})")
             b.setAccessibleName(f"{text} sayfası")
             self.nav_group.addButton(b, i)

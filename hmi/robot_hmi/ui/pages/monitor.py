@@ -29,7 +29,7 @@ class MonitorPage(Page):
         h.addWidget(self.win)
 
         stats = QHBoxLayout()
-        stats.setSpacing(12)
+        stats.setSpacing(theme.SPACE_1)
         self.vals = []
         for col, j, (_, glyph) in zip(theme.SERIES, JOINTS, DASHES):
             c = Card(f"{glyph}  {j.key} · {j.name}")

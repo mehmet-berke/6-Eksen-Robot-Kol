@@ -538,7 +538,7 @@ class CalibrationPage(Page):
         w.setObjectName("page")
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(12)
+        v.setSpacing(theme.SPACE_1)
         return w, v
 
     def _goto(self, i: int):

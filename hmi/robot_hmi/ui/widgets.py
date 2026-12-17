@@ -31,7 +31,7 @@ EMPTY = "empty"
 FIELDERROR = "fielderror"
 _ROLES = {"", DIM, FAINT, MONO, HEAD, CARDTITLE, READOUT, READOUT_SM, "readout_warn", "readout_dim",
           WARNTEXT, ALARMTEXT, OKTEXT, EMPTY, FIELDERROR, "pagetitle", "jointkey", "ledsmall", "unit",
-          "badge", "badge_ok", "badge_warn", "brand", "brandsub"}
+          "badge", "badge_ok", "badge_warn", "brand", "brandsub", "subtitle"}
 
 
 def set_css(w: QWidget, css: str) -> None:
@@ -53,19 +53,24 @@ def set_role(w: QWidget, role: str) -> None:
 
 
 class Card(QFrame):
-    """Başlıklı kart. body: QVBoxLayout. header_right: başlık satırının sağına widget."""
+    """Başlıklı cam kart. body: QVBoxLayout. header_right: başlık satırının sağına widget.
+
+    Kartın QSS'teki `margin`i (theme.SHADOW) gölge payıdır: yumuşak gölgeyi kart kendisi bu
+    paya çizer. QGraphicsEffect kullanılmaz (içindeki 3B görünüm her karede yeniden
+    çizildiğinde ekran dışı bir kopya daha çizilmesin).
+    """
 
     def __init__(self, title: str = "", parent=None, readonly: bool = False):
         super().__init__(parent)
         self.setObjectName("card_ro" if readonly else "card")
         self.outer = QVBoxLayout(self)
         self.outer.setContentsMargins(theme.SPACE_4, theme.SPACE_3, theme.SPACE_4, theme.SPACE_3)
-        self.outer.setSpacing(theme.SPACE_3)
+        self.outer.setSpacing(theme.SPACE_2)
         self.header = QHBoxLayout()
         self.header.setSpacing(theme.SPACE_2)
         self.title = None
         if title:
-            self.title = QLabel(title.upper())
+            self.title = QLabel(title)
             self.title.setObjectName(CARDTITLE)
             self.header.addWidget(self.title)
         self.header.addStretch(1)
@@ -77,14 +82,32 @@ class Card(QFrame):
     def add_header_widget(self, w: QWidget):
         self.header.addWidget(w)
 
+    def paintEvent(self, ev):  # noqa: N802 (Qt adı)
+        m = theme.SHADOW
+        r = QRectF(self.rect()).adjusted(m, m, -m, -m)
+        if r.width() > 0 and r.height() > 0:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            rad = theme.RADIUS_LG
+            # Katmanlı yumuşak gölge: kenardan dışa doğru sönümlenen birkaç yuvarlak dikdörtgen.
+            for i, a in enumerate((34, 20, 10, 5)):
+                d = i + 1
+                col = QColor(*theme.SHADOW_RGB)
+                col.setAlpha(a)
+                p.setBrush(col)
+                p.drawRoundedRect(r.adjusted(-d, -d + 2, d, d + 2), rad + d, rad + d)
+            p.end()
+        super().paintEvent(ev)
+
     def set_title_suffix(self, suffix: str):
-        """Başlığa durum eki ekler (ör. '· DEĞİŞİKLİK VAR'). Boş metin eki kaldırır."""
+        """Başlığa durum eki ekler (ör. '· değişiklik var'). Boş metin eki kaldırır."""
         if self.title is None:
             return
         base = getattr(self, "_title_base", None)
         if base is None:
             base = self._title_base = self.title.text()
-        self.title.setText(f"{base} {suffix.upper()}" if suffix else base)
+        self.title.setText(f"{base} {suffix}" if suffix else base)
 
 
 def label(text: str, obj: str = "", wrap: bool = False) -> QLabel:
@@ -437,6 +460,15 @@ class _JogRowBase(QFrame):
         self.minus = JogButton(neg_glyph, neg_tip)
         self.plus = JogButton(pos_glyph, pos_tip)
 
+    def set_compact(self, on: bool):
+        """Kısa pencerede sıkı düzen: küçük jog düğmeleri (tema `compact` özelliği)."""
+        for b in (self.minus, self.plus):
+            if b.property("compact") != on:
+                b.setProperty("compact", on)
+                b.style().unpolish(b)
+                b.style().polish(b)
+        self.lay.setContentsMargins(0, 2 if on else theme.SPACE_1, 0, 2 if on else theme.SPACE_1)
+
     def set_hold_mode(self, hold: bool):
         for b in (self.minus, self.plus):
             b.force_release()
@@ -475,8 +507,10 @@ class JointRow(_JogRowBase):
         top = QHBoxLayout()
         top.setSpacing(theme.SPACE_2)
         top.addWidget(label(joint.key, "jointkey"))
-        top.addWidget(label(joint.name, DIM))
+        self.name_lbl = label(joint.name, DIM)
+        top.addWidget(self.name_lbl)
         top.addStretch(1)
+        self._compact = False
         self.readout = label("—", READOUT)
         self.readout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.readout.setMinimumWidth(112)
@@ -493,10 +527,30 @@ class JointRow(_JogRowBase):
         rng.addStretch(1)
         self.hi_lbl = label(f"{joint.max_deg:+.0f}°", FAINT)
         rng.addWidget(self.hi_lbl)
-        mid.addLayout(rng)
+        self.rng_row = QWidget()
+        self.rng_row.setLayout(rng)
+        rng.setContentsMargins(0, 0, 0, 0)
+        mid.addWidget(self.rng_row)
         self.lay.addLayout(mid, 1)
         self.lay.addWidget(self.plus)
         self._last_txt = None
+
+    def set_compact(self, on: bool):
+        super().set_compact(on)
+        if on == self._compact:
+            return
+        self._compact = on
+        # Sıkı düzende aralık satırı gizlenir; limit notu adın yanına geçer (yalnız renk yetmez).
+        self.rng_row.setVisible(not on)
+        self._show_note()
+        r = self.readout.objectName()
+        if r in (READOUT, "readout_sm"):
+            set_role(self.readout, "readout_sm" if on else READOUT)
+
+    def _show_note(self):
+        note = self.limit_note.text()
+        self.name_lbl.setText(f"{self.joint.name}   {note}" if (self._compact and note) else self.joint.name)
+        set_role(self.name_lbl, WARNTEXT if (self._compact and note) else DIM)
 
     def set_range(self, lo: float, hi: float):
         """Ayarlanabilir sınırlı eklem (J4): aralık çubuğu ve etiketler yeni sınırları izler."""
@@ -518,11 +572,13 @@ class JointRow(_JogRowBase):
         warn = False
         if deg is not None and homed:
             warn = deg <= self.joint.min_deg + 0.5 or deg >= self.joint.max_deg - 0.5
-        set_role(self.readout, "readout_warn" if warn else (READOUT if homed else "readout_dim"))
+        normal = "readout_sm" if self._compact else READOUT
+        set_role(self.readout, "readout_warn" if warn else (normal if homed else "readout_dim"))
         # Yalnız renkle anlatmak yeterli değil: limitte metin de çıkar.
         note = "⚠ limitte" if warn else note
         if self.limit_note.text() != note:
             self.limit_note.setText(note)
+            self._show_note()
         self.bar.set(deg, target, warn)
 
 

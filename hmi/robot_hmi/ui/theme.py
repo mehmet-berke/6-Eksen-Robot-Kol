@@ -1,14 +1,20 @@
-"""Nötr koyu antrasit endüstriyel tema ve tasarım sistemi.
+"""Koyu "cam" tema ve tasarım sistemi (macOS havasında, sade).
 
-Görsel kural (CLAUDE.md): parlak kırmızı/sarı/yeşil yalnızca alarm, acil durum ve durum
-göstergeleri için. Normal çalışma nötr gri + çelik mavisi aksan.
+Kurallar:
+- Tek vurgu rengi: ACCENT (mavi). Seçim, odak, birincil eylem ve ilerleme hep bu renktir.
+  Kırmızı/turuncu/yeşil yalnızca güvenlik ve durum göstergesidir (alarm, E-STOP, LED), süs değildir.
+- Tek yazı tipi: FONT (Segoe UI Variable / SF benzeri sistem yazısı). Okumalar da aynı ailededir;
+  Segoe UI rakamları eşit genişlikte olduğu için sayılar oynamaz.
+- Cam: kart, üst bar ve kenar çubuğu yarı saydamdır; pencere zemininin yumuşak degradesi
+  arkalarından görünür. İnce gölgeyi kartın kendisi çizer (widgets.Card), QGraphicsEffect yoktur.
 
 Bu dosya tek kaynaktır: renk, tipografi, boşluk, yarıçap ve durum eşlemeleri burada tanımlanır.
 Sayfa ve bileşen dosyaları renk/punto sayısı yazmaz, buradaki adları ya da QSS nesne adlarını
 kullanır (`tests/test_design.py` bunu denetler).
 
 Kontrast: gövde metni ve ikincil metin zeminine karşı en az 4.5:1, etkileşimli bileşen kenarı
-en az 3:1 (WCAG 2.1 AA / 1.4.11). Değerler `tests/test_design.py` içinde hesaplanarak denetlenir.
+en az 3:1 (WCAG 2.1 AA / 1.4.11). Hex yüzey renkleri, yarı saydam yüzeylerin pencere zemini
+üzerindeki karşılığıdır; kontrast bunlarla hesaplanır (`tests/test_design.py`).
 """
 
 from __future__ import annotations
@@ -22,20 +28,35 @@ SPACE_4 = 16
 SPACE_6 = 24
 SPACE_8 = 32
 
-RADIUS_SM = 4     # girdi, küçük buton, segment
-RADIUS_MD = 8     # kart, buton, jog
+RADIUS_SM = 6     # girdi, küçük buton, segment
+RADIUS_MD = 10    # buton, jog
+RADIUS_LG = 14    # kart
 RADIUS_FULL = 999  # hap, nokta, rozet
 
 # Dokunma/tıklama hedefi asgarisi (endüstriyel kullanım, eldivenli el)
 HIT_MIN = 32
 
-# ---------------------------------------------------------------- yüzeyler
-BG = "#0e1013"            # pencere zemini
-SURFACE = "#15181d"       # üst bar, gezinme çubuğu
-CARD = "#1b1f25"          # kart (yükseltilmiş yüzey)
-OVERLAY = "#232830"       # buton, girdi
-HOVER = "#2c323b"         # buton/girdi üzerine gelme
-SUNKEN = "#101317"        # grafik, konsol, tablo, 3B zemini
+# Kartın kendi çizdiği yumuşak gölgenin payı (kartın dış kenarında, px)
+SHADOW = 6
+
+# ---------------------------------------------------------------- yüzeyler (opak karşılıklar)
+BG = "#0c0d11"            # pencere zemini (degradenin koyu ucu)
+BG_TOP = "#171a22"        # pencere zemini degradesinin üst ucu
+SURFACE = "#16171d"       # üst bar, kenar çubuğu, durum çubuğu
+CARD = "#1b1c22"          # kart (cam yüzeyin zemin üzerindeki karşılığı)
+OVERLAY = "#2a2c34"       # buton, girdi
+HOVER = "#34363f"         # buton/girdi üzerine gelme
+SUNKEN = "#111217"        # grafik, konsol, tablo, 3B zemini
+
+# Cam yüzeyler (QSS'te kullanılır; yukarıdaki hex'ler bunların zemin üzerindeki karşılığıdır)
+GLASS_BAR = "rgba(24, 25, 32, 0.78)"
+GLASS_CARD = "rgba(255, 255, 255, 0.055)"
+GLASS_CARD_TOP = "rgba(255, 255, 255, 0.085)"
+GLASS_BTN = "rgba(255, 255, 255, 0.10)"
+GLASS_BTN_HOVER = "rgba(255, 255, 255, 0.16)"
+GLASS_EDGE = "rgba(255, 255, 255, 0.10)"      # cam kenarı
+GLASS_SHINE = "rgba(255, 255, 255, 0.16)"     # kartın üst iç parıltısı
+SHADOW_RGB = (0, 0, 0)
 
 # Eski adlar (geriye uyumluluk; yeni kodda yüzey adlarını kullan)
 BG2 = SUNKEN
@@ -43,69 +64,80 @@ CARD_HI = OVERLAY
 CARD_HOVER = HOVER
 
 # ---------------------------------------------------------------- kenarlar
-BORDER = "#2a3038"         # ayırıcı, kart kenarı (dekoratif)
-BORDER_STRONG = "#646f7e"  # etkileşimli bileşen sınırı (girdi, checkbox, slider) — zemine 3.2:1
+BORDER = "#2c2e36"         # ayırıcı (dekoratif)
+BORDER_STRONG = "#6e6e78"  # etkileşimli bileşen sınırı (girdi, checkbox, slider) — zemine ≥3:1
 BORDER_HI = BORDER_STRONG  # eski ad
 
 # ---------------------------------------------------------------- metin
-TEXT = "#e7eaee"           # gövde
-TEXT_DIM = "#9ba4ae"       # ikincil (CARD üzerinde 6.6:1)
-TEXT_FAINT = "#808a96"     # üçüncül, en küçük punto (CARD üzerinde 4.7:1)
-TEXT_ON_ACCENT = "#0b0e12"
+TEXT = "#f5f5f7"           # gövde
+TEXT_DIM = "#d1d1d6"       # ikincil (CARD üzerinde 10:1)
+TEXT_FAINT = "#aeaeb2"     # üçüncül, en küçük punto (CARD üzerinde 7:1)
+TEXT_ON_ACCENT = "#ffffff"
 TEXT_ON_DANGER = "#ffffff"
 
-# ---------------------------------------------------------------- aksan
-ACCENT = "#5aa2e0"         # çelik mavisi
-ACCENT_HI = "#79b6ec"      # odak halkası, üzerine gelme
-ACCENT_DK = "#1d3650"      # seçili zemin
-ACCENT_PRESSED = "#26476a"
+# ---------------------------------------------------------------- tek vurgu rengi
+ACCENT = "#0a84ff"         # sistem mavisi
+ACCENT_HI = "#5eabff"      # odak halkası, koyu zeminde vurgu metni
+ACCENT_DK = "#0b3d73"      # seçili zemin
+ACCENT_PRESSED = "#0d4f94"
+ACCENT_SOLID = "#0a6fd6"   # dolu birincil buton (beyaz yazıyla 4.9:1)
+ACCENT_SOLID_HI = "#0862bd"
+ACCENT_GLOW = "rgba(10, 132, 255, 0.28)"
 
-# ---------------------------------------------------------------- anlam renkleri
-OK_LED = "#3fb37f"
-OK_DK = "#15301f"
-WARN = "#e8a93a"
-WARN_DK = "#3d2e12"
-WARN_TEXT = "#ffe7bf"
-ALARM = "#e5484d"          # kenarlık ve dolu zemin
-ALARM_HI = "#f06a6e"       # koyu zemin üzerinde alarm METNİ (5.5:1)
-ALARM_DK = "#4a1719"
-ALARM_TEXT = "#ffd9da"
-DANGER_SOLID = "#d03a3f"   # E-STOP zemini; beyaz yazıyla 4.8:1
-DANGER_SOLID_HI = "#e5484d"
-DANGER_SOLID_DOWN = "#a82f33"
-IDLE_LED = "#4d5560"
+# ---------------------------------------------------------------- durum renkleri (süs değil)
+OK_LED = "#32d74b"
+OK_DK = "#12301a"
+WARN = "#ff9f0a"
+WARN_DK = "#3d2a0a"
+WARN_TEXT = "#ffe2b8"
+ALARM = "#ff453a"          # kenarlık ve dolu zemin
+ALARM_HI = "#ff6961"       # koyu zemin üzerinde alarm METNİ
+ALARM_DK = "#4a1514"
+ALARM_TEXT = "#ffd7d4"
+DANGER_SOLID = "#d70015"   # E-STOP zemini; beyaz yazıyla 5.4:1
+DANGER_SOLID_HI = "#ea1b2c"
+DANGER_SOLID_DOWN = "#a8000f"
+IDLE_LED = "#5a5b63"
+
+# Pencere düğmeleri (macOS tarzı kapat / küçült / büyüt)
+WIN_CLOSE = "#ff5f57"
+WIN_MIN = "#febc2e"
+WIN_MAX = "#28c840"
+WIN_IDLE = "#4a4b52"
+WIN_GLYPH = "#3b0f0c"
 
 # ---------------------------------------------------------------- veri görselleştirme
-# J1 mavi, J2 kehribar, J3 turkuaz: mavi-mor çifti renk körlüğünde ayrılmadığı için
-# 3. seri turkuaza taşındı. Eğriler ayrıca çizgi deseniyle de ayrılır (SERIES_DASH).
-SERIES = ("#6fb0e8", "#e0c27a", "#49a8a3")
+# Tek vurgu kuralı: J1 vurgu mavisi, J2 açık gri, J3 orta gri; eğriler ayrıca çizgi
+# deseniyle ayrılır (SERIES_DASH), renk tek ayırt edici değildir.
+SERIES = ("#0a84ff", "#f2f2f7", "#6c6c74")
 SERIES_DASH = ("solid", "dash", "dot")
-# 3B görünüm: ızgara çizgileri ve eksen üçlüsü (QPainter ile çizilir, QSS kapsamı dışında)
-GRID_AXIS = "#3e4650"
-GRID_LINE = "#282d34"
+# 3B görünüm: ızgara çizgileri ve eksen üçlüsü (QPainter ile çizilir, QSS kapsamı dışında).
+# X/Y/Z kırmızı/yeşil/mavi, CAD dünyasındaki ortak uzlaşımdır; yumuşatılmış tonlar.
+GRID_AXIS = "#3c3e47"
+GRID_LINE = "#25272e"
 AXIS_X = "#e07a7a"
 AXIS_Y = "#7ad08a"
 AXIS_Z = "#7aa8e0"
 GRID_ALPHA = 0.18
-ZEBRA = "#232931"          # tablo zebrası, SUNKEN'e 1.29:1
+ZEBRA = "#1f2128"          # tablo zebrası
 
-# ---------------------------------------------------------------- tipografi
-FONT = '"Segoe UI", "Inter", "Roboto", "Arial", sans-serif'
-MONO = '"Cascadia Mono", "Consolas", "JetBrains Mono", "DejaVu Sans Mono", monospace'
+# ---------------------------------------------------------------- tipografi (tek aile)
+FONT = ('"Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "SF Pro Text", '
+        '"Helvetica Neue", "Inter", "Roboto", "Arial", sans-serif')
+MONO = FONT                # eski ad: okumalar da aynı ailededir (tek yazı tipi kuralı)
 
 # (punto, kalınlık). Kalınlık yalnızca 400/600/700 (E-STOP 800 ile tek istisna).
-# Mono YALNIZCA ölçüm/okuma ve konsolda kullanılır.
 TYPE = {
-    "xs": (11, 600),        # tablo başlığı, bölüm etiketi
-    "sm": (12, 400),        # ikincil metin
-    "md": (13, 400),        # gövde (taban)
-    "lg": (15, 600),        # marka, eklem anahtarı
-    "xl": (18, 700),        # sayfa başlığı
-    "readout": (22, 600),   # mono okuma
-    "readout_sm": (15, 600),
+    "xs": (12, 600),        # tablo başlığı, bölüm etiketi
+    "sm": (13, 400),        # ikincil metin
+    "md": (14, 400),        # gövde (taban)
+    "lg": (16, 600),        # kart başlığı, eklem anahtarı
+    "xl": (24, 700),        # sayfa başlığı
+    "readout": (24, 600),   # okuma
+    "readout_sm": (17, 600),
     "estop": (16, 800),
 }
-FONT_SIZE_MIN = 11
+FONT_SIZE_MIN = 12
 
 
 def _t(key: str) -> str:
@@ -115,55 +147,62 @@ def _t(key: str) -> str:
 
 STYLESHEET = f"""
 * {{ font-family: {FONT}; font-size: {TYPE['md'][0]}px; color: {TEXT}; }}
-QMainWindow, QWidget#root, QStackedWidget#pages, QScrollArea, QScrollArea > QWidget > QWidget#page {{ background: {BG}; }}
-QWidget#page {{ background: {BG}; }}
+QMainWindow {{ background: {BG}; }}
+QWidget#root {{ background: qlineargradient(x1:0, y1:0, x2:0.35, y2:1, stop:0 {BG_TOP}, stop:1 {BG});
+    border: 1px solid {GLASS_EDGE}; }}
+QStackedWidget#pages, QScrollArea, QScrollArea > QWidget > QWidget#page, QWidget#page {{ background: transparent; }}
 
-/* Üst bar ve gezinme */
-QFrame#topbar {{ background: {SURFACE}; border: none; border-bottom: 1px solid {BORDER}; }}
-QFrame#navrail {{ background: {SURFACE}; border: none; border-right: 1px solid {BORDER}; }}
-QFrame#sep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
-QFrame#hsep {{ background: {BORDER}; max-height: 1px; min-height: 1px; }}
-QLabel#brand {{ {_t('lg')} letter-spacing: .3px; }}
-QLabel#brandsub {{ color: {TEXT_FAINT}; {_t('xs')} font-weight: 400; }}
+/* Üst bar (başlık çubuğu) ve gezinme: cam */
+QFrame#topbar {{ background: {GLASS_BAR}; border: none; border-bottom: 1px solid {GLASS_EDGE}; }}
+QFrame#navrail {{ background: {GLASS_BAR}; border: none; border-right: 1px solid {GLASS_EDGE}; }}
+QFrame#sep {{ background: {GLASS_EDGE}; max-width: 1px; min-width: 1px; }}
+QFrame#hsep {{ background: {GLASS_EDGE}; max-height: 1px; min-height: 1px; }}
+QLabel#brand {{ {_t('lg')} }}
+QLabel#brandsub {{ color: {TEXT_FAINT}; {_t('sm')} }}
+
+QToolButton#winbtn {{ border: none; background: transparent; padding: 0; }}
 
 QToolButton#nav {{
-    background: transparent; border: none; border-left: 3px solid transparent;
-    border-top-right-radius: {RADIUS_MD}px; border-bottom-right-radius: {RADIUS_MD}px;
-    color: {TEXT_DIM}; padding: 8px 2px 6px 0px; {_t('xs')}
+    background: transparent; border: none; border-radius: {RADIUS_MD}px;
+    color: {TEXT_DIM}; padding: 8px 2px 6px 2px; {_t('xs')}
 }}
-QToolButton#nav:hover {{ background: {OVERLAY}; color: {TEXT}; }}
-QToolButton#nav:checked {{ background: {ACCENT_DK}; color: {TEXT}; border-left: 3px solid {ACCENT}; }}
-QToolButton#nav:focus {{ background: {OVERLAY}; color: {TEXT}; border-left: 3px solid {ACCENT_HI}; }}
+QToolButton#nav:hover {{ background: {GLASS_BTN}; color: {TEXT}; }}
+QToolButton#nav:checked {{ background: {ACCENT_DK}; color: {TEXT}; }}
+QToolButton#nav:focus {{ background: {GLASS_BTN}; color: {TEXT}; border: 1px solid {ACCENT_HI}; }}
 
 /* Metin rolleri */
 QLabel#dim {{ color: {TEXT_DIM}; }}
 QLabel#ledsmall {{ color: {TEXT_DIM}; {_t('sm')} }}
 QLabel#faint {{ color: {TEXT_FAINT}; {_t('sm')} }}
-QLabel#h {{ color: {TEXT_FAINT}; {_t('xs')} font-weight: 700; letter-spacing: 1.1px; }}
+QLabel#subtitle {{ color: {TEXT_DIM}; {_t('md')} }}
+QLabel#h {{ color: {TEXT_DIM}; {_t('xs')} }}
 QLabel#pagetitle {{ {_t('xl')} }}
-QLabel#readout {{ {_t('readout')} font-family: {MONO}; }}
-QLabel#readout_sm {{ {_t('readout_sm')} font-family: {MONO}; }}
-QLabel#readout_warn {{ {_t('readout')} font-family: {MONO}; color: {WARN}; }}
-QLabel#readout_dim {{ {_t('readout')} font-family: {MONO}; color: {TEXT_DIM}; }}
+QLabel#readout {{ {_t('readout')} }}
+QLabel#readout_sm {{ {_t('readout_sm')} }}
+QLabel#readout_warn {{ {_t('readout')} color: {WARN}; }}
+QLabel#readout_dim {{ {_t('readout')} color: {TEXT_DIM}; }}
 QLabel#unit {{ color: {TEXT_FAINT}; {_t('sm')} }}
 QLabel#jointkey {{ {_t('lg')} font-weight: 700; color: {TEXT}; }}
-QLabel#mono {{ font-family: {MONO}; color: {TEXT_DIM}; }}
+QLabel#mono {{ color: {TEXT_DIM}; }}
 QLabel#warntext {{ color: {WARN}; }}
 QLabel#alarmtext {{ color: {ALARM_HI}; }}
 QLabel#oktext {{ color: {OK_LED}; }}
 QLabel#empty {{ color: {TEXT_FAINT}; {_t('md')} }}
 QLabel#fielderror {{ color: {ALARM_HI}; {_t('sm')} }}
 
-/* Kart */
-QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px; }}
-QFrame#card_ro {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px; }}
-QLabel#cardtitle {{ color: {TEXT_DIM}; {_t('xs')} font-weight: 700; letter-spacing: 1.0px; }}
-QLabel#badge {{ background: {OVERLAY}; color: {TEXT_DIM}; border-radius: {RADIUS_SM}px;
-    padding: 2px 7px; {_t('xs')} }}
+/* Kart: cam yüzey (gölgeyi widgets.Card çizer; margin gölgenin payıdır) */
+QFrame#card, QFrame#card_ro {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {GLASS_CARD_TOP}, stop:0.35 {GLASS_CARD}, stop:1 {GLASS_CARD});
+    border: 1px solid {GLASS_EDGE}; border-top-color: {GLASS_SHINE};
+    border-radius: {RADIUS_LG}px; margin: {SHADOW}px;
+}}
+QLabel#cardtitle {{ color: {TEXT}; {_t('lg')} }}
+QLabel#badge {{ background: {GLASS_BTN}; color: {TEXT_DIM}; border-radius: {RADIUS_SM}px;
+    padding: 2px 8px; {_t('xs')} }}
 QLabel#badge_ok {{ background: {OK_DK}; color: {OK_LED}; border-radius: {RADIUS_SM}px;
-    padding: 2px 7px; {_t('xs')} }}
+    padding: 2px 8px; {_t('xs')} }}
 QLabel#badge_warn {{ background: {WARN_DK}; color: {WARN}; border-radius: {RADIUS_SM}px;
-    padding: 2px 7px; {_t('xs')} }}
+    padding: 2px 8px; {_t('xs')} }}
 
 /* Alarm bandı (görünürlük korunur) */
 QFrame#alarmbar {{ background: {ALARM_DK}; border: none; border-bottom: 1px solid {ALARM}; }}
@@ -171,73 +210,76 @@ QFrame#alarmbar QLabel {{ color: {ALARM_TEXT}; font-weight: 600; }}
 QFrame#warnbar {{ background: {WARN_DK}; border: none; border-bottom: 1px solid {WARN}; }}
 QFrame#warnbar QLabel {{ color: {WARN_TEXT}; font-weight: 600; }}
 QPushButton#onband {{ background: transparent; border: 1px solid {ALARM_TEXT}; color: {ALARM_TEXT}; }}
-QPushButton#onband:hover {{ background: rgba(255,217,218,28); }}
+QPushButton#onband:hover {{ background: rgba(255,215,212,28); }}
 QPushButton#onband:focus {{ border-color: #ffffff; }}
 
 /* Butonlar */
 QPushButton {{
-    background: {OVERLAY}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS_MD}px;
-    padding: 7px 14px; min-height: {HIT_MIN - 16}px; font-weight: 600;
+    background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-top-color: {GLASS_SHINE};
+    border-radius: {RADIUS_MD}px; padding: 7px 14px; min-height: {HIT_MIN - 16}px; font-weight: 600;
 }}
-QPushButton:hover {{ background: {HOVER}; border-color: {ACCENT}; }}
+QPushButton:hover {{ background: {GLASS_BTN_HOVER}; border-color: {BORDER_STRONG}; }}
 QPushButton:pressed {{ background: {ACCENT_DK}; }}
-QPushButton:focus {{ border-color: {ACCENT_HI}; background: {HOVER}; }}
-QPushButton:disabled {{ color: {TEXT_FAINT}; background: {CARD}; border-color: {BORDER}; }}
+QPushButton:focus {{ border: 1px solid {ACCENT_HI}; background: {GLASS_BTN_HOVER}; }}
+QPushButton:disabled {{ color: {TEXT_FAINT}; background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; }}
 QPushButton:checked {{ background: {ACCENT_DK}; border-color: {ACCENT}; color: {TEXT}; }}
 
-QPushButton#primary {{ background: {ACCENT_DK}; border-color: {ACCENT}; }}
-QPushButton#primary:hover {{ background: {ACCENT_PRESSED}; border-color: {ACCENT_HI}; }}
-QPushButton#primary:focus {{ background: {ACCENT_PRESSED}; border-color: {ACCENT_HI}; }}
-QPushButton#primary:disabled {{ background: {CARD}; border-color: {BORDER}; color: {TEXT_FAINT}; }}
+QPushButton#primary {{ background: {ACCENT_SOLID}; border: 1px solid {ACCENT}; color: {TEXT_ON_ACCENT}; }}
+QPushButton#primary:hover {{ background: {ACCENT_SOLID_HI}; border-color: {ACCENT_HI}; }}
+QPushButton#primary:focus {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#primary:disabled {{ background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; color: {TEXT_FAINT}; }}
 
 QPushButton#danger {{ background: {ALARM_DK}; border-color: {ALARM}; color: {ALARM_TEXT}; }}
-QPushButton#danger:hover {{ background: #5c1d20; border-color: {ALARM_HI}; }}
-QPushButton#danger:focus {{ background: #5c1d20; border-color: {ALARM_TEXT}; }}
+QPushButton#danger:hover {{ background: #5c1d1b; border-color: {ALARM_HI}; }}
+QPushButton#danger:focus {{ background: #5c1d1b; border-color: {ALARM_TEXT}; }}
 
 QPushButton#seg, QPushButton#seg_first, QPushButton#seg_last {{
-    {_t('sm')} font-weight: 600; padding: 7px 12px; min-height: {HIT_MIN - 14}px;
+    {_t('sm')} font-weight: 600; padding: 6px 12px; min-height: {HIT_MIN - 14}px;
 }}
 QPushButton#seg {{ border-radius: 0; border-left-width: 0; }}
 QPushButton#seg_first {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
 QPushButton#seg_last {{ border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }}
+QPushButton#seg:checked, QPushButton#seg_first:checked, QPushButton#seg_last:checked {{
+    background: {ACCENT_SOLID}; border-color: {ACCENT}; color: {TEXT_ON_ACCENT}; }}
 
 QPushButton#jog {{
     {_t('xl')} min-width: 50px; max-width: 50px; min-height: 50px; max-height: 50px;
     border-radius: {RADIUS_MD}px;
 }}
+QPushButton#jog[compact="true"] {{ min-width: 44px; max-width: 44px; min-height: 40px; max-height: 40px; }}
 QPushButton#jog:pressed {{ background: {ACCENT}; color: {TEXT_ON_ACCENT}; border-color: {ACCENT_HI}; }}
 QPushButton#jog[driving="true"] {{ background: {ACCENT}; color: {TEXT_ON_ACCENT}; border-color: {ACCENT_HI}; }}
 
 QPushButton#estop {{
     background: {DANGER_SOLID}; color: {TEXT_ON_DANGER}; {_t('estop')} letter-spacing: 1px;
-    border: 2px solid {DANGER_SOLID_HI}; border-radius: 9px;
-    min-width: 128px; min-height: 46px; padding: 4px 14px;
+    border: 2px solid {DANGER_SOLID_HI}; border-radius: 12px;
+    min-width: 128px; min-height: 44px; padding: 4px 14px;
 }}
 QPushButton#estop:hover {{ background: {DANGER_SOLID_HI}; }}
 QPushButton#estop:pressed {{ background: {DANGER_SOLID_DOWN}; }}
 
 QPushButton#stopbtn {{
-    background: {OVERLAY}; border: 1px solid {WARN}; color: {WARN_TEXT}; font-weight: 800;
-    letter-spacing: .6px; min-height: 46px; min-width: 84px; border-radius: 9px;
+    background: {GLASS_BTN}; border: 1px solid {WARN}; color: {WARN_TEXT}; font-weight: 800;
+    letter-spacing: .6px; min-height: 44px; min-width: 84px; border-radius: 12px;
 }}
 QPushButton#stopbtn:hover {{ background: {WARN_DK}; }}
 QPushButton#stopbtn:focus {{ background: {WARN_DK}; border-color: {WARN_TEXT}; }}
-QPushButton#stopbtn:disabled {{ border-color: {BORDER}; color: {TEXT_FAINT}; background: {CARD}; }}
+QPushButton#stopbtn:disabled {{ border-color: {GLASS_EDGE}; color: {TEXT_FAINT}; background: rgba(255,255,255,0.04); }}
 
-QToolButton#viewbtn {{ background: {CARD}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS_SM}px;
-    padding: 4px 8px; color: {TEXT_DIM}; {_t('xs')} }}
-QToolButton#viewbtn:hover {{ color: {TEXT}; border-color: {ACCENT}; }}
-QToolButton#viewbtn:checked {{ background: {ACCENT_DK}; color: {TEXT}; border-color: {ACCENT}; }}
+QToolButton#viewbtn {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_SM}px;
+    padding: 4px 9px; color: {TEXT_DIM}; {_t('xs')} }}
+QToolButton#viewbtn:hover {{ color: {TEXT}; border-color: {BORDER_STRONG}; }}
+QToolButton#viewbtn:checked {{ background: {ACCENT_SOLID}; color: {TEXT_ON_ACCENT}; border-color: {ACCENT}; }}
 QToolButton#viewbtn:focus {{ color: {TEXT}; border-color: {ACCENT_HI}; }}
-QToolButton#iconbtn {{ background: {OVERLAY}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS_SM}px;
+QToolButton#iconbtn {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_SM}px;
     padding: 5px; min-width: {HIT_MIN - 6}px; min-height: {HIT_MIN - 6}px; }}
-QToolButton#iconbtn:hover {{ background: {HOVER}; border-color: {ACCENT}; }}
-QToolButton#iconbtn:focus {{ background: {HOVER}; border-color: {ACCENT_HI}; }}
+QToolButton#iconbtn:hover {{ background: {GLASS_BTN_HOVER}; border-color: {BORDER_STRONG}; }}
+QToolButton#iconbtn:focus {{ background: {GLASS_BTN_HOVER}; border-color: {ACCENT_HI}; }}
 
 /* Girdiler */
 QComboBox, QDoubleSpinBox, QSpinBox, QLineEdit {{
-    background: {SUNKEN}; border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS_SM}px;
-    padding: 6px 8px; min-height: {HIT_MIN - 16}px; selection-background-color: {ACCENT_DK};
+    background: rgba(0, 0, 0, 0.28); border: 1px solid {BORDER_STRONG}; border-radius: {RADIUS_SM}px;
+    padding: 5px 8px; min-height: {HIT_MIN - 14}px; selection-background-color: {ACCENT_DK};
 }}
 QComboBox:hover, QDoubleSpinBox:hover, QSpinBox:hover, QLineEdit:hover {{ border-color: {TEXT_FAINT}; }}
 QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus, QLineEdit:focus {{ border-color: {ACCENT_HI}; }}
@@ -248,68 +290,70 @@ QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {BORDER_STRONG};
     selection-background-color: {ACCENT_DK}; padding: 4px; }}
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button, QSpinBox::up-button, QSpinBox::down-button {{
-    width: 18px; background: {OVERLAY}; border-left: 1px solid {BORDER}; }}
+    width: 18px; background: {GLASS_BTN}; border-left: 1px solid {GLASS_EDGE}; }}
 
 /* Metin alanları */
-QPlainTextEdit {{ background: {SUNKEN}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px;
-    font-family: {MONO}; {_t('sm')} color: {TEXT}; padding: 4px; }}
+QPlainTextEdit {{ background: {SUNKEN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px;
+    {_t('sm')} color: {TEXT}; padding: 4px; }}
 QPlainTextEdit:focus, QTextBrowser:focus {{ border-color: {ACCENT_HI}; }}
-QTextBrowser, QTextEdit {{ background: {SUNKEN}; color: {TEXT}; border: 1px solid {BORDER};
+QTextBrowser, QTextEdit {{ background: {SUNKEN}; color: {TEXT}; border: 1px solid {GLASS_EDGE};
     border-radius: {RADIUS_MD}px; padding: 8px; selection-background-color: {ACCENT_DK}; }}
 
 /* Liste ve tablo */
-QListWidget {{ background: {SUNKEN}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px; }}
+QListWidget {{ background: rgba(0, 0, 0, 0.22); border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px; }}
 QListWidget::item {{ padding: 7px 8px; border-bottom: 1px solid {BORDER}; }}
 QListWidget::item:selected {{ background: {ACCENT_DK}; color: {TEXT}; }}
 QListWidget:focus {{ border-color: {ACCENT_HI}; }}
 
-QTableWidget {{ background: {SUNKEN}; border: 1px solid {BORDER}; border-radius: {RADIUS_MD}px;
+QTableWidget {{ background: {SUNKEN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px;
     gridline-color: {BORDER}; selection-background-color: {ACCENT_DK}; selection-color: {TEXT};
     alternate-background-color: {ZEBRA}; }}
 QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 QTableWidget::item {{ padding: 4px 6px; }}
-QHeaderView::section {{ background: {CARD}; color: {TEXT_DIM}; border: none;
-    border-bottom: 1px solid {BORDER}; padding: 6px; {_t('xs')} font-weight: 700; }}
-QTableCornerButton::section {{ background: {CARD}; border: none; }}
+QHeaderView::section {{ background: transparent; color: {TEXT_DIM}; border: none;
+    border-bottom: 1px solid {BORDER}; padding: 6px; {_t('xs')} }}
+QTableCornerButton::section {{ background: transparent; border: none; }}
 /* Kart içindeki tablo kartın parçası: zemin kartla aynı, satırları zebra ayırır. */
-QFrame#card QTableWidget {{ background: {CARD}; border: 1px solid transparent; }}
+QFrame#card QTableWidget {{ background: transparent; border: 1px solid transparent;
+    alternate-background-color: rgba(255, 255, 255, 0.035); }}
 QFrame#card QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 
 /* Diğer kontroller */
 QSlider::groove:horizontal {{ height: 4px; background: {BORDER_STRONG}; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {TEXT}; width: 16px; height: 16px; margin: -7px 0;
-    border-radius: {RADIUS_MD}px; border: 3px solid {ACCENT}; }}
-QSlider::handle:horizontal:hover {{ background: {ACCENT_HI}; }}
-QSlider:focus::handle:horizontal {{ border-color: {ACCENT_HI}; background: {ACCENT_HI}; }}
+QSlider::handle:horizontal {{ background: {TEXT}; width: 18px; height: 18px; margin: -7px 0;
+    border-radius: 9px; border: 1px solid {BORDER_STRONG}; }}
+QSlider::handle:horizontal:hover {{ border-color: {ACCENT_HI}; }}
+QSlider:focus::handle:horizontal {{ border: 2px solid {ACCENT_HI}; }}
 
 QTabWidget::pane {{ background: transparent; border: none; top: 0px; }}
 /* Kart içindeki sekme/yığın sayfaları kartla aynı zeminde: ayrı koyu blok görünmesin. */
 QFrame#card QStackedWidget, QFrame#card QStackedWidget > QWidget,
 QFrame#card_ro QStackedWidget, QFrame#card_ro QStackedWidget > QWidget {{ background: transparent; }}
-QTabBar::tab {{ background: transparent; color: {TEXT_DIM}; padding: 7px 14px; border: none;
-    border-bottom: 2px solid transparent; font-weight: 600; margin-right: 4px; }}
-QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
+QTabBar::tab {{ background: transparent; color: {TEXT_DIM}; padding: 6px 14px; border: 1px solid transparent;
+    border-radius: {RADIUS_SM}px; font-weight: 600; margin-right: 4px; }}
+QTabBar::tab:selected {{ color: {TEXT}; background: {GLASS_BTN_HOVER}; border-color: {GLASS_EDGE}; }}
 QTabBar::tab:hover {{ color: {TEXT}; }}
-QTabBar::tab:focus {{ color: {TEXT}; border-bottom: 2px solid {ACCENT_HI}; }}
+QTabBar::tab:focus {{ color: {TEXT}; border-color: {ACCENT_HI}; }}
 
 QCheckBox {{ color: {TEXT_DIM}; spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {BORDER_STRONG};
-    border-radius: {RADIUS_SM}px; background: {SUNKEN}; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; border: 1px solid {BORDER_STRONG};
+    border-radius: 5px; background: rgba(0, 0, 0, 0.28); }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QCheckBox:focus {{ color: {TEXT}; }}
 QCheckBox:focus::indicator {{ border-color: {ACCENT_HI}; }}
 
-QProgressBar {{ background: {SUNKEN}; border: 1px solid {BORDER}; border-radius: {RADIUS_SM}px;
+QProgressBar {{ background: rgba(0, 0, 0, 0.3); border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_SM}px;
     height: 8px; text-align: center; color: {TEXT_DIM}; {_t('xs')} }}
-QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
 
-QStatusBar {{ background: {SURFACE}; color: {TEXT_DIM}; border-top: 1px solid {BORDER}; min-height: 26px; }}
+QStatusBar {{ background: {GLASS_BAR}; color: {TEXT_DIM}; border-top: 1px solid {GLASS_EDGE}; min-height: 28px; }}
+QStatusBar QLabel {{ color: {TEXT_DIM}; }}
 QStatusBar::item {{ border: none; }}
-QMenu {{ background: {CARD}; border: 1px solid {BORDER_STRONG}; padding: 4px; }}
+QMenu {{ background: {CARD}; border: 1px solid {BORDER_STRONG}; padding: 4px; border-radius: {RADIUS_SM}px; }}
 QMenu::item {{ padding: 6px 24px; border-radius: {RADIUS_SM}px; }}
 QMenu::item:selected {{ background: {ACCENT_DK}; }}
-QToolTip {{ background: {OVERLAY}; color: {TEXT}; border: 1px solid {BORDER_STRONG}; padding: 5px; }}
+QToolTip {{ background: {OVERLAY}; color: {TEXT}; border: 1px solid {BORDER_STRONG}; padding: 6px; }}
 QSplitter::handle {{ background: transparent; }}
 QDialog, QMessageBox {{ background: {CARD}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
@@ -324,8 +368,8 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 DOC_STYLESHEET = f"""
 body, p, li, td, th {{ color: {TEXT}; }}
 h1, h2, h3 {{ color: {TEXT}; }}
-a {{ color: {ACCENT}; }}
-code, pre, tt {{ font-family: {MONO}; color: {WARN}; background: {CARD}; }}
+a {{ color: {ACCENT_HI}; }}
+code, pre, tt {{ color: {TEXT}; background: {OVERLAY}; }}
 blockquote {{ color: {TEXT_DIM}; border-left: 2px solid {BORDER_STRONG}; padding-left: 8px; }}
 th {{ color: {TEXT_DIM}; }}
 hr {{ color: {BORDER}; }}

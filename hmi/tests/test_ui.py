@@ -505,6 +505,18 @@ def _px(card, wdg, x, y):
     return card.grab().toImage().pixelColor(wdg.mapTo(card, QPoint(x, y))).name()
 
 
+def _on_card_surface(card, wdg, x, y) -> bool:
+    """`wdg` içindeki nokta kartın kendi (cam) yüzeyiyle aynı renkte mi?
+
+    Kart yarı saydam ve dikey degrade: karşılaştırma aynı yükseklikte, kartın sol iç
+    kenarına yakın bir noktayla yapılır (pencere zemini görünürse fark büyür)."""
+    img = card.grab().toImage()
+    p = wdg.mapTo(card, QPoint(x, y))
+    a = img.pixelColor(p)
+    b = img.pixelColor(theme.SHADOW + theme.SPACE_1, p.y())
+    return max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue())) <= 6
+
+
 def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, win):
     w = win
     w._goto(0)
@@ -514,7 +526,7 @@ def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, w
     card = c.tabs.parentWidget()
     stack = c.tabs.findChild(QStackedWidget)
     # sekme sayfasının üst boşluğu kartın kendi rengi olmalı (eskiden pencere zemini: koyu blok)
-    assert _px(card, stack, stack.width() // 2, 3) == QColor(theme.CARD).name()
+    assert _on_card_surface(card, stack, stack.width() // 2, 3)
 
 
 def test_program_preview_left_steps_right_editor_bottom_right(app, win):
@@ -530,7 +542,7 @@ def test_program_preview_left_steps_right_editor_bottom_right(app, win):
     assert p.viewer.width() > steps.width()                                  # ve en büyük alan
     assert _pos(steps, w).y() < _pos(p.ed_card, w).y()                       # seçili adım altta
     ed = p.editor
-    assert _px(p.ed_card, ed, ed.width() - 3, ed.height() - 3) == QColor(theme.CARD).name()
+    assert _on_card_surface(p.ed_card, ed, ed.width() - 3, ed.height() - 3)
 
 
 def test_speed_bar_animates_and_keeps_slider_api(app, win):

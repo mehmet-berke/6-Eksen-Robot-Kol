@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget
 
+from .. import theme
+
 from ...controller import RobotController
 from ...store import EventBuffer, LogBuffer, RingBuffer, RobotSnapshot, RobotStateStore
 
@@ -52,19 +54,21 @@ class Page(QWidget):
         self.ctx = ctx
         self.setObjectName("page")
         self.root = QVBoxLayout(self)
-        self.root.setContentsMargins(20, 16, 20, 16)
-        self.root.setSpacing(14)
+        # Kartların gölge payı (theme.SHADOW) kenar boşluğunun bir parçasıdır.
+        self.root.setContentsMargins(14, 10, 14, 8)
+        self.root.setSpacing(6)
 
     def header(self, title: str, subtitle: str = "") -> QHBoxLayout:
         h = QHBoxLayout()
         v = QVBoxLayout()
+        v.setContentsMargins(theme.SHADOW, 0, 0, 0)    # başlık, kartın görünen kenarıyla hizalı
         v.setSpacing(2)
         t = QLabel(title)
         t.setObjectName("pagetitle")
         v.addWidget(t)
         if subtitle:
             s = QLabel(subtitle)
-            s.setObjectName("faint")
+            s.setObjectName("subtitle")
             v.addWidget(s)
         h.addLayout(v)
         h.addStretch(1)

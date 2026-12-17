@@ -67,7 +67,7 @@ class ProgramPage(Page):
             QShortcut(QKeySequence(sc), self, activated=fn)
 
         split = QSplitter(Qt.Horizontal)
-        split.setHandleWidth(14)
+        split.setHandleWidth(4)
         split.setChildrenCollapsible(False)
         self.root.addWidget(split, 1)
 
@@ -120,14 +120,14 @@ class ProgramPage(Page):
         for b in (self.b_up, self.b_down, self.b_del):
             tb.addWidget(b)
         left.body.addLayout(tb)
-        self.table.setMinimumHeight(120)
+        self.table.setMinimumHeight(96)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
         right.setObjectName("page")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 6, 0)
-        rl.setSpacing(12)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(0)                 # kartların gölge payı aralığı zaten veriyor
 
         run = Card("Çalıştır")
         r1 = QHBoxLayout()
@@ -171,9 +171,13 @@ class ProgramPage(Page):
         mj = QWidget()
         g = QGridLayout(mj)
         g.setContentsMargins(0, 0, 0, 0)
+        g.setHorizontalSpacing(theme.SPACE_2)
+        g.setVerticalSpacing(theme.SPACE_1)
+        # Sıkı ızgara: eklemler yan yana (etiket üstte), hareket tipi ve blend tek satırda.
         self.e_name = QLineEdit()
-        g.addWidget(label("Ad", "dim"), 0, 0)
-        g.addWidget(self.e_name, 0, 1, 1, 2)
+        self.e_name.setPlaceholderText("Adım adı")
+        self.e_name.setAccessibleName("Adım adı")
+        g.addWidget(self.e_name, 0, 0, 1, 3)
         self.e_ang = []
         for i, j in enumerate(JOINTS):
             sp = QDoubleSpinBox()
@@ -181,8 +185,9 @@ class ProgramPage(Page):
             sp.setDecimals(2)
             sp.setSuffix(" °")
             sp.setKeyboardTracking(False)
-            g.addWidget(label(f"{j.key} {j.name}", "dim"), i + 1, 0)
-            g.addWidget(sp, i + 1, 1, 1, 2)
+            sp.setAccessibleName(f"{j.key} {j.name}")
+            g.addWidget(label(f"{j.key} {j.name}", "dim"), 1, i)
+            g.addWidget(sp, 2, i)
             self.e_ang.append(sp)
         self.b_apply = _btn("Uygula", "check", tip="Alanlardaki değerleri seçili adıma yazar")
         self.b_apply.clicked.connect(self._apply_edit)
@@ -193,22 +198,21 @@ class ProgramPage(Page):
         self.b_goto.clicked.connect(self._goto_sel)
         self.e_type = QComboBox()
         self.e_type.addItems(["MoveJ · hızlı, yay çizer", "MoveL · uç düz çizgide"])
-        g.addWidget(label("Hareket", "dim"), 4, 0)
-        g.addWidget(self.e_type, 4, 1, 1, 2)
+        g.addWidget(label("Hareket", "dim"), 3, 0, 1, 2)
+        g.addWidget(self.e_type, 4, 0, 1, 2)
         self.e_blend = QDoubleSpinBox()
         self.e_blend.setRange(0, BLEND_MAX)
         self.e_blend.setDecimals(1)
         self.e_blend.setToolTip("0: bu noktada tam dur. Büyükse köşe yuvarlatılır ve sonraki aynı tipteki "
                                 f"adıma durmadan geçilir (en çok komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i).")
         self.e_type.currentIndexChanged.connect(self._type_changed)
-        g.addWidget(label("Köşe geçişi (blend)", "dim"), 5, 0)
-        g.addWidget(self.e_blend, 5, 1, 1, 2)
-        g.addWidget(self.b_retouch, 6, 0, 1, 2)
-        g.addWidget(self.b_apply, 6, 2)
-        g.addWidget(self.b_goto, 7, 0, 1, 3)
-        for row in range(8):
-            g.setRowMinimumHeight(row, 34)
-        g.setColumnStretch(1, 1)
+        g.addWidget(label("Köşe geçişi", "dim"), 3, 2)
+        g.addWidget(self.e_blend, 4, 2)
+        g.addWidget(self.b_retouch, 5, 0, 1, 2)
+        g.addWidget(self.b_apply, 5, 2)
+        g.addWidget(self.b_goto, 6, 0, 1, 3)
+        for col in range(3):
+            g.setColumnStretch(col, 1)
         self.editor.addWidget(mj)
         # WAIT düzenleyici
         wt = QWidget()

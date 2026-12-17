@@ -78,6 +78,7 @@ def main(argv=None) -> int:
 
     from PySide6.QtCore import QPoint, QRect
     from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractScrollArea, QApplication,
+                                   QPlainTextEdit, QTextEdit,
                                    QComboBox, QLabel, QScrollArea, QStackedWidget, QWidget)
 
     from robot_hmi.controller import RobotController
@@ -184,7 +185,7 @@ def main(argv=None) -> int:
                 hint = x.minimumSizeHint()
                 if x.width() + 2 < hint.width() or x.height() + 2 < hint.height():
                     lines.append(f"sığmıyor: {name_of(x)} {x.width()}x{x.height()} < {hint.width()}x{hint.height()}")
-            if isinstance(x, QAbstractScrollArea) and not isinstance(x, QAbstractItemView):
+            if isinstance(x, QAbstractScrollArea) and not isinstance(x, (QAbstractItemView, QPlainTextEdit, QTextEdit)):
                 sb = x.verticalScrollBar()
                 if sb.isVisible() and sb.maximum() > 0:
                     inner = x.widget().height() if isinstance(x, QScrollArea) and x.widget() else 0
