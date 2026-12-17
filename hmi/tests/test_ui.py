@@ -863,3 +863,25 @@ def test_viewer_tool_follows_j4_and_gripper(app, win):
     assert pump(app, 2, lambda: abs(v._j4 - 60) < 1e-6)
     img = v.grab()
     assert not img.isNull()
+
+
+def test_control_right_panel_never_wider_than_its_view(app, win):
+    """Sağ panel yatayda pencereden taşmaz: en küçük pencerede ve ayırıcı sona çekilmişken de
+    her düğme ve açı değeri görünen alanın içinde kalır."""
+    from PySide6.QtWidgets import QWidget
+    w = win
+    w._goto(0)
+    c = w.control
+    sc = c.right_scroll
+    split = sc.parentWidget()
+    for size in ((1200, 600), (1366, 698), (1920, 1010)):
+        w.resize(*size)
+        for sizes in ([10000, 1], [880, 500]):
+            split.setSizes(sizes)
+            pump(app, 0.3)
+            vp = sc.viewport()
+            assert sc.widget().width() <= vp.width() + 1, (size, sizes)
+            for x in sc.widget().findChildren(QWidget):
+                if x.isVisibleTo(sc.widget()) and x.width() > 0:
+                    right = x.mapTo(vp, x.rect().topRight()).x()
+                    assert right <= vp.width() + 1, (size, sizes, type(x).__name__, x.objectName())
