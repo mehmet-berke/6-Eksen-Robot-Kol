@@ -83,6 +83,8 @@ ACCENT_PRESSED = "#0d4f94"
 ACCENT_SOLID = "#0a6fd6"   # dolu birincil buton (beyaz yazıyla 4.9:1)
 ACCENT_SOLID_HI = "#0862bd"
 ACCENT_GLOW = "rgba(10, 132, 255, 0.28)"
+ACCENT_TINT = "rgba(10, 132, 255, 0.18)"     # şeffaf vurgu: seçili ve birincil düğmeler cam gibi
+ACCENT_TINT_HI = "rgba(10, 132, 255, 0.30)"
 
 # ---------------------------------------------------------------- durum renkleri (süs değil)
 OK_LED = "#32d74b"
@@ -167,7 +169,7 @@ QToolButton#nav {{
     color: {TEXT_DIM}; padding: 8px 2px 6px 2px; {_t('xs')}
 }}
 QToolButton#nav:hover {{ background: {GLASS_BTN}; color: {TEXT}; }}
-QToolButton#nav:checked {{ background: {ACCENT_DK}; color: {TEXT}; }}
+QToolButton#nav:checked {{ background: {ACCENT_TINT}; color: {TEXT}; }}
 QToolButton#nav:focus {{ background: {GLASS_BTN}; color: {TEXT}; border: 1px solid {ACCENT_HI}; }}
 
 /* Metin rolleri */
@@ -219,14 +221,14 @@ QPushButton {{
     border-radius: {RADIUS_MD}px; padding: 6px 14px; min-height: {HIT_MIN - 14}px; font-weight: 600;
 }}
 QPushButton:hover {{ background: {GLASS_BTN_HOVER}; border-color: {BORDER_STRONG}; }}
-QPushButton:pressed {{ background: {ACCENT_DK}; }}
+QPushButton:pressed {{ background: {ACCENT_TINT_HI}; }}
 QPushButton:focus {{ border: 1px solid {ACCENT_HI}; background: {GLASS_BTN_HOVER}; }}
 QPushButton:disabled {{ color: {TEXT_FAINT}; background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; }}
-QPushButton:checked {{ background: {ACCENT_DK}; border-color: {ACCENT}; color: {TEXT}; }}
+QPushButton:checked {{ background: {ACCENT_TINT}; border-color: {ACCENT}; color: {TEXT}; }}
 
-QPushButton#primary {{ background: {ACCENT_SOLID}; border: 1px solid {ACCENT}; color: {TEXT_ON_ACCENT}; }}
-QPushButton#primary:hover {{ background: {ACCENT_SOLID_HI}; border-color: {ACCENT_HI}; }}
-QPushButton#primary:focus {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#primary {{ background: {ACCENT_TINT}; border: 1px solid {ACCENT}; color: {TEXT}; }}
+QPushButton#primary:hover {{ background: {ACCENT_TINT_HI}; border-color: {ACCENT_HI}; }}
+QPushButton#primary:focus {{ background: {ACCENT_TINT_HI}; border-color: {TEXT}; }}
 QPushButton#primary:disabled {{ background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; color: {TEXT_FAINT}; }}
 
 QPushButton#danger {{ background: {ALARM_DK}; border-color: {ALARM}; color: {ALARM_TEXT}; }}
@@ -240,7 +242,7 @@ QPushButton#seg {{ border-radius: 0; border-left-width: 0; }}
 QPushButton#seg_first {{ border-top-right-radius: 0; border-bottom-right-radius: 0; }}
 QPushButton#seg_last {{ border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }}
 QPushButton#seg:checked, QPushButton#seg_first:checked, QPushButton#seg_last:checked {{
-    background: {ACCENT_SOLID}; border-color: {ACCENT}; color: {TEXT_ON_ACCENT}; }}
+    background: {ACCENT_TINT}; border-color: {ACCENT}; color: {TEXT}; }}
 
 QPushButton#jog {{
     {_t('xl')} min-width: 50px; max-width: 50px; min-height: 50px; max-height: 50px;
@@ -269,7 +271,7 @@ QPushButton#stopbtn:disabled {{ border-color: {GLASS_EDGE}; color: {TEXT_FAINT};
 QToolButton#viewbtn {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_SM}px;
     padding: 4px 9px; color: {TEXT_DIM}; {_t('xs')} }}
 QToolButton#viewbtn:hover {{ color: {TEXT}; border-color: {BORDER_STRONG}; }}
-QToolButton#viewbtn:checked {{ background: {ACCENT_SOLID}; color: {TEXT_ON_ACCENT}; border-color: {ACCENT}; }}
+QToolButton#viewbtn:checked {{ background: {ACCENT_TINT}; color: {TEXT}; border-color: {ACCENT}; }}
 QToolButton#viewbtn:focus {{ color: {TEXT}; border-color: {ACCENT_HI}; }}
 QToolButton#iconbtn {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_SM}px;
     padding: 5px; min-width: {HIT_MIN - 6}px; min-height: {HIT_MIN - 6}px; }}
@@ -302,11 +304,12 @@ QTextBrowser, QTextEdit {{ background: {SUNKEN}; color: {TEXT}; border: 1px soli
 /* Liste ve tablo */
 QListWidget {{ background: rgba(0, 0, 0, 0.22); border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px; }}
 QListWidget::item {{ padding: 7px 8px; border-bottom: 1px solid {BORDER}; }}
-QListWidget::item:selected {{ background: {ACCENT_DK}; color: {TEXT}; }}
+QListWidget::item:selected {{ background: {ACCENT_TINT}; color: {TEXT}; }}
+QTableWidget::item:selected {{ background: {ACCENT_TINT}; color: {TEXT}; }}
 QListWidget:focus {{ border-color: {ACCENT_HI}; }}
 
 QTableWidget {{ background: {SUNKEN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px;
-    gridline-color: {BORDER}; selection-background-color: {ACCENT_DK}; selection-color: {TEXT};
+    gridline-color: {BORDER}; selection-background-color: {ACCENT_TINT}; selection-color: {TEXT};
     alternate-background-color: {ZEBRA}; }}
 QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 QTableWidget::item {{ padding: 4px 6px; }}
