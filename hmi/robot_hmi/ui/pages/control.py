@@ -1,6 +1,7 @@
 """Kontrol sayfası: 3B ikiz + hazırlık rehberi + jog + MoveJ / Kartezyen hedef."""
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 from typing import Optional
 
@@ -202,6 +203,7 @@ class ControlPage(Page):
         # J4 bilek servosu (fw0.12): J1–J3 gibi bir jog satırı; yalnız cihaz J4 bildirirse görünür.
         # Servo mutlak konumlu: referans gerekmez, motorlar kapalıyken de döner (ayrı beslenir).
         mn, mx = ctx.ctl.j4_limits
+        self._j4_last_step = None              # (hedef, zaman): adım modunda art arda tıklama
         self.j4_row = JointRow(Joint("J4", "Bilek", float(mn), float(mx), 60.0, 120.0))
         for btn, d in ((self.j4_row.minus, -1), (self.j4_row.plus, +1)):
             btn.tick.connect(lambda d=d, b=btn: self._j4_tick(d, b))
@@ -217,7 +219,7 @@ class ControlPage(Page):
         jb.addWidget(self.j4_state, 1)
         self.btn_j4_zero = QPushButton("J4 0°")
         self.btn_j4_zero.setToolTip("Bileği ortaya (0°) getirir")
-        self.btn_j4_zero.clicked.connect(lambda: self._j4_move(0))
+        self.btn_j4_zero.clicked.connect(self._j4_zero)
         self.btn_j4_off = QPushButton("J4 bırak")
         self.btn_j4_off.setToolTip("Servoya darbe kesilir: J4 tork vermez, elle çevrilebilir")
         self.btn_j4_off.clicked.connect(self._j4_off)
@@ -250,6 +252,10 @@ class ControlPage(Page):
         self.btn_grip_open.clicked.connect(lambda: self._grip(100))
         self.btn_grip_touch = JogButton("Tut", "Basılı tutun: yavaşça kapanır. Nesneye değince bırakın, "
                                                "gripper o açıklıkta durup tutar (ezmez)")
+        # Jog düğmesi stili (sabit kare boy) yerine diğer üçüyle aynı düğme; basılıyken yine vurgulanır.
+        self.btn_grip_touch.setObjectName("grip")
+        set_css(self.btn_grip_touch, f'QPushButton[driving="true"] {{ background:{theme.ACCENT};'
+                                     f' color:{theme.TEXT_ON_ACCENT}; border-color:{theme.ACCENT_HI}; }}')
         self.btn_grip_touch.tick.connect(self._grip_touch_tick)
         self.btn_grip_touch.released_hold.connect(self._grip_touch_release)
         self.btn_grip_close = QPushButton("Kapat")
@@ -487,6 +493,10 @@ class ControlPage(Page):
     def _j4_move(self, deg: float):
         self.ctx.report(self.ctx.ctl.j4_move(float(deg)))
 
+    def _j4_zero(self):
+        self._j4_last_step = None
+        self._j4_move(0)
+
     def _j4_tick(self, d: int, btn):
         r = self.ctx.ctl.j4_jog(d)
         if not r.ok:
@@ -501,9 +511,16 @@ class ControlPage(Page):
             return
         mn, mx = self.ctx.ctl.j4_limits
         step = STEP_SIZES[self.jog_mode.index()] or 0.0
-        self._j4_move(round(max(mn, min(mx, s.j4 + d * step)), 1))
+        # Art arda tıklamalar telemetriyi beklemeden birikir: son hedef taze ise ondan devam et.
+        now = time.monotonic()
+        last = self._j4_last_step
+        base = last[0] if last is not None and now - last[1] < 1.0 else s.j4
+        goal = round(max(mn, min(mx, base + d * step)), 1)
+        self._j4_last_step = (goal, now)
+        self._j4_move(goal)
 
     def _j4_off(self):
+        self._j4_last_step = None
         if not self.ctx.confirm("J4 bırakılsın mı?", "Servoya darbe kesilir. Bilek gripper'ın ağırlığıyla "
                                 "dönebilir.", "Bırak"):
             return
