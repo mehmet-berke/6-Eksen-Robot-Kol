@@ -9,8 +9,7 @@
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [monitor] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[record] 2 sorun
-  - ekran dışı: RecordPage#page @85,91 1452x676
+[record] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [events] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
