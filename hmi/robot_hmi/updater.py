@@ -328,12 +328,33 @@ def install_mode(argv0: str | None = None) -> str:
     return "portable"
 
 
+SETUP_MUTEX = "RobotHMISetupMutex"      # installer/RobotHMI.iss > SetupMutex ile aynı
+
+
 def install_setup(path: str, run=subprocess.Popen, restart: bool = True) -> None:
-    """Inno Setup paketini sessiz çalıştırır: uygulamayı kapatır, kurar, istenirse yeniden başlatır."""
-    argv = [path, "/SILENT", "/SUPPRESSMSGBOXES", "/CLOSEAPPLICATIONS", "/NOCANCEL", "/NORESTART"]
+    """Inno Setup paketini sessiz çalıştırır. Açık uygulamayı kurulumun kendi kodu kapatır
+    (Restart Manager tek dosya exe'yi kapatamıyordu: "kod 5"); /RELAUNCH=1 bitince yeniden açar."""
+    argv = [path, "/SILENT", "/SUPPRESSMSGBOXES", "/NOCLOSEAPPLICATIONS", "/NOCANCEL", "/NORESTART"]
     if restart:
-        argv.insert(4, "/RESTARTAPPLICATIONS")
+        argv.append("/RELAUNCH=1")
     run(argv, close_fds=True)
+
+
+def setup_running(name: str = SETUP_MUTEX) -> bool:
+    """Kurulum paketi şu an çalışıyor mu (Windows'ta SetupMutex)? Kapanışta ikinci kurulum başlamasın."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenMutexW.restype = ctypes.c_void_p
+        h = k32.OpenMutexW(0x00100000, False, name)                 # SYNCHRONIZE
+        if h:
+            k32.CloseHandle(ctypes.c_void_p(h))
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def swap_script(new_exe: str, current_exe: str, pid: int, restart: bool = True) -> str:
