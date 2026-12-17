@@ -10,7 +10,7 @@ from typing import NamedTuple, Optional, Sequence
 
 import numpy as np
 
-from .config import JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS
+from .config import J4_MAX_DEG, J4_MIN_DEG, JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS
 from .kinematics import KinematicModel
 from .trajectory import JogPlan, LinearPlan, plan_cartesian, plan_joint, plan_linear, plan_xyz_jog
 from .store import RobotSnapshot
@@ -53,6 +53,21 @@ class SafetyValidator:
         if on:
             return self._link(s)
         return OK                                  # gücü kesmek her zaman serbest
+
+    def check_j4(self, s: RobotSnapshot, deg: Optional[float] = None,
+                 limits: Optional[tuple] = None) -> Result:
+        """J4 bilek servosu. Step motorlardan bağımsız (servo ayrı beslenir): EN/referans gerekmez,
+        ama kilitli alarmda hareket yok. Sınır: Ayarlar'daki J4 aralığı."""
+        r = self._link(s)
+        if not r.ok:
+            return r
+        if not s.has_j4:
+            return Result(False, "Cihazda J4 yok (Bilek ve gripper profilini yükleyin)")
+        if deg is not None:
+            mn, mx = limits or (J4_MIN_DEG, J4_MAX_DEG)
+            if not (math.isfinite(deg) and mn <= deg <= mx):
+                return Result(False, f"J4 açısı {mn:.0f}..{mx:.0f}° olmalı")
+        return OK
 
     def check_gripper(self, s: RobotSnapshot, pct: Optional[float] = None) -> Result:
         """Gripper aç/kapat. Motorların açık ya da referanslı olması gerekmez (gripper ayrı beslenir);

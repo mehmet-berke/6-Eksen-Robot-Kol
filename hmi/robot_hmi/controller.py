@@ -15,7 +15,8 @@ import numpy as np
 from . import faults, protocol as pr
 from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
                      GRIPPER_US_MAX, GRIPPER_US_MIN,
-                     GRIPPER_US_MIN_SPAN,
+                     GRIPPER_US_MIN_SPAN, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MIN_DEG,
+                     J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT,
                      N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import KinematicModel
@@ -93,8 +94,9 @@ class RobotController:
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
-                                    gripper=self._gripper_internal)
+                                    gripper=self._gripper_internal, j4=self._j4_internal)
         self.grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)   # servo darbesi (µs): kapalı, açık
+        self.j4_cal = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)   # J4: orta darbe (µs), sınırlar (°)
         self._tx = TxQueue()
         self._transport: Optional[ITransport] = None
         self._thread: Optional[threading.Thread] = None
@@ -122,6 +124,7 @@ class RobotController:
         self._connect_t = now
         self._boot_seen = False
         self._grip_cal_pending = True          # gripper serbestken (telemetri "R") GRIPCAL gönderilecek
+        self._j4_cal_pending = True            # J4 serbestken J4CAL gönderilecek
 
     @property
     def model(self) -> KinematicModel:
@@ -163,7 +166,7 @@ class RobotController:
         self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
                           tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
                           last_pose=None, last_clean=True, fw="", has_gripper=False, gripper=None,
-                          grip_state="")
+                          grip_state="", has_j4=False, j4=None, j4_state="")
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -330,6 +333,74 @@ class RobotController:
             self._grip_cal_pending = True
         return Result(True)
 
+    # ---- J4 bilek servosu (fw0.12) ----
+    @property
+    def j4_limits(self) -> tuple:
+        return (float(self.j4_cal[1]), float(self.j4_cal[2]))
+
+    def j4_move(self, deg: float, speed: Optional[float] = None) -> Result:
+        """J4'ü açıya götür (°, 0 = servo ortası). speed °/s (yoksa firmware en yüksek hızı, SPEED çarpanıyla)."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        return self._j4_internal(deg, speed)
+
+    def _j4_internal(self, deg: float, speed: Optional[float] = None) -> Result:
+        """Program adımı ve Kontrol kartı için ortak J4 gönderimi (güvenlik denetimiyle)."""
+        r = self.validator.check_j4(self.store.snapshot(), deg, self.j4_limits)
+        if r.ok:
+            try:
+                line = pr.j4(deg, speed)
+            except ValueError as e:
+                return Result(False, str(e))
+            self._queue(line)
+        return r
+
+    def j4_jog(self, direction: int) -> Result:
+        """Dead-man J4 jog tick'i (basılı tutulan buton). Konum bilinmeden (serbest) kullanılamaz."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        s = self.store.snapshot()
+        r = self.validator.check_j4(s)
+        if not r.ok:
+            return r
+        if s.j4 is None:
+            return Result(False, "J4 serbest: önce bir açıya gönderin (ör. 0°)")
+        self._tx.put(pr.P2, pr.jog(3, float(direction), JOG_TTL_MS))
+        return r
+
+    def j4_jog_release(self):
+        """Buton bırakıldı: J4 bulunduğu açıda durur (tik gelmese de TTL dolunca durur)."""
+        s = self.store.snapshot()
+        if s.connected and s.has_j4:
+            self._tx.put(pr.P2, pr.jog(3, 0.0, JOG_TTL_MS))
+
+    def j4_release(self) -> Result:
+        """J4 darbesini keser (servo tork vermez). Kilitli alarmda da serbest."""
+        s = self.store.snapshot()
+        if not s.connected:
+            return Result(False, "Bağlı değil")
+        if not s.has_j4:
+            return Result(False, "Cihazda J4 yok (Bilek ve gripper profilini yükleyin)")
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        self._queue(pr.j4_off())
+        return Result(True)
+
+    def set_j4_cal(self, center_us: int, min_deg: float, max_deg: float) -> Result:
+        """J4 orta darbesi ve sınırları (Ayarlar). Cihaza, J4 serbestken gönderilir."""
+        center_us, min_deg, max_deg = int(center_us), round(float(min_deg)), round(float(max_deg))
+        if not J4_CENTER_MIN <= center_us <= J4_CENTER_MAX:
+            return Result(False, f"Orta darbe {J4_CENTER_MIN}..{J4_CENTER_MAX} µs olmalı")
+        if min_deg < J4_MIN_DEG or max_deg > J4_MAX_DEG:
+            return Result(False, f"J4 sınırı {J4_MIN_DEG:.0f}..{J4_MAX_DEG:.0f}° içinde olmalı")
+        if max_deg - min_deg < J4_SPAN_MIN_DEG:
+            return Result(False, f"J4 aralığı en az {J4_SPAN_MIN_DEG:.0f}° olmalı")
+        cal = (center_us, float(min_deg), float(max_deg))
+        if cal != self.j4_cal:
+            self.j4_cal = cal
+            self._j4_cal_pending = True
+        return Result(True)
+
     def jog_release(self):
         self._stop_motion()
 
@@ -472,6 +543,12 @@ class RobotController:
                 return self.gripper_release()
             if head == "GRIPCAL":
                 return Result(False, "Gripper darbe ayarı Ayarlar > Gripper kartından yapılır")
+            if head == "J4" and len(args) in (1, 2):
+                return self.j4_move(float(args[0]), float(args[1]) if len(args) == 2 else None)
+            if head == "J4OFF" and not args:
+                return self.j4_release()
+            if head == "J4CAL":
+                return Result(False, "J4 ayarı Ayarlar > J4 kartından yapılır")
         except ValueError:
             return Result(False, "Argümanlar sayı olmalı")
         if not self.store.snapshot().connected:
@@ -586,6 +663,8 @@ class RobotController:
             self._traj_fail(pr.explain_err(msg.text))
         elif msg.kind == "ERR" and msg.text.startswith("GRIP_ACTIVE"):
             self._grip_cal_pending = True          # tutarken gönderildi: serbest kalınca yeniden
+        elif msg.kind == "ERR" and msg.text.startswith("J4_ACTIVE"):
+            self._j4_cal_pending = True
         elif msg.kind == "ERR":
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
@@ -657,10 +736,14 @@ class RobotController:
         s = self.store.update(fsm=t.state, angles=t.angles, enabled=t.enabled, homed=t.homed,
                               device_speed=t.speed, tlm_stale=False, has_tlm=True,
                               has_gripper=t.grip_state is not None, gripper=t.gripper,
-                              grip_state=t.grip_state or "")
+                              grip_state=t.grip_state or "", has_j4=t.j4_state is not None, j4=t.j4,
+                              j4_state=t.j4_state or "")
         if t.grip_state == "R" and self._grip_cal_pending:      # ayar ancak gripper serbestken değişir
             self._grip_cal_pending = False
             self._queue(pr.grip_cal(*self.grip_cal))
+        if t.j4_state == "R" and self._j4_cal_pending:          # J4 ayarı da yalnız serbestken
+            self._j4_cal_pending = False
+            self._queue(pr.j4_cal(*self.j4_cal))
         if s.loading and self._traj is None and (t.state != "READY" or now - self._run_t > 0.3):
             self.store.update(loading=False)
         if self._zero_verify:

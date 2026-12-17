@@ -1,6 +1,7 @@
 """Domain: 3R kol için ileri/ters kinematik. Saf (numpy) fonksiyonlar, UI/donanım bağımlılığı yok.
 
-Model (RRR eklemli kol, bilek yok — Prototip 1):
+Model (RRR eklemli kol — Prototip 1; J4 bilek servosu ön kol ekseninde döner (roll), TCP o eksen
+üstünde olduğundan konumu değiştirmez: kinematik 3R kalır, J4 yalnız takım yönünü çevirir):
   Dünya: Z yukarı, X ileri, Y sol, taban z=0.
   q1  : taban dönüşü, +Z ekseni etrafında.
   Omuz noktası S = Rz(q1)·(a1, 0, h1)      (h1 taban yüksekliği, a1 yatay ofset)
@@ -65,7 +66,7 @@ class KinematicModel:
     a1: float = 0.0             # omuz ekseninin taban ekseninden yatay ofseti, mm (öneri)
     l2: float = 246.0           # J2 -> J3 (üst kol), mm  (STEP)
     lateral: float = 0.0        # kol düzleminin taban ekseninden yanal kaçıklığı, mm (+ = q1=0 iken +Y)
-    l3: float = 190.0           # J3 -> TCP (ön kol), mm  (öneri, tasarımla güncelle)
+    l3: float = 333.5           # J3 -> TCP, mm: J4 mil ucu 256.5 (Montaj1.STEP) + gripper 77 (çene uçları)
     floor_z: float = 0.0        # zemin yüksekliği, mm (taban alt yüzü = 0)
     clearance: float = 20.0     # TCP/dirsek ile zemin arasında bırakılacak en az pay, mm
     maps: tuple = field(default_factory=_default_maps)
@@ -288,7 +289,7 @@ class KinematicModel:
         obstacles = boxes_from_config(d.get("obstacles", ()))
         return cls(obstacles=obstacles,
                    h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
-                   l2=num("l2", 246.0, 1, 2000), l3=num("l3", 190.0, 1, 2000),
+                   l2=num("l2", 246.0, 1, 2000), l3=num("l3", 333.5, 1, 2000),
                    lateral=num("lateral", 0.0, -300, 300),
                    floor_z=num("floor_z", 0.0, -2000, 2000), clearance=num("clearance", 20.0, 0, 500),
                    maps=tuple(maps), home=home)

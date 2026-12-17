@@ -187,3 +187,42 @@ constexpr uint8_t  GRIPPER_LEDC_BITS    = 16;
 constexpr float GRIPPER_SLOW_ZONE_PCT   = 20.0f;
 constexpr float GRIPPER_SLOW_PCT_S      = 25.0f;
 constexpr float GRIPPER_SPEED_MIN_PCT_S = 5.0f;   // GRIP p v: v bu ile GRIPPER_SPEED_PCT_S arası
+
+// ---------------------------------------------------------------
+// J4 BİLEK SERVOSU (fw0.12) - varsayılan derlemede KAPALI, `esp32dev-gripper` profilinde açık
+// ---------------------------------------------------------------
+// Montaj (Berke, 16 Ara 2026, Montaj1.STEP): MG996R, J3'ten çıkan ön kolun ucunda; J4 ön kolun KENDİ
+// ekseni etrafında döner (roll) ve gripper'ı çevirir. Ekseni J3 eksenini keser; J3 ekseninden servo mil
+// ucuna ~256 mm. Uç konumu J4'e bağlı değildir, yalnız gripper'ın yönü değişir.
+// Konum = derece; 0 = servonun orta noktası (1500 µs). Açı -> darbe: J4_US_CENTER + açı * J4_US_PER_DEG.
+// MG996R ~180° döner: 500..2500 µs ≈ -90..+90°. Sınırlar ÖNERİ (kablo ve gripper çarpmasına göre daralt).
+#ifndef J4_SERVO
+#define J4_SERVO 0                            // 1 = MG996R J4 servosu sürülür
+#endif
+constexpr bool J4_ENABLED = J4_SERVO != 0;
+// Sinyal pini: GPIO16 boşta ve açılış (strapping) pini değil. Servo beslemesi AYRI 5-6 V regülatörden
+// (MG996R kalkışta ~2.5 A çeker; gripper ile aynı hat olabilir), GND'ler ortak.
+#ifndef J4_PIN
+#define J4_PIN 16
+#endif
+#ifndef J4_MIN_DEG
+#define J4_MIN_DEG -90
+#endif
+#ifndef J4_MAX_DEG
+#define J4_MAX_DEG 90
+#endif
+constexpr float    J4_US_CENTER_DEFAULT = 1500.0f;  // 0° darbesi; J4CAL ile kaydırılır (servo kolu dişe denk gelmezse)
+constexpr float    J4_US_PER_DEG        = 2000.0f / 180.0f;   // 11.11 µs/° (500..2500 µs = 180°)
+constexpr uint16_t J4_US_MIN            = 500;     // servoya giden darbe hiçbir ayarda bunun dışına çıkmaz
+constexpr uint16_t J4_US_MAX            = 2500;
+constexpr uint16_t J4_CENTER_MIN        = 1200;    // J4CAL kabul aralığı (orta nokta ±300 µs ≈ ±27°)
+constexpr uint16_t J4_CENTER_MAX        = 1800;
+constexpr float    J4_SPAN_MIN_DEG      = 10.0f;   // J4CAL: min-max en az bu kadar ayrı
+static_assert(J4_MIN_DEG < J4_MAX_DEG && J4_MIN_DEG >= -90 && J4_MAX_DEG <= 90, "J4_MIN_DEG/J4_MAX_DEG -90..90");
+// Hız sınırı (°/s, %100 hızda; SPEED çarpanıyla ölçeklenir). MG996R yüksüz ~0.17 s/60° (350 °/s):
+// sınır olmasa gripper ve tutulan nesne savrulur.
+#ifndef J4_MAX_VEL_DEG_S
+#define J4_MAX_VEL_DEG_S 60.0f
+#endif
+constexpr float    J4_VEL_MIN_DEG_S = 1.0f;         // J4 a v: v aralığı 1..J4_MAX_VEL_DEG_S
+constexpr uint8_t  J4_LEDC_CH       = 1;            // kanal 0 gripper'da; ikisi de 50 Hz, 16 bit (aynı zamanlayıcı)

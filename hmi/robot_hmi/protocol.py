@@ -71,9 +71,28 @@ def grip_off() -> str: return "GRIPOFF"
 def grip_cal(closed_us: int, open_us: int) -> str: return f"GRIPCAL {int(closed_us)} {int(open_us)}"
 
 
+# J4 bilek servosu (fw0.12): derece, 0 = servo ortası. Jog için JOG 4 v ttl (jog(3, ...)).
+def j4(deg: float, speed: Optional[float] = None) -> str:
+    """J4 a [v]: bilek açısı (°), isteğe bağlı hız °/s (firmware 1..60 kabul eder, SPEED çarpanı uygulanır)."""
+    if not math.isfinite(deg):
+        raise ValueError("J4 açısı sonlu sayı olmalı")
+    if speed is None:
+        return f"J4 {deg:.1f}"
+    if not (math.isfinite(speed) and speed > 0):
+        raise ValueError("J4 hızı pozitif olmalı")
+    return f"J4 {deg:.1f} {speed:.0f}"
+
+
+def j4_off() -> str: return "J4OFF"
+
+
+def j4_cal(center_us: int, min_deg: float, max_deg: float) -> str:
+    return f"J4CAL {int(center_us)} {min_deg:.0f} {max_deg:.0f}"
+
+
 JOG_HEADS = ("JOG", "JOGV")
 # STOP gelince kuyruktaki bu komutlar atılır (GRIP de hareket: durduktan sonra çalışmamalı)
-MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN", "GRIP")
+MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN", "GRIP", "J4")
 
 
 def head_of(cmd: str) -> str:
@@ -101,6 +120,8 @@ class Telemetry:
     speed: Optional[int] = None       # fw0.3+
     gripper: Optional[float] = None   # fw0.11, yalnızca gripper'lı derleme: açıklık %, None = bilinmiyor
     grip_state: Optional[str] = None  # "R" serbest, "M" gidiyor, "H" tutuyor; None = gripper yok
+    j4: Optional[float] = None        # fw0.12, yalnızca J4'lü derleme: bilek açısı (°), None = serbest/bilinmiyor
+    j4_state: Optional[str] = None    # "R" serbest, "M" gidiyor, "H" tutuyor; None = J4 yok
 
 
 @dataclass(frozen=True)
@@ -121,17 +142,26 @@ def parse_line(line: str) -> Optional[Message]:
             if not all(math.isfinite(a) for a in angles) or p[6] not in "01" or p[7] not in "01":
                 raise ValueError
             spd = int(p[8]) if len(p) > 8 else None
-            gpos = gst = None
+            gpos = gst = j4pos = j4st = None
             if len(p) > 10:
-                if p[10] not in ("R", "M", "H"):
+                if p[10] not in ("R", "M", "H", "N"):          # N: J4'lü derlemede gripper yok
                     raise ValueError
                 g = float(p[9])
                 if not math.isfinite(g):
                     raise ValueError
-                gst = p[10]
-                gpos = None if g < 0 else g
+                if p[10] != "N":
+                    gst = p[10]
+                    gpos = None if g < 0 else g
+            if len(p) > 12:
+                if p[12] not in ("R", "M", "H"):
+                    raise ValueError
+                a4 = float(p[11])
+                if not math.isfinite(a4):
+                    raise ValueError
+                j4st = p[12]
+                j4pos = None if j4st == "R" else a4
             return Message("TLM", tlm=Telemetry(int(p[1]), p[2], angles, p[6] == "1", p[7] == "1", spd,
-                                                gpos, gst))
+                                                gpos, gst, j4pos, j4st))
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
@@ -157,6 +187,9 @@ ERR_TEXT = {
     "HW_ESTOP_PRESSED": "donanım E-Stop butonu basılı",
     "NO_GRIPPER": "cihaz yazılımında gripper yok (Gripper profilini yükleyin)",
     "GRIP_ACTIVE": "gripper tutarken ayar değiştirilemez, önce Bırak",
+    "NO_J4": "cihaz yazılımında J4 yok (Bilek ve gripper profilini yükleyin)",
+    "J4_ACTIVE": "J4 tutarken ayar değiştirilemez, önce J4'ü bırakın",
+    "J4_RELEASED": "J4 serbest: önce bir açıya gönderin (konumu bilinmiyor)",
 }
 
 

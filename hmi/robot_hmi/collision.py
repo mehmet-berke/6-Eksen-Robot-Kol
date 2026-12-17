@@ -192,6 +192,7 @@ def program_preview(model: KinematicModel, steps: Sequence, start_angles: Sequen
     cur = list(start_angles)
     dt_ms = 0
     total = 0.0
+    j4 = None                                          # J4 başta bilinmiyor
     i, n = 0, len(steps)
     count = 0
     while i < n:
@@ -209,6 +210,12 @@ def program_preview(model: KinematicModel, steps: Sequence, start_angles: Sequen
             continue
         if st.type == "GRIPPER":
             total += GRIPPER_STEP_S                    # en kötü durum: tam strok + oturma payı
+            i += 1
+            continue
+        if st.type == "J4":                            # uç J4 ekseninde: yol değişmez, yalnız süre
+            from .program import j4_step_time
+            total += j4_step_time(j4, st.j4, speed_pct)
+            j4 = st.j4
             i += 1
             continue
         if st.type not in MOVE_TYPES:

@@ -45,7 +45,7 @@ def test_ik_with_offset_and_sign_roundtrip():
 
 
 def test_elbow_up_down_labels_are_geometric():
-    m = KinematicModel()
+    m = KinematicModel(l3=190)                    # gripper öncesi boy: hedef sabit sayılarla seçildi
     target = [200.0, 0.0, 450.0]
     up = m.ik_solve(target, [0, 0, 0], "up")
     down = m.ik_solve(target, [0, 0, 0], "down")

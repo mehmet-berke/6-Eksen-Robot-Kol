@@ -585,7 +585,7 @@ class MainWindow(QMainWindow):
             self._busy_link = False
             return
         self.prefs.setValue("link/port", port)
-        tr = MockRobotTransport(gripper=True) if port == MOCK else SerialTransport(port)   # MOCK: gripper da var
+        tr = MockRobotTransport(gripper=True, j4=True) if port == MOCK else SerialTransport(port)   # MOCK: gripper ve J4 de var
         self.events.add("info", f"{port} bağlanıyor…")
         threading.Thread(target=self._link_job, args=(tr,), daemon=True).start()
 
@@ -699,6 +699,7 @@ class MainWindow(QMainWindow):
         cur = self.stack.currentWidget()
         cur.refresh(s)
         if cur is not self.control:
+            self.control.viewer.set_tool(s.j4, s.gripper)
             self.control.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def closeEvent(self, ev):

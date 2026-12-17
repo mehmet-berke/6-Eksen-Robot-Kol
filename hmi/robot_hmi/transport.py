@@ -8,7 +8,9 @@ from typing import Callable, List, Optional
 
 from .config import (BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT,
                      GRIPPER_SPEED_MIN_PCT_S, GRIPPER_SPEED_PCT_S, GRIPPER_US_MAX, GRIPPER_US_MIN,
-                     GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS)
+                     GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG,
+                     J4_MAX_VEL_DEG_S, J4_MIN_DEG, J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT, J4_US_PER_DEG,
+                     J4_VEL_MIN_DEG_S, JOINTS, N_JOINTS, TRAJ_MAX_POINTS)
 
 # firmware/src/config.h ile aynı (test_firmware_sim.py denetler)
 LIMIT_SLOW_DEG = 3.0
@@ -163,15 +165,18 @@ class MockRobotTransport(ITransport):
     """Firmware davranışını taklit eder (aynı komut seti, aynı FSM). Gerçek donanım gerekmez.
 
     gripper=False: varsayılan firmware (gripper komutları ERR NO_GRIPPER, telemetri 9 alan).
-    gripper=True: Gripper profili (fw0.11, env:esp32dev-gripper) gibi davranır.
+    gripper=True: gripper'lı derleme (GRIPPER_TYPE=1) gibi davranır.
+    j4=True: J4 bilek servolu derleme (J4_SERVO=1) gibi davranır. Bilek ve gripper profili
+    (env:esp32dev-gripper, fw0.12) = gripper=True, j4=True.
     Fault injection: drop_heartbeat, pull_cable(), reboot(), freeze(j), lose_steps(j, deg).
     """
     name = "MOCK"
     DT = 0.005
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic, gripper: bool = False):
+    def __init__(self, clock: Callable[[], float] = time.monotonic, gripper: bool = False, j4: bool = False):
         self._clock = clock
         self.gripper = gripper
+        self.j4 = j4
         self._open = False
         self.drop_heartbeat = False
         self._cable_pulled = False
@@ -221,7 +226,15 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return "BOOT mock fw0.11" + (" gripper-servo" if self.gripper else "") + " NEEDS_HOME"
+        return ("BOOT mock fw0.12" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+                + " NEEDS_HOME")
+
+    @property
+    def j4_us(self) -> Optional[float]:
+        """J4 servosuna giden darbe (µs); None = serbest. Testler için."""
+        if not self._j4_on:
+            return None
+        return min(2500.0, max(500.0, self._j4_center + self._j4_pos * J4_US_PER_DEG))
 
     @property
     def grip_us(self) -> Optional[float]:
@@ -274,6 +287,12 @@ class MockRobotTransport(ITransport):
         self._grip_pos = self._grip_target = -1.0
         self._grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)
         self._grip_speed = GRIPPER_SPEED_PCT_S
+        self._j4_on = False                    # firmware ile aynı: açılışta darbe yok
+        self._j4_pos = self._j4_target = 0.0
+        self._j4_speed = J4_MAX_VEL_DEG_S
+        self._j4_jog_v, self._j4_jog_end = 0.0, 0.0
+        self._j4_center = float(J4_US_CENTER_DEFAULT)
+        self._j4_lim = (J4_MIN_DEG, J4_MAX_DEG)
 
     @property
     def positions(self) -> List[float]:
@@ -314,10 +333,26 @@ class MockRobotTransport(ITransport):
         self._move_watch = False
         if self._grip_on:
             self._grip_target = self._grip_pos   # gripper bulunduğu yerde durur ve tutar
+        self._j4_hold()
         if self._tr == "run" and not hard:
             self._tr_hold = True               # yol üstünde kalarak 0.5 sn'de yavaşla
         else:
             self._tr = None
+
+    def _j4_hold(self):
+        if self._j4_on:
+            self._j4_target = self._j4_pos
+        self._j4_jog_v = 0.0
+
+    def _j4_step(self, t: float, dt: float):
+        if not self._j4_on:
+            return
+        if self._j4_jog_v != 0 and self._j4_jog_end <= t:      # dead-man
+            self._j4_hold()
+        d = self._j4_target - self._j4_pos
+        if d:
+            lim = self._j4_speed * self._speed / 100.0 * dt
+            self._j4_pos = self._j4_target if abs(d) <= lim else self._j4_pos + math.copysign(lim, d)
 
     def _lose_ref(self, why: str):
         if self._homed:
@@ -354,6 +389,7 @@ class MockRobotTransport(ITransport):
             v = min(self._grip_speed, GRIPPER_SLOW_PCT_S) if -GRIPPER_SLOW_ZONE_PCT <= d < 0 else self._grip_speed
             lim = v * dt
             self._grip_pos = self._grip_target if abs(d) <= lim else self._grip_pos + math.copysign(lim, d)
+        self._j4_step(t, dt)
         if self._tlm_period > 0 and t >= self._next_tlm:
             self._next_tlm = t + self._tlm_period
             p = self.positions
@@ -363,6 +399,11 @@ class MockRobotTransport(ITransport):
                 pos = int(math.floor(self._grip_pos + 0.5)) if self._grip_on else -1
                 st = "R" if not self._grip_on else ("M" if self._grip_pos != self._grip_target else "H")
                 line += f",{pos},{st}"
+            elif self.j4:
+                line += ",-1,N"
+            if self.j4:
+                st = "R" if not self._j4_on else ("M" if self._j4_pos != self._j4_target else "H")
+                line += f",{self._j4_pos if self._j4_on else 0.0:.1f},{st}"
             self._lines.append(line)
 
     def _limit_service(self):
@@ -458,6 +499,21 @@ class MockRobotTransport(ITransport):
             if self._grip_on:
                 self._grip_target = self._grip_pos
             return self._reply(True, "GRIPHOLD")
+        if cmd == "J4OFF":                         # kilitliyken de serbest (firmware ile aynı)
+            if not self.j4:
+                return self._reply(False, "NO_J4")
+            self._j4_on, self._j4_jog_v = False, 0.0
+            return self._reply(True, "J4OFF")
+        if cmd == "J4CAL":
+            if not self.j4:
+                return self._reply(False, "NO_J4")
+            if (len(f) != 3 or not J4_CENTER_MIN <= f[0] <= J4_CENTER_MAX or f[1] < J4_MIN_DEG
+                    or f[2] > J4_MAX_DEG or f[2] - f[1] < J4_SPAN_MIN_DEG):
+                return self._reply(False, "ARGS")
+            if self._j4_on:
+                return self._reply(False, "J4_ACTIVE")
+            self._j4_center, self._j4_lim = f[0], (f[1], f[2])
+            return self._reply(True, "J4CAL")
         if cmd == "GRIPCAL":
             if not self.gripper:
                 return self._reply(False, "NO_GRIPPER")
@@ -490,6 +546,16 @@ class MockRobotTransport(ITransport):
             self._homed = True
             self._state = "READY"
             self._reply(True, "ZERO")
+        elif cmd == "JOG" and len(f) >= 2 and self.j4 and f[0] == 4:   # J4: servo, EN/referans gerekmez
+            if not self._j4_on:
+                return self._reply(False, "J4_RELEASED")
+            v = max(-1.0, min(1.0, f[1]))
+            if v == 0:
+                return self._j4_hold()
+            self._j4_speed = max(J4_VEL_MIN_DEG_S, abs(v) * J4_MAX_VEL_DEG_S)
+            self._j4_target = self._j4_lim[1] if v > 0 else self._j4_lim[0]
+            self._j4_jog_v = v
+            self._j4_jog_end = t + max(0.0, min(f[2] if len(f) > 2 else 150.0, 300.0)) / 1000.0
         elif cmd == "JOG" and len(f) >= 2:
             self._jog(f)
         elif cmd == "JOGV" and len(f) >= 3:
@@ -513,6 +579,19 @@ class MockRobotTransport(ITransport):
                 self._grip_on, self._grip_pos = True, f[0]
             self._grip_target = f[0]
             self._reply(True, "GRIP")
+        elif cmd == "J4":
+            if not self.j4:
+                return self._reply(False, "NO_J4")
+            if not 1 <= len(f) <= 2 or (len(f) == 2 and not J4_VEL_MIN_DEG_S <= f[1] <= J4_MAX_VEL_DEG_S):
+                return self._reply(False, "ARGS")
+            if not self._j4_lim[0] <= f[0] <= self._j4_lim[1]:
+                return self._reply(False, "SOFT_LIMIT")
+            self._j4_speed = f[1] if len(f) == 2 else J4_MAX_VEL_DEG_S
+            self._j4_jog_v = 0.0
+            if not self._j4_on:                    # konum bilinmiyor: servo hedefe kendi hızıyla gider
+                self._j4_on, self._j4_pos = True, f[0]
+            self._j4_target = f[0]
+            self._reply(True, "J4")
         else:
             self._reply(False, "UNKNOWN")
 
@@ -656,4 +735,4 @@ class MockRobotTransport(ITransport):
 
 
 def make_transport(port: str, mock_label: Optional[str] = None) -> ITransport:
-    return MockRobotTransport(gripper=True) if port == (mock_label or "MOCK") else SerialTransport(port)
+    return MockRobotTransport(gripper=True, j4=True) if port == (mock_label or "MOCK") else SerialTransport(port)

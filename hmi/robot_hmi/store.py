@@ -43,6 +43,9 @@ class RobotSnapshot:
     has_gripper: bool = False                   # telemetride gripper alanları var (fw0.11 Gripper profili)
     gripper: Optional[float] = None             # açıklık %: 0 kapalı, 100 açık; None = bilinmiyor/serbest
     grip_state: str = ""                        # "R" serbest, "M" gidiyor, "H" tutuyor
+    has_j4: bool = False                        # telemetride J4 alanları var (fw0.12 Bilek + gripper profili)
+    j4: Optional[float] = None                  # bilek açısı (°); None = bilinmiyor/serbest
+    j4_state: str = ""                          # "R" serbest, "M" gidiyor, "H" tutuyor
 
     @property
     def latched(self) -> bool:

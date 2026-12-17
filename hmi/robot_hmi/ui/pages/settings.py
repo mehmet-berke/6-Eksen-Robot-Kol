@@ -12,7 +12,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
                        HB_PERIOD_S, HB_TIMEOUT_S,
-                       JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
+                       J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MAX_VEL_DEG_S, J4_MIN_DEG,
+                       J4_US_CENTER_DEFAULT, J4_US_PER_DEG, JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
@@ -233,7 +234,7 @@ class SettingsPage(Page):
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak, gripper serbestken gönderilir
         gc = Card("Gripper")
-        gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO22; firmware'de \"Gripper (servo, GPIO22)\" "
+        gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO22; firmware'de \"Bilek ve gripper\" "
                                 "profili yüklü olmalı. Açılar Arduino Servo.attach(pin, 500, 2400) ile aynı "
                                 "ölçekte. Kapalı açıyı mekanizmanın dayandığı yerin birkaç derece gerisinde "
                                 "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
@@ -262,7 +263,41 @@ class SettingsPage(Page):
         self.lbl_grip = label("", "faint", wrap=True)
         gc.body.addWidget(self.lbl_grip)
         grid.addWidget(gc, 3, 1)
-        grid.setRowStretch(3, 1)
+
+        # J4 bilek servosu (fw0.12): orta darbe ve sınırlar; cihaza J4 serbestken gönderilir
+        jc = Card("J4 · Bilek")
+        jc.body.addWidget(label("MG996R, sinyal GPIO16; bileği ön kol ekseni etrafında döndürür (roll). "
+                                "Orta darbe, 0°'de gripper çenelerinin yatay durduğu değere ayarlanır. "
+                                f"Mekanik sınır verilmedi: varsayılan {J4_MIN_DEG:.0f}..{J4_MAX_DEG:.0f}°, "
+                                "kablo ya da çarpma varsa daraltın.", "faint", wrap=True))
+        jg = QGridLayout()
+        jg.setHorizontalSpacing(14)
+        self.sp_j4_center = QSpinBox()
+        self.sp_j4_center.setRange(J4_CENTER_MIN, J4_CENTER_MAX)
+        self.sp_j4_center.setSingleStep(5)
+        self.sp_j4_center.setSuffix(" µs")
+        self.sp_j4_min, self.sp_j4_max = QSpinBox(), QSpinBox()
+        for sp in (self.sp_j4_min, self.sp_j4_max):
+            sp.setRange(int(J4_MIN_DEG), int(J4_MAX_DEG))
+            sp.setSingleStep(5)
+            sp.setSuffix(" °")
+        for sp in (self.sp_j4_center, self.sp_j4_min, self.sp_j4_max):
+            sp.setKeyboardTracking(False)
+        for r, (text, w) in enumerate((("Orta darbe (0°)", self.sp_j4_center), ("Alt sınır", self.sp_j4_min),
+                                       ("Üst sınır", self.sp_j4_max))):
+            jg.addWidget(label(text, "dim"), r, 0)
+            jg.addWidget(w, r, 1)
+        jg.addWidget(label("Ölçek / hız (firmware)", "dim"), 3, 0)
+        jg.addWidget(label(f"{J4_US_PER_DEG:.2f} µs/°; en çok {J4_MAX_VEL_DEG_S:g} °/s (%100 hızda)", "mono",
+                           wrap=True), 3, 1)
+        jc.body.addLayout(jg)
+        b_j4 = QPushButton("Uygula")
+        b_j4.clicked.connect(self._j4_apply)
+        jc.body.addWidget(b_j4, 0, Qt.AlignLeft)
+        self.lbl_j4 = label("", "faint", wrap=True)
+        jc.body.addWidget(self.lbl_j4)
+        grid.addWidget(jc, 4, 1)
+        grid.setRowStretch(4, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self._load(ctx.ctl.model)
@@ -281,6 +316,19 @@ class SettingsPage(Page):
         self.sp_grip_closed.setValue(closed)
         self.sp_grip_open.setValue(opened)
         self._grip_us_text()
+        j4 = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)
+        if prefs is not None:
+            try:
+                j4 = (int(prefs.value("j4/center_us", J4_US_CENTER_DEFAULT)),
+                      int(prefs.value("j4/min_deg", J4_MIN_DEG)), int(prefs.value("j4/max_deg", J4_MAX_DEG)))
+            except (TypeError, ValueError):
+                pass
+        if not ctx.ctl.set_j4_cal(*j4).ok:                       # bozuk kayıt: varsayılan
+            j4 = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)
+            ctx.ctl.set_j4_cal(*j4)
+        self.sp_j4_center.setValue(int(j4[0]))
+        self.sp_j4_min.setValue(int(j4[1]))
+        self.sp_j4_max.setValue(int(j4[2]))
         if prefs is not None:
             self.chk_smooth.setChecked(str(prefs.value("motion/smooth_movej", "false")).lower() == "true")
             # Sinyaller kapalı yüklenir: pencere henüz güncelleme servisini kurmadı
@@ -343,6 +391,28 @@ class SettingsPage(Page):
                                             if s.grip_state in ("H", "M") else "")
         if self.lbl_grip.text() != txt:
             self.lbl_grip.setText(txt)
+        if not s.connected:
+            txt = "Bağlı değil: ayar bağlanınca cihaza gönderilir."
+        elif not s.has_tlm:
+            txt = ""
+        elif not s.has_j4:
+            txt = "Bağlı cihazda J4 yok (Bilek ve gripper profilini yükleyin)."
+        else:
+            txt = "Cihazda J4 var." + (" Ayar, J4 Bırak ile serbest kalınca gönderilir."
+                                       if s.j4_state in ("H", "M") else "")
+        if self.lbl_j4.text() != txt:
+            self.lbl_j4.setText(txt)
+
+    def _j4_apply(self):
+        c, mn, mx = self.sp_j4_center.value(), self.sp_j4_min.value(), self.sp_j4_max.value()
+        r = self.ctx.ctl.set_j4_cal(c, mn, mx)
+        if not self.ctx.report(r, f"J4: orta {c} µs, sınır {mn}..{mx}°"):
+            return
+        prefs = getattr(self.ctx.window, "prefs", None)
+        if prefs is not None:
+            prefs.setValue("j4/center_us", c)
+            prefs.setValue("j4/min_deg", mn)
+            prefs.setValue("j4/max_deg", mx)
 
     def _grip_us_text(self, *_):
         self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(self.sp_grip_closed.value())} µs, "

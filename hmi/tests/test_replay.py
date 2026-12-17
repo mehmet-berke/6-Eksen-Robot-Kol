@@ -100,15 +100,16 @@ def test_inertia_term_follows_acceleration():
 
 
 def test_torque_matches_step_analysis_assumption():
-    """Kol tam yatay ve açıkken (en kötü hâl) J2 ≈ 2.3 N·m, J3 ≈ 0.72 N·m.
+    """Kol tam yatay ve açıkken (en kötü hâl) J2 ≈ 2.9 N·m, J3 ≈ 1.27 N·m (gripper ile l3 = 333.5).
 
-    CLAUDE.md'deki 3.4 / 0.86 N·m tahmini link kütlelerini de sayıyor; burada varsayılan link
-    kütlesi 0 olduğu için sonuç onun altında kalmalı, ama aynı mertebede olmalı.
+    Link kütleleri 0 sayıldığı için gerçeğin altında. Eski boyla (l3 = 190) J2 ≈ 2.3, J3 ≈ 0.72 idi.
     """
     m = KinematicModel()
     t = joint_torques(m, np.array([[0.0, 90.0, 0.0]]), TorqueParams())
-    assert 2.0 < float(t[0, 1]) < 3.4
-    assert 0.5 < float(t[0, 2]) < 0.9
+    assert 2.6 < float(t[0, 1]) < 3.2
+    assert 1.1 < float(t[0, 2]) < 1.4
+    old = joint_torques(KinematicModel(l3=190), np.array([[0.0, 90.0, 0.0]]), TorqueParams())
+    assert 2.0 < float(old[0, 1]) < 2.6 and 0.6 < float(old[0, 2]) < 0.85
 
 
 def test_alarm_spans_and_limit_margin(tmp_path):

@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.9.0"
+APP_VERSION = "1.10.0"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -94,6 +94,28 @@ GRIPPER_SETTLE_S = 0.3           # firmware hedefe vardıktan sonra servo mekani
 # süre tahmini (en kötü: tam kapanış, son %20 yavaş)
 GRIPPER_STEP_S = ((100.0 - GRIPPER_SLOW_ZONE_PCT) / GRIPPER_SPEED_PCT_S + GRIPPER_SLOW_ZONE_PCT / GRIPPER_SLOW_PCT_S
                   + GRIPPER_SETTLE_S)
+
+# J4 bilek servosu (fw0.12, MG996R, GPIO16): firmware/src/config.h J4_* ile aynı olmalı (tests/test_j4.py denetler)
+# Montaj (Montaj1.STEP): J4 ön kol eksenine paralel döner (roll). Mekanik sınır verilmedi: varsayılan ±90°,
+# Ayarlar > J4 kartından daraltılabilir.
+J4_MIN_DEG, J4_MAX_DEG = -90.0, 90.0
+J4_US_CENTER_DEFAULT = 1500
+J4_US_PER_DEG = 2000.0 / 180.0
+J4_CENTER_MIN, J4_CENTER_MAX = 1200, 1800
+J4_SPAN_MIN_DEG = 10.0
+J4_MAX_VEL_DEG_S = 60.0          # %100 hız çarpanında
+J4_VEL_MIN_DEG_S = 1.0
+# Takım geometrisi (3B görünüm). J4 mil ucu J3 ekseninden 256.5 mm (Montaj1.STEP). Gripper ölçüleri Berke'den
+# (16 Ara): taban 50 (çene yönü) x 32 (kalınlık) x 42 (J4 ekseni boyunca), iki çene 35 boy x 15 en x 5 kalınlık.
+# Modelin kendisi (MakerWorld, paylaşıma kapalı lisans) repoya girmez; burada yalnız sade kutular çizilir.
+J4_FLANGE_FROM_J3_MM = 256.5
+J4_HOUSING_MM = (65.0, 42.0)          # J4 yuvası: dış çap, boy (123123.STEP sınır kutusu 65 x 65 x 42)
+GRIPPER_BASE_MM = (50.0, 32.0, 42.0)  # genişlik (çene yönü), kalınlık, boy
+GRIPPER_JAW_MM = (5.0, 15.0, 35.0)    # kalınlık (çene yönü), en, boy
+GRIPPER_MAX_GAP_MM = 40.0             # tam açıkta çeneler arası (tahmin: taban - 2 çene)
+TOOL_LEN_MM = GRIPPER_BASE_MM[2] + GRIPPER_JAW_MM[2]   # J4 mil ucundan çene uçlarına (TCP) 77 mm
+J4_TOL_DEG = 1.0                 # program adımı: telemetri hedefe bu kadar yakınsa varıldı
+J4_SETTLE_S = 0.3
 
 LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")
 MOTION_STATES = ("MOVING", "JOGGING")
