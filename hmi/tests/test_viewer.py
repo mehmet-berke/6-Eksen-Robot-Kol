@@ -126,15 +126,15 @@ def test_viewer_draws_real_design_and_fast_enough():
     v.grab()
     t = time.perf_counter()
     for _ in range(3):
-        v._last_paint = 0.0                                        # durağan: keskin (2x2) çizim
+        v._sharp_next = True                                       # sakin: keskin (2x2) çizim
         img = v.grab()
     sharp = (time.perf_counter() - t) / 3 * 1000
     t = time.perf_counter()
-    for _ in range(5):                                             # art arda kareler: hareket, hızlı çizim
+    for _ in range(5):                                             # değişiklik kareleri: hızlı çizim
         img = v.grab()
     moving = (time.perf_counter() - t) / 5 * 1000
     print(f"3B çizim: keskin {sharp:.0f} ms, hareket {moving:.0f} ms/kare, {v.meshes.triangles} üçgen")
-    assert not img.isNull() and sharp < 700 and moving < 400
+    assert not img.isNull() and sharp < 700 and moving < 300
 
 
 def test_viewer_falls_back_to_simple_model():
@@ -162,5 +162,5 @@ def test_viewer_snapshots():
         v.set_tool(30.0, 60.0)
         if name == "hedef_yesil":
             v.set_ghost([-20.0, 50.0, 60.0])
-        v._last_paint = 0.0
+        v._sharp_next = True
         assert v.grab().save(os.path.join(out, name + ".png"))

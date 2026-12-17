@@ -4,7 +4,7 @@
 - Kol, Berke'nin gerçek tasarımından (Montaj1.STEP) çıkarılan parça mesh'leriyle çizilir
   (assets/meshes/robot_meshes.npz, mechanical/step_to_meshes.py); dosya yoksa sade silindir modele döner.
 - Yüzeyler raster.py ile piksel başına gölgelenir (z-tamponu, yumuşak normaller, kenar yumuşatma): üçgen
-  izi ve kenar çizgisi görünmez. Kol hareket ederken hızlı (1x), durunca keskin (2x2) çizilir.
+  izi ve kenar çizgisi görünmez. Her değişiklik hızlı (1x) çizilir; 400 ms sakin kalınca bir kez keskin (2x2).
 - Yeşil hedef önizlemesi de aynı gerçek parçalarla, yarı saydam çizilir.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
 - "Hacim" düğmesi: erişilebilir çalışma hacminin kol düzlemindeki kesiti (koyu = tekillik bölgesi,
@@ -86,11 +86,11 @@ class Viewer3D(QWidget):
         self.center = np.array([0.0, 0.0, 250.0])
         self._last = None
         self._fov = math.radians(40)
-        self._last_paint = 0.0                             # hareket sırasında hızlı çizim için
-        self._refine = QTimer(self)                         # hareket bitince keskin (2x2) yeniden çizim
+        self._sharp_next = False                           # sıradaki kare keskin (2x2) mi
+        self._refine = QTimer(self)                         # değişiklik durunca bir kez keskin yeniden çizim
         self._refine.setSingleShot(True)
-        self._refine.setInterval(140)
-        self._refine.timeout.connect(self.update)
+        self._refine.setInterval(400)
+        self._refine.timeout.connect(self._paint_sharp)
         self._timer = QTimer(self)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
@@ -227,6 +227,10 @@ class Viewer3D(QWidget):
 
     def reset_view(self):
         self.set_view("3B")
+
+    def _paint_sharp(self):
+        self._sharp_next = True
+        self.update()
 
     def set_active(self, on: bool):
         (self._timer.start if on else self._timer.stop)()
@@ -414,12 +418,12 @@ class Viewer3D(QWidget):
             self._draw_workspace(qp)
         fk_now = self.model.fk(self._disp)
         self._draw_shadow(qp, fk_now)
-        now = time.monotonic()
-        moving = now - self._last_paint < 0.1                        # sık kare: hareket var, hızlı çiz
-        self._last_paint = now
-        ss = 1 if moving else 2
-        if moving:
-            self._refine.start()                                      # durunca keskin hali çizilir
+        # Her değişiklik hızlı (1x) çizilir, arayüzü bekletmez; 400 ms yeni değişiklik gelmezse bir kez keskin.
+        ss = 2 if self._sharp_next else 1
+        if self._sharp_next:
+            self._sharp_next = False
+        else:
+            self._refine.start()
         if self._ghost is not None:
             gs, _ = self._build(self._ghost, (C_GHOST,) * 4, seg=14)
             self._draw_solid(qp, gs, alpha=60 / 255, ss=1)

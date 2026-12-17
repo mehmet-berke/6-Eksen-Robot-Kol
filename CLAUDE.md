@@ -23,7 +23,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 ## Yapılanlar
 
 **17 Aralık 2026: 3B ikizde pürüzsüz yüzeyler, yeşil hedef gerçek parçalarla (HMI v1.11.1)**
-- [x] Kullanıcı: "üçgen üçgen görmek istemiyorum, düz görünsün". Sebep: QPainter her üçgeni tek renk boyuyordu, kenar çizgisi ekleniyordu ve mesh 4 mm ızgarayla seyreltilmişti. Artık `ui/raster.py` (numpy, z-tamponlu) köşe normallerini piksel başına ara değerler, kenarları 2x2 alt örneklemeyle yumuşatır. Kol hareket ederken 1x hızlı çizilir, durunca 140 ms sonra keskin çizilir.
+- [x] Kullanıcı: "üçgen üçgen görmek istemiyorum, düz görünsün". Sebep: QPainter her üçgeni tek renk boyuyordu, kenar çizgisi ekleniyordu ve mesh 4 mm ızgarayla seyreltilmişti. Artık `ui/raster.py` (numpy, z-tamponlu) köşe normallerini piksel başına ara değerler, kenarları 2x2 alt örneklemeyle yumuşatır. Her değişiklik 1x hızlı çizilir (arayüzü bekletmez), 400 ms sakin kalınca bir kez keskin çizilir.
 - [x] Mesh CAD'den seyreltmesiz yeniden üretildi (~22 bin üçgen, köşe normalleriyle, 230 KB); yalnız MG996R gövdesi seyreltilir. Silindir ilkelleri de radyal normalle yuvarlak görünür.
 - [x] Kullanıcı: "yeşil görünüm eski düz tasarıma göre kalmış". Yeşil hedef önizlemesi artık aynı gerçek parçalarla, yarı saydam çizilir.
 
