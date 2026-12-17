@@ -1,6 +1,6 @@
 """Yazılımsal 3B geometri: ilkel (cylinder/disk/box) üçgen üreticileri ve basit STL yükleyici.
 
-OpenGL yok; üçgenler numpy dizileridir, viewer3d bunları QPainter ile çizer. Böylece
+OpenGL yok; üçgenler numpy dizileridir, viewer3d bunları raster.py ile piksellere döker. Böylece
 exe her Windows'ta sürücü derdi olmadan çalışır ve başsız test edilebilir.
 """
 from __future__ import annotations
@@ -9,31 +9,44 @@ import numpy as np
 
 
 class TriSink:
-    """Üçgen biriktirici: verts (N,3), tris (M,3) indeks, renk (M,3) 0..1. Parçalar numpy bloğu olarak
-    birikir (mesh'ler binlerce üçgen; Python döngüsü olmadan eklenir)."""
+    """Üçgen biriktirici: verts (N,3), tris (M,3) indeks, renk (M,3) 0..1, köşe normalleri (M,3,3).
+    Parçalar numpy bloğu olarak birikir (mesh'ler binlerce üçgen; Python döngüsü olmadan eklenir).
+    Normal verilmeyen parça düz (yüz normali) gölgelenir."""
 
     def __init__(self):
         self._V: list = []
         self._F: list = []
         self._C: list = []
+        self._N: list = []
         self._n = 0
 
-    def _add(self, verts, faces, color):
+    def _add(self, verts, faces, color, normals=None):
         faces = np.asarray(faces, int).reshape(-1, 3)
-        self.add_arrays(verts, faces, np.tile(np.asarray(color, float), (len(faces), 1)))
+        self.add_arrays(verts, faces, np.tile(np.asarray(color, float), (len(faces), 1)), normals)
 
-    def add_arrays(self, verts, faces, colors):
-        """Hazır mesh: verts (N,3), faces (M,3) yerel indeks, colors (M,3)."""
+    def add_arrays(self, verts, faces, colors, normals=None):
+        """Hazır mesh: verts (N,3), faces (M,3) yerel indeks, colors (M,3), normals (M,3,3) ya da None."""
         verts = np.asarray(verts, float).reshape(-1, 3)
+        faces = np.asarray(faces, int).reshape(-1, 3)
+        if normals is None:
+            a, b, c = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+            n = np.cross(b - a, c - a)
+            n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+            normals = np.repeat(n[:, None, :], 3, axis=1)
         self._V.append(verts)
-        self._F.append(np.asarray(faces, int).reshape(-1, 3) + self._n)
+        self._F.append(faces + self._n)
         self._C.append(np.asarray(colors, float).reshape(-1, 3))
+        self._N.append(np.asarray(normals, float).reshape(-1, 3, 3))
         self._n += len(verts)
 
     def arrays(self):
         if not self._F:
             return np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3))
         return np.concatenate(self._V), np.concatenate(self._F), np.concatenate(self._C)
+
+    def normals(self):
+        """Köşe normalleri (M,3,3), arrays() üçgenleriyle aynı sırada."""
+        return np.concatenate(self._N) if self._N else np.zeros((0, 3, 3))
 
     # ---- ilkel şekiller ----
     def cylinder(self, p0, p1, r, color, seg=20, caps=True):
@@ -48,24 +61,27 @@ class TriSink:
             x = np.cross(z, [1.0, 0, 0])
         x /= np.linalg.norm(x)
         y = np.cross(z, x)
-        verts, faces = [], []
+        verts, faces, norms, dirs = [], [], [], []
         for i in range(seg):
             a = 2 * np.pi * i / seg
             d = math_cos(a) * x + math_sin(a) * y
+            dirs.append(d)
             verts.append(p0 + r * d)
             verts.append(p1 + r * d)
-        for i in range(seg):
+        for i in range(seg):                                      # yan yüz: radyal normal (yuvarlak görünür)
             i0, i1 = 2 * i, 2 * i + 1
-            j0, j1 = 2 * ((i + 1) % seg), 2 * ((i + 1) % seg) + 1
-            faces.append((i0, j0, j1)); faces.append((i0, j1, i1))
-        if caps:
+            j = (i + 1) % seg
+            j0, j1 = 2 * j, 2 * j + 1
+            faces.append((i0, j0, j1)); norms.append((dirs[i], dirs[j], dirs[j]))
+            faces.append((i0, j1, i1)); norms.append((dirs[i], dirs[j], dirs[i]))
+        if caps:                                                  # kapaklar düz
             c0 = len(verts); verts.append(p0)
             c1 = len(verts); verts.append(p1)
             for i in range(seg):
                 j = (i + 1) % seg
-                faces.append((c0, 2 * j, 2 * i))
-                faces.append((c1, 2 * i + 1, 2 * j + 1))
-        self._add(verts, faces, color)
+                faces.append((c0, 2 * j, 2 * i)); norms.append((-z, -z, -z))
+                faces.append((c1, 2 * i + 1, 2 * j + 1)); norms.append((z, z, z))
+        self._add(verts, faces, color, np.array(norms, float))
 
     def box(self, center, size, color, R=None):
         cx = np.asarray(center, float); sx = np.asarray(size, float) / 2.0
@@ -81,11 +97,13 @@ class TriSink:
 class RobotMeshes:
     """Gerçek tasarımın parça mesh'leri (mechanical/step_to_meshes.py, Montaj1.STEP'ten), sıfır (dik) duruşta,
     model çerçevesinde mm: base (sabit), link1 (J1), link2 (üst kol, J2), link3 (ön kol + J4 yuvası, J3).
-    malzeme: 0 gövde, 1 eklem/yuva, 2 motor. joints: J2 ekseni noktası S, J3 ekseni noktası E0, J4 korna yüzü."""
+    malzeme: 0 gövde, 1 eklem/yuva, 2 motor. joints: J2 ekseni noktası S, J3 ekseni noktası E0, J4 korna yüzü.
+    normals: link -> köşe normalleri (M,3,3) ya da None (eski dosya: düz gölge)."""
     LINKS = ("base", "link1", "link2", "link3")
 
-    def __init__(self, parts: dict, shoulder, elbow, flange):
+    def __init__(self, parts: dict, shoulder, elbow, flange, normals: dict | None = None):
         self.parts = parts                      # link -> (V (N,3), F (M,3), M (M,))
+        self.normals = normals or {}
         self.shoulder = np.asarray(shoulder, float)
         self.elbow = np.asarray(elbow, float)
         self.flange = np.asarray(flange, float)
@@ -113,7 +131,7 @@ def load_robot_meshes(path) -> "RobotMeshes | None":
     """robot_meshes.npz -> RobotMeshes; dosya yok/bozuksa None (viewer ilkel modele döner)."""
     try:
         with np.load(path) as z:
-            parts = {}
+            parts, normals = {}, {}
             for link in RobotMeshes.LINKS:
                 v = np.asarray(z[link + "_v"], float)
                 f = np.asarray(z[link + "_f"], int)
@@ -122,10 +140,15 @@ def load_robot_meshes(path) -> "RobotMeshes | None":
                         or (len(f) and (f.min() < 0 or f.max() >= len(v))) or not np.isfinite(v).all():
                     return None
                 parts[link] = (v, f, m)
+                if link + "_n" in z.files:
+                    n = np.asarray(z[link + "_n"], float) / 127.0
+                    if n.shape != (len(f), 3, 3) or not np.isfinite(n).all():
+                        return None
+                    normals[link] = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
             j = np.asarray(z["joints"], float)
             if j.shape != (3, 3) or not np.isfinite(j).all():
                 return None
-        return RobotMeshes(parts, j[0], j[1], j[2])
+        return RobotMeshes(parts, j[0], j[1], j[2], normals)
     except (OSError, KeyError, ValueError):
         return None
 

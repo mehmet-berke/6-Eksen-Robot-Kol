@@ -1,7 +1,7 @@
 """Montaj1.STEP -> HMI 3B ikizinin parça mesh'leri (hmi/robot_hmi/assets/meshes/robot_meshes.npz).
 
 Yalnız geliştiricide çalışır; uygulama bu betiği değil, ürettiği küçük .npz dosyasını kullanır.
-Gerekenler: build123d (OCP ile), numpy, fast-simplification.
+Gerekenler: build123d (OCP ile), numpy, fast-simplification (yalnız servo gövdesi için).
 
     python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz
 
@@ -12,8 +12,11 @@ Ne yapar:
 2. Model çerçevesine taşır: orijin taban alt yüzünde J1 ekseni, z = J1, y = J2 ekseni, x = ileri.
 3. Montaj kolu bükülü durduğu için üst kolu J2 etrafında, ön kolu J3 etrafında döndürerek sıfır
    (dik) duruşa getirir. Viewer3D her karede yalnız bu dört parçayı döndürür.
-4. Üçgen sayısını QPainter'ın kaldıracağı düzeye indirir: 4 mm ızgarada köşe birleştirme + quadric
-   seyreltme. Step motorlar düz kutu olarak eklenir (asıl modelleri 67 bin üçgen).
+4. Yüzeyleri CAD'den yeniden üçgenler ve aynı noktadaki köşeleri birleştirir; seyreltme yalnız MG996R
+   gövdesinde (eski 4 mm ızgara + seyreltme yüzeyleri köşeli ve pürüzlü yapıyordu). Step motorlar düz kutu olarak eklenir
+   (asıl modelleri 67 bin üçgen).
+5. Her üçgen köşesine yumuşak normal yazar (keskin kenar eşiği CREASE_DEG): eğri yüzeyler düz ve pürüzsüz
+   gölgelenir, kutu kenarları keskin kalır. Viewer bu normalleri piksel başına ara değerler.
 Gripper (MakerWorld modeli, paylaşılamaz lisans) montajda yok ve buraya hiç girmez; HMI onu sade çizer.
 """
 from __future__ import annotations
@@ -29,8 +32,10 @@ LINKS = {      # parça adı, montajdaki kaçıncı kopyası, malzeme (0 gövde,
     "link2": [("omuzkol", 0, 0), ("1.33", 1, 1), ("3", 0, 1), ("NEMA", 2, 2)],
     "link3": [("omuzkol", 1, 0), ("1.33", 2, 1), ("123123", 0, 1), ("mg996R_v2.step", 0, 2)],
 }
-CELL_MM = 4.0
-REDUCTION = 0.6
+TESS = (1.0, 0.5)              # CAD üçgenleme toleransı (mm, radyan)
+REDUCTION = {"mg996R_v2.step": 0.9}   # parça başına seyreltme oranı (varsayılan DEFAULT_REDUCTION)
+DEFAULT_REDUCTION = 0.0       # CAD üçgenlemesi olduğu gibi: seyreltme yüzeyleri köşeli yapıyordu
+CREASE_DEG = 40.0
 FLANGE_FROM_J3_MM = 256.5      # J3 ekseninden MG996R korna yüzüne (ön kol boyunca)
 
 
@@ -54,18 +59,24 @@ def _cylinders(shape, radius, tol=0.05):
     return max(out, key=lambda c: c[2])[:2]
 
 
-def _tess(shape):
-    v, t = shape.tessellate(0.5, 0.5)
+def _tess(shape, tol=(0.5, 0.5)):
+    v, t = shape.tessellate(*tol)
     return np.array([(p.X, p.Y, p.Z) for p in v]), np.array(t, int)
 
 
-def _cluster(pts, tri, cell):
-    key = np.floor(pts / cell).astype(np.int64)
-    uq, inv = np.unique(key, axis=0, return_inverse=True)
+def _fresh_tess(shape):
+    """Montajdaki hazır üçgenlemeyi atıp TESS toleransıyla yeniden üçgenler."""
+    from OCP.BRepTools import BRepTools
+    BRepTools.Clean_s(shape.wrapped)
+    return _tess(shape, TESS)
+
+
+def _weld(pts, tri, eps=1e-3):
+    """Aynı noktadaki köşeleri birleştirir (yüz sınırları seyreltmede kopmasın); bozuk üçgenleri atar."""
+    key = np.round(pts / eps).astype(np.int64)
+    uq, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
     inv = inv.reshape(-1)
-    rep = np.zeros((len(uq), 3))
-    np.add.at(rep, inv, pts)
-    rep /= np.bincount(inv)[:, None]
+    rep = pts[first]
     t = inv[tri]
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
     _, first = np.unique(np.sort(t, 1), axis=0, return_index=True)
@@ -74,6 +85,30 @@ def _cluster(pts, tri, cell):
     remap = -np.ones(len(rep), int)
     remap[used] = np.arange(len(used))
     return rep[used], remap[t]
+
+
+def corner_normals(pts, tri, crease_deg=CREASE_DEG):
+    """Üçgen köşesi başına yumuşak normal (M,3,3): köşeyi paylaşan ve yüz normali crease_deg'den az sapan
+    üçgenlerin alan ağırlıklı ortalaması. Keskin kenarlarda (kutu köşesi) yüz normali kalır."""
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
+    fn = np.cross(b - a, c - a)                                   # uzunluk = 2 x alan
+    unit = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+    cos_t = math.cos(math.radians(crease_deg))
+    corner = tri.reshape(-1)                                      # köşe -> nokta
+    owner = np.repeat(np.arange(len(tri)), 3)                     # köşe -> üçgen
+    order = np.argsort(corner, kind="stable")
+    cs, os_ = corner[order], owner[order]
+    starts = np.flatnonzero(np.r_[True, cs[1:] != cs[:-1]])
+    ends = np.r_[starts[1:], len(cs)]
+    out = np.zeros((len(corner), 3))
+    for s0, e0 in zip(starts, ends):                              # nokta başına: komşu üçgen grubu
+        grp = os_[s0:e0]
+        u = unit[grp]
+        w = (u @ u.T >= cos_t).astype(float)                      # hangi komşu hangisine katılır
+        n = w @ fn[grp]
+        out[order[s0:e0]] = n
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    return out.reshape(-1, 3, 3)
 
 
 def _box(lo, hi):
@@ -141,11 +176,13 @@ def main(step_path, out_path):
                 pts = pose[link](tf(pts))
                 pv, pf = _box(np.percentile(pts, 0.5, axis=0), np.percentile(pts, 99.5, axis=0))
             else:
-                pts, tri = _tess(parts[name][idx])
-                pts, tri = _cluster(pose[link](tf(pts)), tri, CELL_MM)
-                a, b = fast_simplification.simplify((pts / 100).astype(np.float32), tri.astype(np.int32),
-                                                    target_reduction=REDUCTION)
-                pv, pf = a.astype(float) * 100, b
+                pts, tri = _fresh_tess(parts[name][idx])
+                pv, pf = _weld(pose[link](tf(pts)), tri)
+                red = REDUCTION.get(name, DEFAULT_REDUCTION)
+                if red > 0:                                       # yalnız servo gövdesi gibi ayrıntılı parçalar
+                    a, b = fast_simplification.simplify((pv / 100).astype(np.float32), pf.astype(np.int32),
+                                                        target_reduction=red)
+                    pv, pf = _weld(a.astype(float) * 100, b)
             vs.append(pv)
             fs.append(pf + n0)
             ms.append(np.full(len(pf), mat, np.uint8))
@@ -153,6 +190,8 @@ def main(step_path, out_path):
         out[link + "_v"] = np.concatenate(vs).astype(np.float32)
         out[link + "_f"] = np.concatenate(fs).astype(np.uint16)
         out[link + "_m"] = np.concatenate(ms)
+        V, F = np.concatenate(vs), np.concatenate(fs)
+        out[link + "_n"] = np.round(corner_normals(V, F) * 127).astype(np.int8)   # (M,3,3) köşe normalleri
 
     foot = fap + ((j3p - fap) @ fad) * fad
     flange_tube = fore(tf(foot + fad * FLANGE_FROM_J3_MM))[0]
