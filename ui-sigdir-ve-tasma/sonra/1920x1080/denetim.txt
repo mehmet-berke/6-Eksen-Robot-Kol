@@ -1,74 +1,10 @@
-[kurulum rehberi] 8 sorun
-  - kaydırma çubuğu: QScrollArea görünen 873 px, içerik 911 px (+38)
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[control] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[program] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[monitor] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[record] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[events] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[calib] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[settings] 8 sorun
-  - kaydırma çubuğu: QScrollArea görünen 798 px, içerik 1168 px (+370)
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
-[acil durum] 7 sorun
-  - sığmıyor: QToolButton#nav 'Ayarlar' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Kalibrasyon' 84x56 < 77x59
-  - sığmıyor: QToolButton#nav 'Kayıt' 84x56 < 41x59
-  - sığmıyor: QToolButton#nav 'Kontrol' 84x56 < 54x59
-  - sığmıyor: QToolButton#nav 'Olaylar' 84x56 < 53x59
-  - sığmıyor: QToolButton#nav 'Program' 84x56 < 62x59
-  - sığmıyor: QToolButton#nav 'İzleme' 84x56 < 51x59
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 808 px, içerik 1029 px (+221)
+[acil durum] sorun yok
