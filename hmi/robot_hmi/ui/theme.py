@@ -111,7 +111,7 @@ WIN_GLYPH = "#3b0f0c"
 # ---------------------------------------------------------------- veri görselleştirme
 # Tek vurgu kuralı: J1 vurgu mavisi, J2 açık gri, J3 orta gri; eğriler ayrıca çizgi
 # deseniyle ayrılır (SERIES_DASH), renk tek ayırt edici değildir.
-SERIES = ("#0a84ff", "#f2f2f7", "#6c6c74")
+SERIES = ("#0a84ff", "#f2f2f7", "#a1a1aa")   # J3 grisi kart üstünde metin olarak da okunur (AA)
 SERIES_DASH = ("solid", "dash", "dot")
 # 3B görünüm: ızgara çizgileri ve eksen üçlüsü (QPainter ile çizilir, QSS kapsamı dışında).
 # X/Y/Z kırmızı/yeşil/mavi, CAD dünyasındaki ortak uzlaşımdır; yumuşatılmış tonlar.
@@ -322,12 +322,15 @@ QFrame#card QTableWidget {{ background: transparent; border: 1px solid transpare
 QFrame#card QTableWidget:focus {{ border-color: {ACCENT_HI}; }}
 
 /* Diğer kontroller */
+QSlider {{ outline: none; }}      /* Fusion odak çerçevesi yerine tutamaç halkası (aşağıda) */
 QSlider::groove:horizontal {{ height: 4px; background: {BORDER_STRONG}; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
+QSlider::sub-page:horizontal:disabled {{ background: {BORDER_STRONG}; }}
+QSlider::handle:horizontal:disabled {{ background: {TEXT_FAINT}; }}
 QSlider::handle:horizontal {{ background: {TEXT}; width: 18px; height: 18px; margin: -7px 0;
     border-radius: 9px; border: 1px solid {BORDER_STRONG}; }}
 QSlider::handle:horizontal:hover {{ border-color: {ACCENT_HI}; }}
-QSlider:focus::handle:horizontal {{ border: 2px solid {ACCENT_HI}; }}
+QSlider::handle:horizontal:focus {{ border: 2px solid {ACCENT_HI}; }}
 
 QTabWidget::pane {{ background: transparent; border: none; top: 0px; }}
 /* Kart içindeki sekme/yığın sayfaları kartla aynı zeminde: ayrı koyu blok görünmesin. */
