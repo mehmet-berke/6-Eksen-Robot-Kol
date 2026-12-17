@@ -6,13 +6,13 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.1, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.0, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
 - **Şu anki aşama:** Aşama 0 (ölçü ve MOCK) ve Aşama 2 (parça temini) paralel.
 - **Kullanıcıdan beklenen:**
-  1. Yanal ofset. Uç mesafesi `Montaj1.STEP`'ten alındı (l3 = 333.5 mm); montajda J2→uç arasında ~28 mm yana kaçıklık görünüyor, Kalibrasyon sihirbazıyla ölçülmeli.
+  1. Boyların gerçek kolda doğrulanması. Tüm boylar `Montaj1.STEP`'ten alındı (h1 162.8, l2 248.2, l3 333.5, yanal 40.9 mm); Kalibrasyon sihirbazıyla teyit edilmeli.
   2. 24 V kaynağın etiketinde "DC" yazdığının kontrolü.
   3. BOM'daki zorunlu parçaların alınması.
   4. "Tasarım bitti" onayı ve yeni STEP.
@@ -21,6 +21,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: Gerçek tasarım 3B ikizde, boylar Montaj1.STEP'ten (HMI v1.11.0)**
+- [x] Kullanıcı: "J3'ün boyu orijinalde bu değil, tüm parçalar orijinal tasarımdaki gibi olsun". Sebep: eski sürümün kaydettiği `%APPDATA%` ayarında `l3` 190 kalmıştı; 3B görünüm J4 ucunu `l3`'ten geri sayıp ön kolu ~70 mm çiziyordu. Artık J4 ucu tasarım ölçüsünden (J3'ten 256.5 mm) çizilir ve eski varsayılanlar yüklenirken tasarım değerine çevrilir (`design_rev` 2; elle girilen değerlere dokunulmaz).
+- [x] Bütün eksenler `Montaj1.STEP`'ten yeniden ölçüldü (silindir yüzlerinden): `h1` 163 → **162.8**, `l2` 246 → **248.2**, J3→J4 korna yüzü 256.5 (aynı), `lateral` 0 → **40.9 mm** (ön kol üst kolun yanında +53.8, J4 mili ön kol ekseninden 9.8 mm içeride). `a1` 0, `l3` 333.5 aynı.
+- [x] Kullanıcı: "dijital ikize düz çubuk yerine benim robot kolumun tasarımını koy". `mechanical/step_to_meshes.py` montajdan dört parça çıkarır (taban, J1 gövdesi, üst kol, ön kol + J4 yuvası), sıfır duruşa döndürür, ~3000 üçgene indirir: `hmi/robot_hmi/assets/meshes/robot_meshes.npz` (27 KB). Viewer3D bunları J1–J3 açılarıyla döndürür; gripper J4 korna yüzüne sade çizilir (MakerWorld modeli lisans gereği yok). Dosya yoksa eski silindir modele döner; hayalet (hedef önizleme) ucuz kalsın diye sade modelle çizilir.
+- [x] Testler: mesh boyutu/geçerliliği, mesh eklemleri ile kinematiğin örtüşmesi (20 rastgele duruşta uç < 4 mm), bozuk dosyada geri dönüş, çizim süresi, eski ayarın göçü. CI her koşuda 3B görüntülerini `viewer-snapshots` artifact'ı olarak kaydeder.
 
 **17 Aralık 2026: Kontrol sayfası J4 ve gripper düzeni (HMI v1.10.1)**
 - [x] Kullanıcı isteği: mavi kaydırıcılar kaldırıldı; J4 ayrı kart yerine **Jog kartında J1–J3 gibi bir satır** (↺/↻, basılı tut ve 0.1°/1°/5° adım, aralık çubuğu Ayarlar'daki sınırı izler). Altında durum satırı ile **J4 0°** ve **J4 bırak**. XYZ çerçevesinde J4 satırı gizli.
@@ -253,7 +259,7 @@ flowchart LR
 
 - [ ] (K) HMI'ı **MOCK** ile dene: home, eklem jog, XYZ jog, MoveL, program kaydet/oynat, E-STOP ve CLEAR FAULT.
 - [x] (C) J3 ekseninden uca (TCP) mesafe `Montaj1.STEP` ve gripper ölçülerinden: `l3` = 333.5 mm (16 Aralık). (K) Gerçek kolda cetvelle doğrula.
-- [ ] (K) Yanal ofseti ölç (`lateral`, şu an 0): kol dikken ucun taban ekseninden yana kaçıklığı, kol ileri bakarken sol +.
+- [ ] (K) Yanal ofseti doğrula (`lateral`, `Montaj1.STEP`'ten 40.9 mm): kol dikken ucun taban ekseninden yana kaçıklığı, kol ileri bakarken sol +.
 - [ ] (K) İki değeri Ayarlar'a gir ve bildir (ya da Kalibrasyon sayfasının 4. adımını kullan: dik duruşta uç yüksekliğini ve yana kaçıklığı girince ikisini kendisi yazar). (C) Paketle gelen `robot_config.json` değerlerini güncelle.
 - **Bitti ölçütü:** MOCK'ta bir program baştan sona çalışıyor, iki ölçü girilmiş.
 
@@ -386,7 +392,8 @@ m1.5, 14/45 dişli ek taban kademesi **kullanılmıyor**: J1, J2 ve J3 doğrudan
 
 - 133 parça, hacim 1,963,939 mm³ (SolidWorks ile eşleşti). SolidWorks kütlesi 2472 g, ancak bazı parçalar tam dolu ve çark/motor ağırlıkları gerçeği yansıtmıyor; kütle verisi güvenilmez.
 - Eksenler: J1 dikey (X −58, Y 10). J2 X ekseni (Y 12.6, Z 162.8). J3 X ekseni (Y −200.3, Z 285.4).
-- Taban→omuz 163 mm, J2→J3 ≈ 246 mm (yanal ofset ~50 mm var).
+- Taban→omuz 163 mm, J2→J3 ≈ 246 mm (yanal ofset ~50 mm var). **17 Aralık'ta `Montaj1.STEP`'ten yeniden ölçüldü** (dişli göbeklerinin r44 silindirleri, ön kol borusu r22.5, MG996R spline r3; `mechanical/step_to_meshes.py`): taban alt yüzü→J2 **162.8**, J2→J3 eksenleri arası **248.2**, J3→J4 korna yüzü **256.5**, uç hattının yanal kaçıklığı **40.9 mm**. Montajda kol J2 63.1°, J3 65.7° bükülü duruyor; J2 ve J3 eksenleri arasında 0.75° paralellik hatası var (montaj kısıtı eksik, önemsiz).
+- Parça grupları: taban (`alt taban vida delikli`, `alt çevre güncel`, `alt üst kapak`, J1 motoru), J1 gövdesi (`omuz alt taban`, `2`, J2 motoru), üst kol (`omuzkol`, `1.33`, `3`, J3 motoru), ön kol (ikinci `omuzkol`, `1.33`, `123123` J4 yuvası, MG996R). Üst kol ve ön kol aynı `omuzkol` parçası.
 - Tork tahmini (varsayımlar: J3 motoru 280 g, bilek+gripper 188 g @150 mm, yük 200 g @250 mm, ~%50 dolgu): J2 ≈ 3.4 N·m, J3 ≈ 0.86 N·m. 17HS4401 pratik kullanılabilir ~5–8 N·m kabul edilirse J2 payı 1.2–2.3×, yani sınırda.
 - Öneri: omuzdaki iki 348 cm³ link parçasını içi boş yap, J3 motorunu omuza yaklaştır, yükü düşür.
 
@@ -883,7 +890,7 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 ### Kinematik ve 3B ikiz
 
 - Model: 3R kol (`kinematics.py`, saf numpy). FK ve analitik IK. z yukarı, q2 dikeyden ölçülür.
-- **Yanal ofset** (`lateral`, mm, + = kol ileri bakarken sol): kol düzleminin taban ekseninden kaçıklığı; FK, IK ve Jacobian'da var. Varsayılan 0, **ölçülüp Ayarlar'a girilmeli** (STEP'te J2→J3 arasında ~50 mm görünüyor, net değeri ölçülmeli).
+- **Yanal ofset** (`lateral`, mm, + = kol ileri bakarken sol): kol düzleminin taban ekseninden kaçıklığı; FK, IK ve Jacobian'da var. Varsayılan **40.9 mm** (`Montaj1.STEP`: uç hattı, yani J4 mili); gerçek kolda Kalibrasyon sihirbazıyla teyit edilmeli.
 - **Tekillik:** det J = -L2·L3·sin(q3)·r. |q3| < 5° (kol düz, dik duruş dahil) veya uç taban eksenine < 20 mm iken MoveL ve XYZ jog reddedilir; MoveJ ve eklem jog serbest.
 - **MoveL** (`trajectory.py`): mevcut dirsek duruşunu korur, 1 mm'de bir IK + limit + tekillik + zemin denetimi, eklem hız/ivmesine göre hız profili; uç hızı en fazla 100 mm/s (hız çarpanıyla ölçeklenir).
 - **S-curve profil:** yamuk hız profili bulunduktan sonra yol parametresi s(t) iki kez hareketli ortalamadan geçer (pencere `ACC_RISE_S` = 150 ms). Filtre s'ye uygulandığı için yol geometrisi değişmez, yalnız zamanlama yumuşar: ivme sürekli olur, jerk ≈ ivme / 150 ms ile sınırlanır. Süre bu yüzden ~0.3 sn uzar.
@@ -892,7 +899,7 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 - **Çalışma hacmi** (`workspace.py`): kol düzleminde (r, z) ızgarası; bir hücre, iki dirsek duruşundan biri eklem limitleri içinde kalıyor ve dirsek+uç zemin payının üstündeyse erişilebilir. Tekillikten uzak alt küme ayrı maskede (MoveL/XYZ jog yalnız orada serbest). Hesap ~7 ms, arayüzde model değişince yenilenir. `check_program` aynı planlayıcılarla programı kuru kuruya yürütür ve sorunlu adımı sebebiyle döner.
 - **XYZ jog:** Jacobian ile eklem hızları, çizgiden sapma geri beslemeli; en fazla 60 mm/s.
 - Dirsek "yukarı/aşağı" geometrik: dirsek omuz→TCP doğrusunun üstündeyse "yukarı". Seçilen duruş mümkün değilse sessizce diğerine geçmez, sebebini söyler.
-- Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 163, `a1` 0, `lateral` 0, `l2` 246, `l3` 333.5 (`Montaj1.STEP` + gripper ölçüleri, gerçek kolda doğrulanmalı), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
+- Parametreler: paketle gelen `assets/robot_config.json`, kullanıcı ayarı `%APPDATA%\RobotHMI\robot_config.json` (öncelikli, şema doğrulamalı): `h1` 162.8, `a1` 0, `lateral` 40.9, `l2` 248.2, `l3` 333.5 (`Montaj1.STEP` + gripper ölçüleri, gerçek kolda doğrulanmalı), `design_rev` 2 (daha eski ayarda kalan eski varsayılan boylar yüklenirken tasarım değerine çevrilir), `floor_z` 0, `clearance` 20, eklem başına `sign` / `offset_deg`.
 - **Yasak bölge (keep-out) kutuları** (`collision.py`): `robot_config.json` içinde isteğe bağlı `obstacles` listesi, eksen hizalı kutular. Kol üç kapsül: taban kolonu (yarıçap 55 mm), üst kol ve ön kol (30 mm) — bu kalınlıklar **yazılım tercihi**, tasarım bitince ölçülecek. Örnek:
 
 ```json
@@ -906,9 +913,12 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 - 3B ikiz OpenGL'siz (QPainter), yalnızca değişiklikte yeniden çizer.
 - Doğru örtüşme için gereken: J3→TCP gerçek mesafesi, ZERO pozunda kolun duruşu, J2/J3 + yönü, gerçek eklem limitleri.
 
-### Gerçek tasarımı 3B ikize giydirme (STL; henüz devrede değil)
+### Gerçek tasarım 3B ikizde (v1.11.0)
 
-Şu an ikiz parametrik. Tasarım ve ZERO duruşu kesinleşince her hareketli segment ayrı STL (mm, ZERO pozunda) olarak `hmi/robot_hmi/assets/meshes/` içine konur: `base.stl`, `link1.stl`, `link2.stl`, `link3.stl`. STL yükleyici (`scene3d.load_stl`) var, overlay henüz yok.
+- `hmi/robot_hmi/assets/meshes/robot_meshes.npz`: dört parça (`base`, `link1`, `link2`, `link3`), sıfır (dik) duruşta, model çerçevesinde mm; her üçgende malzeme (0 gövde, 1 eklem/yuva, 2 motor) ve `joints` (J2 ekseni noktası, J3 ekseni noktası, J4 korna yüzü). `scene3d.RobotMeshes.poses(q1, q2, q3)` her parçanın dönüşümünü verir.
+- Üretmek: `python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz` (build123d + fast-simplification gerekir, yalnız geliştiricide). Tasarım değişince yeniden çalıştır; testler mesh'in kinematikle örtüştüğünü denetler.
+- Üçgen bütçesi ~3000: QPainter her karede Python döngüsüyle çizer. Step motorlar düz kutu.
+- Gripper mesh'te yok (MakerWorld modeli paylaşılamaz); `_build_gripper` sade modeli J4 korna yüzüne çizer.
 
 ### Katmanlar
 
@@ -951,6 +961,11 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.0 — 17 Aralık 2026**
+- 3B ikiz Berke'nin gerçek tasarımıyla çizilir (`Montaj1.STEP`'ten dört parça mesh'i, J1–J3 ile döner; gripper sade).
+- Boylar `Montaj1.STEP`'ten: `h1` 162.8, `l2` 248.2, `lateral` 40.9 mm (`l3` 333.5 aynı).
+- Eski sürümün kaydettiği ayarda kalan eski varsayılan boylar (ör. `l3` 190) tasarım değerine çevrilir; ön kol artık kısa görünmez.
 
 **HMI v1.10.1 — 17 Aralık 2026**
 - Kontrol: J4, Jog kartında J1–J3 gibi bir satır (basılı tut ve adım); ayrı J4 kartı ve kaydırıcılar kaldırıldı.
@@ -1028,7 +1043,7 @@ Kurulumun kendisi yalnızca Windows'ta denenebilir.
 
 1. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
 2. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
-3. **Link boyları:** STEP'ten 163 / 246 mm; J3→TCP 190 mm öneri. Toplam 450 mm biliniyor. Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli. Ölçüm aracı hazır: Kalibrasyon sayfası 4. ve 5. adım.
+3. **Link boyları:** `Montaj1.STEP`'ten 162.8 / 248.2 mm, J3→TCP 333.5 mm, yanal 40.9 mm (gerçek kolda doğrulanmalı). Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli. Ölçüm aracı hazır: Kalibrasyon sayfası 4. ve 5. adım.
 4. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
 5. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 6. **Donanım E-Stop:** varsayılan profilde kapalı; acil durdurma şu an USB + yazılıma bağlı. Buton bağlanınca `esp32dev-estop` profili yüklenir. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
