@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.1, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.2, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -951,6 +951,12 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.10.2 — 17 Aralık 2026**
+- Güncelleme kontrolü artık yanlışlıkla "Sürüm güncel" demiyor. Sebep: `latest.json` indirilemeyince sürüm `dev` etiketinden okunuyordu; etikette sayı olmadığı için 0.0.0 sayılıp yeni sürüm hiç görülmüyordu. Şimdi sürüm Setup dosyasının adından (ya da yayın notundan) okunur, `latest.json` bir kez daha denenir, sürüm hiç okunamazsa hata gösterilir.
+- GitHub bağlantısında Windows sertifika deposuna `certifi` kökleri eklendi: latest.json indirmesinin Windows'ta düşmesinin en olası sebebi depoda eksik kök sertifika.
+- "Sürüm güncel" mesajı yayındaki en yeni sürümü de yazar.
+- Not: v1.10.1 ve öncesi kurulu PC bu düzeltmeyi almak için **bir kez elle** güncellenmeli.
 
 **HMI v1.10.1 — 17 Aralık 2026**
 - Kontrol: J4, Jog kartında J1–J3 gibi bir satır (basılı tut ve adım); ayrı J4 kartı ve kaydırıcılar kaldırıldı.
