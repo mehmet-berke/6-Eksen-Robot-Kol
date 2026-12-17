@@ -37,13 +37,11 @@
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 452 px (+4)
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 1504 px (+1056)
-[acil durum] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 468 px (+5)
+[acil durum] sorun yok
