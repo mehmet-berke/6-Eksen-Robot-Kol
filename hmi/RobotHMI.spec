@@ -11,7 +11,7 @@ qta_datas = collect_data_files("qtawesome")
 # certifi kök sertifikaları (cacert.pem): güncelleyici Windows deposunda eksik kök olsa da GitHub'a bağlanabilsin.
 certifi_datas = collect_data_files("certifi")
 
-hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "esptool", "esptool.targets", "qtawesome", "qtpy", "certifi"]
+hiddenimports = ["serial.tools.list_ports", "PySide6.QtSvg", "PySide6.QtOpenGL", "PySide6.QtOpenGLWidgets", "esptool", "esptool.targets", "qtawesome", "qtpy", "certifi"]
 
 excludes = [
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.Qt3DCore",

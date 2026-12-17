@@ -1,4 +1,5 @@
-"""Çerçevesiz pencere: macOS tarzı kapat / küçült / büyüt düğmeleri, sürükleme ve kenardan boyutlandırma.
+"""Çerçevesiz pencere: sağ üstte küçült / büyüt / kapat düğmeleri (Windows sırası), sürükleme ve kenardan
+boyutlandırma.
 
 Üst bar başlık çubuğu olarak da çalışır: boş yerinden sürüklenir, çift tıklanınca büyür/küçülür.
 Taşıma ve boyutlandırma işletim sisteminin kendi işlemiyle yapılır (QWindow.startSystemMove /
@@ -73,18 +74,18 @@ class _Dot(QWidget):
 
 
 class TrafficLights(QWidget):
-    """Kapat · küçült · büyüt (soldan sağa, macOS sırasıyla)."""
+    """Küçült · büyüt · kapat (soldan sağa, Windows sırası: kapat en sağda). Üst barın sağ ucunda durur."""
 
     def __init__(self, window: QWidget):
         super().__init__()
         self.win = window
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(2, 0, 6, 0)
+        lay.setContentsMargins(6, 0, 2, 0)
         lay.setSpacing(GAP)
         self.btn_close = _Dot(theme.WIN_CLOSE, "close", "Kapat")
         self.btn_min = _Dot(theme.WIN_MIN, "min", "Küçült")
         self.btn_max = _Dot(theme.WIN_MAX, "max", "Büyüt / eski boyut")
-        self.dots = (self.btn_close, self.btn_min, self.btn_max)
+        self.dots = (self.btn_min, self.btn_max, self.btn_close)
         for d in self.dots:
             lay.addWidget(d)
         self.btn_close.clicked.connect(window.close)

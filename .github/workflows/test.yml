@@ -30,17 +30,26 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends \
             libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
-            libxcb-shape0 libxcb-randr0 libxcb-render-util0 libdbus-1-3 libfontconfig1
+            libxcb-shape0 libxcb-randr0 libxcb-render-util0 libdbus-1-3 libfontconfig1 \
+            xvfb xauth libgl1-mesa-dri
       - name: Bağımlılıklar
         working-directory: hmi
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
       - name: pytest
+        if: runner.os != 'Linux'
         working-directory: hmi
         env:
           VIEWER_SNAPSHOT_DIR: ${{ github.workspace }}/viewer-snapshots
         run: python -m pytest -q tests
+      - name: pytest (3B ekran kartı yolu xvfb + Mesa ile)
+        if: runner.os == 'Linux'
+        working-directory: hmi
+        env:
+          VIEWER_SNAPSHOT_DIR: ${{ github.workspace }}/viewer-snapshots
+          ROBOT_HMI_GL_TEST: "1"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q tests
       - name: 3B görünüm görüntüleri
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4

@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
         self.prefs = QSettings(os.path.join(data_dir(), "hmi.ini"), QSettings.IniFormat)
         self.setWindowTitle(f"{APP_NAME}  ·  Prototip 1 (J1–J3)")
         self.setWindowIcon(icons.app_icon())
-        # Çerçevesiz pencere: başlık çubuğu üst barın kendisi (macOS tarzı kapat/küçült/büyüt).
+        # Çerçevesiz pencere: başlık çubuğu üst barın kendisi (sağ üstte küçült/büyüt/kapat).
         # En küçük boyut 1366x768 ve 1920x1080 @ %150 ekranlara da sığar (eskiden 740 px yükseklik taşıyordu).
         self.setWindowFlags(window_chrome.frameless_flags())
         self.setMinimumSize(1200, 600)
@@ -318,9 +318,6 @@ class MainWindow(QMainWindow):
         h.setContentsMargins(theme.SPACE_3, theme.SPACE_2, theme.SPACE_4, theme.SPACE_2)
         h.setSpacing(theme.SPACE_2)
 
-        self.lights = window_chrome.TrafficLights(self)
-        h.addWidget(self.lights, 0, Qt.AlignTop)
-        h.addSpacing(theme.SPACE_2)
         logo = QLabel()
         logo.setPixmap(icons.app_icon().pixmap(30, 30))
         h.addWidget(logo)
@@ -422,6 +419,10 @@ class MainWindow(QMainWindow):
         self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
+        # Pencere düğmeleri Windows'taki gibi sağ üst köşede; E-STOP'tan ayrı dursun diye arada boşluk.
+        h.addSpacing(theme.SPACE_4)
+        self.lights = window_chrome.TrafficLights(self)
+        h.addWidget(self.lights, 0, Qt.AlignTop)
         return bar
 
     def resizeEvent(self, ev):
