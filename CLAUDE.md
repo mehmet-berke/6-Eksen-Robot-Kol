@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.2, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.3, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.3'ten beri döndürme ve hareket akıcı (hafif mesh + uyarlanan çözünürlük).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: Dijital İkiz akıcı (HMI v1.11.3)**
+- [x] Kullanıcı: "bu ekran akıcı değil". Ölçüm (1170x780, geliştirme makinesi): her kare 22 bin üçgeni tam çözünürlükte tarıyordu; normal görünümde ~10, yakında ~4, yeşil hedef açıkken ~5 kare/sn.
+- [x] Hareket, döndürme ve yakınlaştırma kareleri artık parçaların hafif kopyasıyla (CAD'den kaba toleransla, ~12.5 bin üçgen) ve süre bütçesine (28 ms) göre küçültülen çözünürlükte çizilip yumuşak büyütülür; ölçek son karelerin süresinden ayarlanır. 400 ms sakin kalınca tam mesh, tam çözünürlükle keskinleşir (2x2 yalnız tahmini süre 300 ms'yi aşmıyorsa).
+- [x] Sonuç (aynı ölçüm): normal ~36, yakın ~35, çok yakın ~24, yeşil hedefle ~30 kare/sn. Tarayıcıda z-tamponu sıralama yerine `np.minimum.at`, küçük üçgenler kendi kutusunu örnekler, gölge float32.
 
 **17 Aralık 2026: 3B ikizde pürüzsüz yüzeyler, yeşil hedef gerçek parçalarla (HMI v1.11.1)**
 - [x] Kullanıcı: "üçgen üçgen görmek istemiyorum, düz görünsün". Sebep: QPainter her üçgeni tek renk boyuyordu, kenar çizgisi ekleniyordu ve mesh 4 mm ızgarayla seyreltilmişti. Artık `ui/raster.py` (numpy, z-tamponlu) köşe normallerini piksel başına ara değerler, kenarları 2x2 alt örneklemeyle yumuşatır. Her değişiklik 1x hızlı çizilir (arayüzü bekletmez), 400 ms sakin kalınca bir kez keskin çizilir.
@@ -923,6 +928,8 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 - `hmi/robot_hmi/assets/meshes/robot_meshes.npz`: dört parça (`base`, `link1`, `link2`, `link3`), sıfır (dik) duruşta, model çerçevesinde mm; her üçgende malzeme (0 gövde, 1 eklem/yuva, 2 motor) ve `joints` (J2 ekseni noktası, J3 ekseni noktası, J4 korna yüzü). `scene3d.RobotMeshes.poses(q1, q2, q3)` her parçanın dönüşümünü verir.
 - Üretmek: `python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz` (build123d + fast-simplification gerekir, yalnız geliştiricide). Tasarım değişince yeniden çalıştır; testler mesh'in kinematikle örtüştüğünü denetler.
 - v1.11.1: CAD üçgenlemesi seyreltmeden kullanılır (~22 bin üçgen); her üçgen köşesinde yumuşak normal (`<link>_n`, int8, keskin kenar eşiği 40°). Step motorlar düz kutu, MG996R gövdesi %90 seyreltilir.
+- v1.11.3: her parçanın hafif kopyası da dosyada (`<link>_lv/_lf/_lm/_ln`, CAD'den `LIGHT_TESS` (2.5 mm, 0.9 rad) ile, ~12.5 bin üçgen; dosya ~360 KB). Yalnız hareket karelerinde çizilir; yoksa tam mesh kullanılır.
+- Akıcılık (`viewer3d`): hareket karesi `FRAME_BUDGET_MS` (28) bütçesine göre `_scale` ile küçük çizilip büyütülür (alt sınır `MIN_SCALE` 0.35); `last_frame_ms` son kol çizim süresi.
 - Çizim `ui/raster.py`: 8x8 karolarla örnekleme, z-tamponu, piksel başına gölge (Phong), 2x2 alt örnek. Süre üçgenden çok kapladığı piksele bağlı (geliştirme makinesinde 900x650'de ~170 ms keskin, ~70 ms hareket). Yeşil hedef aynı mesh'le, alfa 60/255.
 - Gripper mesh'te yok (MakerWorld modeli paylaşılamaz); `_build_gripper` sade modeli J4 korna yüzüne çizer.
 
@@ -967,6 +974,9 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.3 — 17 Aralık 2026**
+- Dijital İkiz akıcı: döndürme, yakınlaştırma ve kol hareketi sırasında kol hafif mesh'le ve uyarlanan çözünürlükte çizilir (1170x780'de ~10 → ~36 kare/sn, yakında ~4 → ~35). Durunca tam ayrıntıyla keskinleşir.
 
 **HMI v1.11.2 — 17 Aralık 2026**
 - Kurulum, açık uygulamayı kendisi kapatır. Windows'un Restart Manager'ı tek dosya exe'yi kapatamıyordu: "uygulamalar kapatılamadı" uyarısı, sonra "kod 5" (erişim reddedildi). Artık önce uygulamanın kapanması beklenir, sonra kapat isteği gönderilir, olmazsa sorularak zorla kapatılır. Uygulama içinden güncellemede kurulum bitince uygulama yeniden açılır (`/RELAUNCH=1`).

@@ -5,6 +5,9 @@
   (assets/meshes/robot_meshes.npz, mechanical/step_to_meshes.py); dosya yoksa sade silindir modele döner.
 - Yüzeyler raster.py ile piksel başına gölgelenir (z-tamponu, yumuşak normaller, kenar yumuşatma): üçgen
   izi ve kenar çizgisi görünmez. Her değişiklik hızlı (1x) çizilir; 400 ms sakin kalınca bir kez keskin (2x2).
+- Akıcılık: hareket, döndürme ve yakınlaştırma sırasında kol, parçaların hafif kopyasıyla ve kare süresi
+  FRAME_BUDGET_MS'i aşmayacak çözünürlükte çizilip pencereye yumuşak büyütülür (ölçek son karelerin
+  süresinden ayarlanır); sakin kalınca tam mesh ve tam çözünürlükle keskinleşir.
 - Yeşil hedef önizlemesi de aynı gerçek parçalarla, yarı saydam çizilir.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
 - "Hacim" düğmesi: erişilebilir çalışma hacminin kol düzlemindeki kesiti (koyu = tekillik bölgesi,
@@ -46,6 +49,9 @@ C_PREVIEW = (0.42, 0.62, 0.86)
 C_MOTOR = (0.21, 0.22, 0.25)
 MESH_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "meshes", "robot_meshes.npz")
 _MESHES: dict = {}
+FRAME_BUDGET_MS = 28.0           # hareket sırasında kol çizimine ayrılan süre (~30 kare/sn ve üstü)
+MIN_SCALE = 0.35                 # hareket sırasında en düşük çizim ölçeği
+SHARP_BUDGET_MS = 300.0          # sakin karede 2x2 keskinleştirmeye izin verilen tahmini süre
 
 
 def robot_meshes() -> Optional[RobotMeshes]:
@@ -87,6 +93,9 @@ class Viewer3D(QWidget):
         self._last = None
         self._fov = math.radians(40)
         self._sharp_next = False                           # sıradaki kare keskin (2x2) mi
+        self._scale = 1.0                                   # hareket karelerinin çizim ölçeği (uyarlanır)
+        self._cost_ms: Optional[float] = None               # tam çözünürlükte 1x kol çiziminin tahmini süresi
+        self.last_frame_ms = 0.0                            # son karede kol çizimi (ölçüm ve test için)
         self._refine = QTimer(self)                         # değişiklik durunca bir kez keskin yeniden çizim
         self._refine.setSingleShot(True)
         self._refine.setInterval(400)
@@ -228,6 +237,20 @@ class Viewer3D(QWidget):
     def reset_view(self):
         self.set_view("3B")
 
+    def _adapt_scale(self, ms: float, scale: float):
+        """Hareket karesinin süresinden tam çözünürlük maliyetini tahmin eder ve sonraki ölçeği seçer.
+        Süre kaplanan piksel sayısıyla, o da ölçeğin karesiyle orantılıdır."""
+        full = ms / max(scale * scale, 1e-6)
+        self._cost_ms = full if self._cost_ms is None else 0.5 * self._cost_ms + 0.5 * full
+        s = math.sqrt(FRAME_BUDGET_MS / max(self._cost_ms, 1e-6))
+        self._scale = min(1.0, max(MIN_SCALE, round(s * 20) / 20))
+
+    def _sharp_ss(self) -> int:
+        """Sakin karede 2x2 kenar yumuşatma, tahmini süresi SHARP_BUDGET_MS'i aşmıyorsa."""
+        if self._cost_ms is None:
+            return 2
+        return 2 if self._cost_ms * 3.0 <= SHARP_BUDGET_MS else 1
+
     def _paint_sharp(self):
         self._sharp_next = True
         self.update()
@@ -341,9 +364,10 @@ class Viewer3D(QWidget):
         return np.stack([w / 2 + focal * cx / safe, h / 2 - focal * cy / safe], 1), cz
 
     # ---- robot geometrisi ----
-    def _build(self, deg, cols, seg=22):
+    def _build(self, deg, cols, seg=22, light=False):
+        """light=True: hareket karesi; varsa parçaların hafif kopyası çizilir."""
         if self.meshes is not None:                                   # hayalet (yeşil) de gerçek parçalarla
-            return self._build_mesh(deg, cols)
+            return self._build_mesh(deg, cols, light)
         s = TriSink()
         fk = self.model.fk(deg)
         O, S, E, T, u = fk.base, fk.shoulder, fk.elbow, fk.tcp, fk.u
@@ -368,8 +392,9 @@ class Viewer3D(QWidget):
         self._build_gripper(s, F, ext, m, cols)
         return s, fk
 
-    def _build_mesh(self, deg, cols):
-        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
+    def _build_mesh(self, deg, cols, light=False):
+        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir.
+        light=True ve hafif kopya varsa onu kullanır (hareket kareleri)."""
         s = TriSink()
         fk = self.model.fk(deg)
         q1, q2, q3 = self.model.to_model(deg)
@@ -377,10 +402,13 @@ class Viewer3D(QWidget):
         ghost = len(set(cols)) == 1
         body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
         poses = self.meshes.poses(q1, q2, q3)
-        for link, (V, F, M) in self.meshes.parts.items():
+        use_light = light and bool(self.meshes.light)
+        parts = self.meshes.light if use_light else self.meshes.parts
+        normals = self.meshes.light_normals if use_light else self.meshes.normals
+        for link, (V, F, M) in parts.items():
             R, t = poses[link]
             pal = np.array([body[link], jc, jc if ghost else C_MOTOR], float)
-            N = self.meshes.normals.get(link)
+            N = normals.get(link)
             s.add_arrays(V @ R.T + t, F, pal[M], None if N is None else N @ R.T)
         R3, t3 = poses["link3"]
         flange = R3 @ self.meshes.flange + t3
@@ -419,16 +447,24 @@ class Viewer3D(QWidget):
         fk_now = self.model.fk(self._disp)
         self._draw_shadow(qp, fk_now)
         # Her değişiklik hızlı (1x) çizilir, arayüzü bekletmez; 400 ms yeni değişiklik gelmezse bir kez keskin.
-        ss = 2 if self._sharp_next else 1
-        if self._sharp_next:
+        # Hareket karesi süre bütçesine sığacak ölçekte çizilir; sakin kare tam çözünürlükte keskin.
+        sharp = self._sharp_next
+        if sharp:
             self._sharp_next = False
+            scale, ss = 1.0, self._sharp_ss()
         else:
             self._refine.start()
+            scale, ss = self._scale, 1
+        t0 = time.perf_counter()
         if self._ghost is not None:
-            gs, _ = self._build(self._ghost, (C_GHOST,) * 4, seg=14)
-            self._draw_solid(qp, gs, alpha=60 / 255, ss=1)
-        rs, fk = self._build(self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
-        self._draw_solid(qp, rs, alpha=1.0 if (self._connected and self._homed) else 200 / 255, ss=ss)
+            gs, _ = self._build(self._ghost, (C_GHOST,) * 4, seg=14, light=not sharp)
+            self._draw_solid(qp, gs, alpha=60 / 255, ss=1, scale=scale)
+        rs, fk = self._build(self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT), light=not sharp)
+        self._draw_solid(qp, rs, alpha=1.0 if (self._connected and self._homed) else 200 / 255, ss=ss,
+                         scale=scale)
+        self.last_frame_ms = (time.perf_counter() - t0) * 1000.0
+        if not sharp:
+            self._adapt_scale(self.last_frame_ms, scale)
         self._draw_path(qp)
         self._draw_trail(qp)
         self._draw_point(qp)
@@ -436,17 +472,26 @@ class Viewer3D(QWidget):
         self._draw_gizmo(qp)
         self._draw_hud(qp, fk)
 
-    def _draw_solid(self, qp, sink, alpha, ss=2):
-        """Üçgenleri z-tamponlu, piksel başına gölgeli çizer (raster.py) ve görüntüyü pencereye basar."""
+    def _draw_solid(self, qp, sink, alpha, ss=2, scale=1.0):
+        """Üçgenleri z-tamponlu, piksel başına gölgeli çizer (raster.py) ve görüntüyü pencereye basar.
+        scale < 1: daha az pikselde çizilip pencereye yumuşak büyütülür (hareket sırasında akıcılık için)."""
         V, F, C = sink.arrays()
         if len(F) == 0:
             return
-        h = (self.height() / 2) / math.tan(self._fov / 2)
-        img, _ = raster.render(V, F, C, sink.normals(), self._eye(), self._basis(), h,
-                               (self.width(), self.height()), LIGHT, AMBIENT, ss=ss, alpha=alpha)
+        w, h = self.width(), self.height()
+        sw, sh = max(1, round(w * scale)), max(1, round(h * scale))
+        focal = (sh / 2) / math.tan(self._fov / 2)
+        img, _ = raster.render(V, F, C, sink.normals(), self._eye(), self._basis(), focal,
+                               (sw, sh), LIGHT, AMBIENT, ss=ss, alpha=alpha)
         buf = np.ascontiguousarray(img)
         qi = QImage(buf.data, buf.shape[1], buf.shape[0], buf.shape[1] * 4, QImage.Format.Format_RGBA8888_Premultiplied)
-        qp.drawImage(0, 0, qi)
+        if sw == w and sh == h:
+            qp.drawImage(0, 0, qi)
+        else:
+            qp.save()
+            qp.setRenderHint(QPainter.SmoothPixmapTransform)
+            qp.drawImage(QRectF(0, 0, sw * h / sh, h), qi)
+            qp.restore()
 
     def _draw_grid(self, qp):
         n, step = 6, 80.0

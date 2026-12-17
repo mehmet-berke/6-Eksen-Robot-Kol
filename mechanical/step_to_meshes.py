@@ -17,6 +17,9 @@ Ne yapar:
    (asıl modelleri 67 bin üçgen).
 5. Her üçgen köşesine yumuşak normal yazar (keskin kenar eşiği CREASE_DEG): eğri yüzeyler düz ve pürüzsüz
    gölgelenir, kutu kenarları keskin kalır. Viewer bu normalleri piksel başına ara değerler.
+6. Her parçanın ayrıca hafif bir kopyasını yazar (<link>_l*): aynı CAD yüzeyleri daha kaba LIGHT_TESS
+   toleransıyla üçgenlenir (seyreltme değil, şekil bozulmaz). Viewer onu yalnız hareket ve döndürme
+   karelerinde, düşük çözünürlükte çizer; sakin karede tam mesh'e döner.
 Gripper (MakerWorld modeli, paylaşılamaz lisans) montajda yok ve buraya hiç girmez; HMI onu sade çizer.
 """
 from __future__ import annotations
@@ -36,6 +39,7 @@ TESS = (1.0, 0.5)              # CAD üçgenleme toleransı (mm, radyan)
 REDUCTION = {"mg996R_v2.step": 0.9}   # parça başına seyreltme oranı (varsayılan DEFAULT_REDUCTION)
 DEFAULT_REDUCTION = 0.0       # CAD üçgenlemesi olduğu gibi: seyreltme yüzeyleri köşeli yapıyordu
 CREASE_DEG = 40.0
+LIGHT_TESS = (2.5, 0.9)        # hafif kopyanın CAD üçgenleme toleransı (hareket kareleri)
 FLANGE_FROM_J3_MM = 256.5      # J3 ekseninden MG996R korna yüzüne (ön kol boyunca)
 
 
@@ -64,11 +68,11 @@ def _tess(shape, tol=(0.5, 0.5)):
     return np.array([(p.X, p.Y, p.Z) for p in v]), np.array(t, int)
 
 
-def _fresh_tess(shape):
-    """Montajdaki hazır üçgenlemeyi atıp TESS toleransıyla yeniden üçgenler."""
+def _fresh_tess(shape, tol=None):
+    """Montajdaki hazır üçgenlemeyi atıp verilen toleransla (varsayılan TESS) yeniden üçgenler."""
     from OCP.BRepTools import BRepTools
     BRepTools.Clean_s(shape.wrapped)
-    return _tess(shape, TESS)
+    return _tess(shape, tol or TESS)
 
 
 def _weld(pts, tri, eps=1e-3):
@@ -169,6 +173,7 @@ def main(step_path, out_path):
     out = {}
     for link, items in LINKS.items():
         vs, fs, ms, n0 = [], [], [], 0
+        lvs, lfs, lms, l0 = [], [], [], 0
         for name, idx, mat in items:
             if name == "NEMA":
                 nm = nemas[idx]
@@ -187,11 +192,29 @@ def main(step_path, out_path):
             fs.append(pf + n0)
             ms.append(np.full(len(pf), mat, np.uint8))
             n0 += len(pv)
+            if name == "NEMA":
+                lv, lf = pv, pf
+            else:
+                lp, lt = _fresh_tess(parts[name][idx], LIGHT_TESS)
+                lv, lf = _weld(pose[link](tf(lp)), lt)
+                if red > 0:
+                    a, b = fast_simplification.simplify((lv / 100).astype(np.float32), lf.astype(np.int32),
+                                                        target_reduction=red)
+                    lv, lf = _weld(a.astype(float) * 100, b)
+            lvs.append(lv)
+            lfs.append(lf + l0)
+            lms.append(np.full(len(lf), mat, np.uint8))
+            l0 += len(lv)
         out[link + "_v"] = np.concatenate(vs).astype(np.float32)
         out[link + "_f"] = np.concatenate(fs).astype(np.uint16)
         out[link + "_m"] = np.concatenate(ms)
         V, F = np.concatenate(vs), np.concatenate(fs)
         out[link + "_n"] = np.round(corner_normals(V, F) * 127).astype(np.int8)   # (M,3,3) köşe normalleri
+        LV, LF = np.concatenate(lvs), np.concatenate(lfs)
+        out[link + "_lv"] = LV.astype(np.float32)
+        out[link + "_lf"] = LF.astype(np.uint16)
+        out[link + "_lm"] = np.concatenate(lms)
+        out[link + "_ln"] = np.round(corner_normals(LV, LF) * 127).astype(np.int8)
 
     foot = fap + ((j3p - fap) @ fad) * fad
     flange_tube = fore(tf(foot + fad * FLANGE_FROM_J3_MM))[0]
@@ -203,6 +226,7 @@ def main(step_path, out_path):
     print(f"h1 {s[2]:.1f}  l2 {l2:.1f}  J3->J4 ucu {flange[2] - e0[2]:.1f}  yanal (TCP) {flange[1]:.1f} mm")
     print(f"montaj duruşu: J2 {math.degrees(q2s):.1f}°, J3 {math.degrees(q3s):.1f}°")
     print("üçgen:", {k: len(out[k + '_f']) for k in LINKS})
+    print("hafif kopya:", {k: len(out[k + '_lf']) for k in LINKS})
 
 
 if __name__ == "__main__":

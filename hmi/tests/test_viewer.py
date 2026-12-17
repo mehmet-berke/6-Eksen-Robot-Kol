@@ -60,7 +60,7 @@ def test_robot_meshes_small_and_valid():
     m = _mesh()
     assert set(m.parts) == {"base", "link1", "link2", "link3"}
     assert 15_000 < m.triangles < 30_000                # CAD üçgenlemesi seyreltmeden (yüzeyler köşeli olmasın)
-    assert os.path.getsize(MESH) < 300_000
+    assert os.path.getsize(MESH) < 450_000               # tam mesh + hareket karelerinin hafif kopyası
     for v, f, mat in m.parts.values():
         assert np.isfinite(v).all() and f.min() >= 0 and f.max() < len(v) and set(np.unique(mat)) <= {0, 1, 2}
     assert set(m.normals) == set(m.parts)                 # köşe normalleri: pürüzsüz gölge
@@ -73,6 +73,30 @@ def test_robot_meshes_small_and_valid():
         assert (np.einsum("mk,mck->mc", fn, n[ok]) > 0.6).mean() > 0.99    # yüzle aynı yöne bakar
     zmin = min(v[:, 2].min() for v, _, _ in m.parts.values())
     assert -1.0 < zmin < 1.0                             # taban alt yüzü z = 0
+
+
+def test_robot_meshes_light_copy():
+    """Hareket karelerinin hafif kopyası: aynı parçalar, daha az üçgen, aynı yerde, geçerli normallerle."""
+    m = _mesh()
+    assert set(m.light) == set(m.parts) and set(m.light_normals) == set(m.parts)
+    light = sum(len(f) for _, f, _ in m.light.values())
+    assert 0.3 * m.triangles < light < 0.7 * m.triangles
+    for link, (v, f, mat) in m.light.items():
+        V, _, M = m.parts[link]
+        assert np.isfinite(v).all() and f.min() >= 0 and f.max() < len(v)
+        assert set(np.unique(mat)) == set(np.unique(M))                  # renk grupları korunur
+        assert np.allclose(v.min(0), V.min(0), atol=5.0) and np.allclose(v.max(0), V.max(0), atol=5.0)
+        assert m.light_normals[link].shape == (len(f), 3, 3)
+
+
+def test_robot_meshes_without_light_copy(tmp_path):
+    """Hafif kopyası olmayan eski dosya da açılır; hareket kareleri tam mesh'le çizilir."""
+    from robot_hmi.ui.scene3d import load_robot_meshes
+    with np.load(MESH) as z:
+        old = {k: z[k] for k in z.files if not any(k.endswith(s) for s in ("_lv", "_lf", "_lm", "_ln"))}
+    np.savez(tmp_path / "eski.npz", **old)
+    m = load_robot_meshes(str(tmp_path / "eski.npz"))
+    assert m is not None and m.light == {} and m.triangles == _mesh().triangles
 
 
 def test_robot_meshes_match_kinematics():
@@ -135,6 +159,71 @@ def test_viewer_draws_real_design_and_fast_enough():
     moving = (time.perf_counter() - t) / 5 * 1000
     print(f"3B çizim: keskin {sharp:.0f} ms, hareket {moving:.0f} ms/kare, {v.meshes.triangles} üçgen")
     assert not img.isNull() and sharp < 700 and moving < 300
+
+
+def test_viewer_motion_frames_are_light_and_adaptive():
+    """Hareket karesi hafif mesh'le ve süre bütçesine göre küçültülmüş çözünürlükte çizilir; sakin kare tam."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from robot_hmi.ui import viewer3d as v3
+    v = _viewer(app, size=(900, 650))
+    cols = (v3.C_BASE, v3.C_LINK1, v3.C_LINK2, v3.C_JOINT)
+    full, _ = v._build(v._disp, cols)
+    light, _ = v._build(v._disp, cols, light=True)
+    assert len(light.arrays()[1]) < 0.75 * len(full.arrays()[1])
+    # ölçek: yavaş kare küçültür (alt sınır MIN_SCALE), hızlı kare tam çözünürlüğe döner
+    v._cost_ms = None
+    v._adapt_scale(400.0, 1.0)
+    assert v._scale == v3.MIN_SCALE
+    for _ in range(6):
+        v._adapt_scale(5.0, v._scale)
+    assert v._scale == 1.0
+    v._cost_ms = None
+    v._adapt_scale(112.0, 1.0)                                     # 4 kat yavaş: yarı çözünürlük
+    assert v._scale == pytest.approx(0.5, abs=0.06)
+    # keskin karede 2x2 yalnız tahmini süre bütçedeyse
+    v._cost_ms = 50.0
+    assert v._sharp_ss() == 2
+    v._cost_ms = 400.0
+    assert v._sharp_ss() == 1
+    # gerçek çizim: hareket karesi küçük görüntüyü pencereye büyütür, sakin kare tam boy
+    sizes = []
+    orig = v3.raster.render
+
+    def spy(*a, **k):
+        sizes.append((a[7], len(a[1]), k.get("ss")))
+        return orig(*a, **k)
+    v3.raster.render = spy
+    try:
+        v._cost_ms, v._scale = None, 0.5
+        assert not v.grab().isNull()
+        v._sharp_next = True
+        assert not v.grab().isNull()
+    finally:
+        v3.raster.render = orig
+    (msz, mtri, mss), (ssz, stri, sss) = sizes[0], sizes[-1]
+    assert msz == (450, 325) and mss == 1                         # hareket: yarı boy, hafif mesh
+    assert ssz == (900, 650) and stri > mtri                       # sakin: tam boy, tam mesh
+    assert v.last_frame_ms > 0
+
+
+def test_viewer_rotation_is_smooth():
+    """Döndürme sırasında kare süresi: ölçek uyarlandıktan sonra ortalama kare bütçenin yakınında kalır."""
+    import time
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from robot_hmi.ui import viewer3d as v3
+    v = _viewer(app, size=(1170, 780))
+    v.dist = 700.0                                                 # yakın görünüm: en ağır durum
+    times = []
+    for i in range(25):
+        v.az = (v.az + 4) % 360
+        t = time.perf_counter()
+        v.grab()
+        times.append((time.perf_counter() - t) * 1000)
+    late = float(np.mean(times[8:]))
+    print(f"döndürme: {late:.0f} ms/kare, ölçek {v._scale:.2f}, kol çizimi {v.last_frame_ms:.0f} ms")
+    assert v._scale < 1.0 and late < 150
 
 
 def test_viewer_falls_back_to_simple_model():

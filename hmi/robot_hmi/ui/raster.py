@@ -56,8 +56,6 @@ def render(V, F, C, N, eye, basis, focal, size, light, ambient=0.38, ss=2, alpha
     if len(tris) == 0:
         return out, 0
     T = TILE
-    tx0, tx1 = np.clip(x0[tris], 0, W - 1) // T, np.clip(x1[tris], 0, W - 1) // T
-    ty0, ty1 = np.clip(y0[tris], 0, H - 1) // T, np.clip(y1[tris], 0, H - 1) // T
     # kenar fonksiyonları: w_k(x, y) = a_k x + b_k y + c_k, üçgenin içinde üçü de >= 0 (iki yönde de)
     Xt, Yt, A = X[tris], Y[tris], area[tris][:, None]
     ea = np.stack([Yt[:, 1] - Yt[:, 2], Yt[:, 2] - Yt[:, 0], Yt[:, 0] - Yt[:, 1]], 1) / A
@@ -65,70 +63,93 @@ def render(V, F, C, N, eye, basis, focal, size, light, ambient=0.38, ss=2, alpha
     ec = np.stack([Xt[:, 1] * Yt[:, 2] - Xt[:, 2] * Yt[:, 1], Xt[:, 2] * Yt[:, 0] - Xt[:, 0] * Yt[:, 2],
                    Xt[:, 0] * Yt[:, 1] - Xt[:, 1] * Yt[:, 0]], 1) / A
     ea, eb, ec = ea.astype(np.float32), eb.astype(np.float32), ec.astype(np.float32)
-    # üçgen başına sınır kutusundaki karolar; hiçbir köşesi içeride olamayan karo atılır
-    ntx, nty = tx1 - tx0 + 1, ty1 - ty0 + 1
-    cnt = ntx * nty
-    k = np.repeat(np.arange(len(tris)), cnt)
-    loc = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
-    tx = (tx0[k] + loc % ntx[k]) * T
-    ty = (ty0[k] + loc // ntx[k]) * T
-    a_, b_, c_ = ea[k], eb[k], ec[k]
-    best = (c_ + np.maximum(a_ * tx[:, None], a_ * (tx[:, None] + T))
-            + np.maximum(b_ * ty[:, None], b_ * (ty[:, None] + T)))
-    ok = (best >= 0).all(axis=1)
-    k, tx, ty, a_, b_, c_ = k[ok], tx[ok], ty[ok], a_[ok], b_[ok], c_[ok]
-    off = np.arange(T) + 0.5
+    bx0, by0 = np.clip(x0[tris], 0, W - 1), np.clip(y0[tris], 0, H - 1)
+    bw = np.clip(x1[tris], 1, W) - bx0                     # sınır kutusundaki piksel sütunu / satırı sayısı
+    bh = np.clip(y1[tris], 1, H) - by0
+    span = np.maximum(bw, bh)
+    # Küçük üçgenler (çoğunluk) yalnız kendi sınır kutularını örnekler: G x G ızgara, G = 2, 4 ya da 8.
+    # Büyükler 8x8 karolara bölünür, hiçbir köşesi içeride olamayan karo atılır.
+    groups = []
+    lo = 0
+    for G in tuple(g for g in (2, 4, 8) if g <= T):
+        sel = np.flatnonzero((span > lo) & (span <= G))
+        lo = G
+        if len(sel):
+            groups.append((sel, bx0[sel], by0[sel], G))
+    big = np.flatnonzero(span > T)
+    if len(big):
+        tx0, tx1 = bx0[big] // T, (bx0[big] + bw[big] - 1) // T
+        ty0, ty1 = by0[big] // T, (by0[big] + bh[big] - 1) // T
+        ntx, nty = tx1 - tx0 + 1, ty1 - ty0 + 1
+        cnt = ntx * nty
+        k = np.repeat(big, cnt)
+        kb = np.repeat(np.arange(len(big)), cnt)
+        loc = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+        tx = (tx0[kb] + loc % ntx[kb]) * T
+        ty = (ty0[kb] + loc // ntx[kb]) * T
+        a_, b_, c_ = ea[k], eb[k], ec[k]
+        best = (c_ + np.maximum(a_ * tx[:, None], a_ * (tx[:, None] + T))
+                + np.maximum(b_ * ty[:, None], b_ * (ty[:, None] + T)))
+        ok = (best >= 0).all(axis=1)
+        groups.append((k[ok], tx[ok], ty[ok], T))
     pix_l, dep_l, tri_l, b1_l, b2_l = [], [], [], [], []
-    step = max(1, MAX_SAMPLES // (T * T))
-    for s0 in range(0, len(k), step):
-        sl = slice(s0, s0 + step)
-        n = len(tx[sl])
-        cx = np.broadcast_to((tx[sl, None, None] + off[None, None, :]).astype(np.float32), (n, T, T))
-        cy = np.broadcast_to((ty[sl, None, None] + off[None, :, None]).astype(np.float32), (n, T, T))
-        ws = [(a_[sl, j, None, None] * cx + b_[sl, j, None, None] * cy + c_[sl, j, None, None]) for j in range(3)]
-        m = (ws[0] >= 0) & (ws[1] >= 0) & (ws[2] >= 0) & (cx < W) & (cy < H)
-        if not m.any():
-            continue
-        loc = np.broadcast_to(np.arange(n)[:, None, None], m.shape)[m]
-        t = tris[k[sl]][loc]
-        iz = (1.0 / Z[t]).astype(np.float32)
-        q0, q1, q2 = ws[0][m] * iz[:, 0], ws[1][m] * iz[:, 1], ws[2][m] * iz[:, 2]
-        inv = q0 + q1 + q2
-        pix_l.append(cy[m].astype(np.int64) * W + cx[m].astype(np.int64))
-        dep_l.append(1.0 / inv)
-        tri_l.append(t)
-        b1_l.append(q1 / inv)
-        b2_l.append(q2 / inv)
+    for k, gx, gy, G in groups:
+        off = np.arange(G, dtype=np.float32) + 0.5
+        step = max(1, MAX_SAMPLES // (G * G))
+        for s0 in range(0, len(k), step):
+            sl = slice(s0, s0 + step)
+            kk = k[sl]
+            n = len(kk)
+            cx = np.broadcast_to(gx[sl, None, None].astype(np.float32) + off[None, None, :], (n, G, G))
+            cy = np.broadcast_to(gy[sl, None, None].astype(np.float32) + off[None, :, None], (n, G, G))
+            ws = [(ea[kk, j, None, None] * cx + eb[kk, j, None, None] * cy + ec[kk, j, None, None])
+                  for j in range(3)]
+            m = (ws[0] >= 0) & (ws[1] >= 0) & (ws[2] >= 0) & (cx < W) & (cy < H)
+            if not m.any():
+                continue
+            loc = np.broadcast_to(np.arange(n)[:, None, None], m.shape)[m]
+            t = tris[kk][loc]
+            iz = (1.0 / Z[t]).astype(np.float32)
+            q0, q1, q2 = ws[0][m] * iz[:, 0], ws[1][m] * iz[:, 1], ws[2][m] * iz[:, 2]
+            inv = q0 + q1 + q2
+            pix_l.append(cy[m].astype(np.int64) * W + cx[m].astype(np.int64))
+            dep_l.append(1.0 / inv)
+            tri_l.append(t)
+            b1_l.append(q1 / inv)
+            b2_l.append(q2 / inv)
     if not pix_l:
         return out, 0
     pix = np.concatenate(pix_l)
-    dep = np.concatenate(dep_l)
-    order = np.lexsort((dep, pix))
-    ps = pix[order]
-    first = order[np.r_[True, ps[1:] != ps[:-1]]]                 # her pikselin en yakın örneği
-    pix = pix[first]
-    tri = np.concatenate(tri_l)[first]
-    b1 = np.concatenate(b1_l)[first].astype(float)[:, None]
-    b2 = np.concatenate(b2_l)[first].astype(float)[:, None]
+    dep = np.concatenate(dep_l).astype(np.float32)
+    # z-tampon: pozitif float32'nin bit deseni sıralamayı korur, her piksel en küçüğünü tutar
+    bits = dep.view(np.int32)
+    p0 = int(pix.min())
+    zb = np.full(int(pix.max()) - p0 + 1, np.iinfo(np.int32).max, np.int32)
+    np.minimum.at(zb, pix - p0, bits)
+    win = np.flatnonzero(bits == zb[pix - p0])                    # her pikselin en yakın örneği
+    pix = pix[win]
+    tri = np.concatenate(tri_l)[win]
+    b1 = np.concatenate(b1_l)[win][:, None]
+    b2 = np.concatenate(b2_l)[win][:, None]
     b0 = 1.0 - b1 - b2
 
-    vf = V[F[tri]]
+    vf = V.astype(np.float32)[F[tri]]
     P = b0 * vf[:, 0] + b1 * vf[:, 1] + b2 * vf[:, 2]
     if N is None:
         n = fn[tri]
     else:
-        nc = np.asarray(N, float)[tri]
+        nc = np.asarray(N, np.float32)[tri]
         n = b0 * nc[:, 0] + b1 * nc[:, 1] + b2 * nc[:, 2]
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    view = np.asarray(eye, float) - P
+    view = np.asarray(eye, np.float32) - P
     view /= np.maximum(np.linalg.norm(view, axis=1, keepdims=True), 1e-12)
     facing = np.einsum("ij,ij->i", n, view)
     flip = facing < 0                                             # arka yüz görünüyorsa (ince parça) çevir
     n[flip] *= -1
     facing = np.abs(facing)
-    diff = np.clip(n @ np.asarray(light, float), 0, 1)
+    diff = np.clip(n @ np.asarray(light, np.float32), 0, 1)
     shade = np.clip(ambient + (1 - ambient) * diff + facing ** 24 * 0.25, 0, 1.15)
-    rgb = np.clip(np.asarray(C, float)[tri] * shade[:, None], 0, 1)
+    rgb = np.clip(np.asarray(C, np.float32)[tri] * shade[:, None], 0, 1)
 
     py, px = pix // W, pix % W                                    # yalnız robotun kapladığı bölge işlenir
     r0, c0 = (py.min() // ss) * ss, (px.min() // ss) * ss

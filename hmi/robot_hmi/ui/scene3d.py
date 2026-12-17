@@ -98,12 +98,16 @@ class RobotMeshes:
     """Gerçek tasarımın parça mesh'leri (mechanical/step_to_meshes.py, Montaj1.STEP'ten), sıfır (dik) duruşta,
     model çerçevesinde mm: base (sabit), link1 (J1), link2 (üst kol, J2), link3 (ön kol + J4 yuvası, J3).
     malzeme: 0 gövde, 1 eklem/yuva, 2 motor. joints: J2 ekseni noktası S, J3 ekseni noktası E0, J4 korna yüzü.
-    normals: link -> köşe normalleri (M,3,3) ya da None (eski dosya: düz gölge)."""
+    normals: link -> köşe normalleri (M,3,3) ya da None (eski dosya: düz gölge).
+    light / light_normals: aynı parçaların hafif (seyreltilmiş) kopyası; hareket karelerinde çizilir, yoksa boş."""
     LINKS = ("base", "link1", "link2", "link3")
 
-    def __init__(self, parts: dict, shoulder, elbow, flange, normals: dict | None = None):
+    def __init__(self, parts: dict, shoulder, elbow, flange, normals: dict | None = None,
+                 light: dict | None = None, light_normals: dict | None = None):
         self.parts = parts                      # link -> (V (N,3), F (M,3), M (M,))
         self.normals = normals or {}
+        self.light = light or {}                # link -> (V, F, M): hareket karelerinin hafif kopyası
+        self.light_normals = light_normals or {}
         self.shoulder = np.asarray(shoulder, float)
         self.elbow = np.asarray(elbow, float)
         self.flange = np.asarray(flange, float)
@@ -131,26 +135,39 @@ def load_robot_meshes(path) -> "RobotMeshes | None":
     """robot_meshes.npz -> RobotMeshes; dosya yok/bozuksa None (viewer ilkel modele döner)."""
     try:
         with np.load(path) as z:
-            parts, normals = {}, {}
-            for link in RobotMeshes.LINKS:
-                v = np.asarray(z[link + "_v"], float)
-                f = np.asarray(z[link + "_f"], int)
-                m = np.asarray(z[link + "_m"], int)
-                if v.ndim != 2 or v.shape[1] != 3 or f.ndim != 2 or f.shape[1] != 3 or len(m) != len(f) \
-                        or (len(f) and (f.min() < 0 or f.max() >= len(v))) or not np.isfinite(v).all():
-                    return None
-                parts[link] = (v, f, m)
-                if link + "_n" in z.files:
-                    n = np.asarray(z[link + "_n"], float) / 127.0
-                    if n.shape != (len(f), 3, 3) or not np.isfinite(n).all():
-                        return None
-                    normals[link] = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+            parts, normals = _read_parts(z, "")
+            if parts is None:
+                return None
+            light, light_normals = ({}, {})
+            if all(link + "_lf" in z.files for link in RobotMeshes.LINKS):
+                light, light_normals = _read_parts(z, "l")
+                if light is None:                       # bozuk hafif kopya: yalnız tam mesh'le devam
+                    light, light_normals = {}, {}
             j = np.asarray(z["joints"], float)
             if j.shape != (3, 3) or not np.isfinite(j).all():
                 return None
-        return RobotMeshes(parts, j[0], j[1], j[2], normals)
+        return RobotMeshes(parts, j[0], j[1], j[2], normals, light, light_normals)
     except (OSError, KeyError, ValueError):
         return None
+
+
+def _read_parts(z, pre: str):
+    """npz'den dört parçayı okur: <link>_{pre}v/f/m ve isteğe bağlı _{pre}n. Bozuksa (None, None)."""
+    parts, normals = {}, {}
+    for link in RobotMeshes.LINKS:
+        v = np.asarray(z[f"{link}_{pre}v"], float)
+        f = np.asarray(z[f"{link}_{pre}f"], int)
+        m = np.asarray(z[f"{link}_{pre}m"], int)
+        if v.ndim != 2 or v.shape[1] != 3 or f.ndim != 2 or f.shape[1] != 3 or len(m) != len(f) \
+                or (len(f) and (f.min() < 0 or f.max() >= len(v))) or not np.isfinite(v).all():
+            return None, None
+        parts[link] = (v, f, m)
+        if f"{link}_{pre}n" in z.files:
+            n = np.asarray(z[f"{link}_{pre}n"], float) / 127.0
+            if n.shape != (len(f), 3, 3) or not np.isfinite(n).all():
+                return None, None
+            normals[link] = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    return parts, normals
 
 
 def math_cos(a): return float(np.cos(a))
