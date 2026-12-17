@@ -7,5 +7,4 @@
 [calib] sorun yok
 [settings] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 1470 px (+974)
-[acil durum] 1 sorun
-  - kabından taşıyor: Viewer3D (23, 48, 704, 150) > Card#card 750x192
+[acil durum] sorun yok

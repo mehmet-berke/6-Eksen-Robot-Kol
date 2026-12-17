@@ -8,7 +8,5 @@
 [calib] sorun yok
 [settings] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 1504 px (+1056)
-[acil durum] 3 sorun
-  - kabından taşıyor: Viewer3D (23, 48, 618, 150) > Card#card 664x168
-  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 473 px (+10)
-  - metin kırpık: QLabel#warntext '⚠ Kilitli alarm var, önce CLEAR FAULT' 618x17 (gereken yükseklik 19)
+[acil durum] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 468 px (+5)
