@@ -623,9 +623,13 @@ def test_gripper_card_drives_mock_gripper(app, win):
     w = win
     s = w.store.snapshot
     card = w.control.grip_card
-    assert not card.isVisible()                                         # bağlı değilken yok
+    pump(app, 0.2)
+    assert card.isVisible()                                             # bağlı değilken de yerinde
+    assert not any(b.isEnabled() for b in w.control.grip_buttons)       # ama pasif
+    assert w.control.grip_state.text() == "bağlı değil"
     bring_up(app, w)
-    assert pump(app, 2, lambda: s().has_gripper and card.isVisible()), "MOCK gripper'ı kart göstermedi"
+    assert pump(app, 2, lambda: s().has_gripper and w.control.btn_grip_open.isEnabled()), \
+        "MOCK gripper'ı kart sürmedi"
     QTest.mouseClick(w.control.btn_grip_open, Qt.LeftButton)
     assert pump(app, 3, lambda: s().gripper == 100 and s().grip_state == "H")
     # Tut: basılıyken yavaş kapanır, bırakınca o açıklıkta durur (nesneyi ezmez)
@@ -668,7 +672,7 @@ def test_gripper_buttons_same_size_no_slider(app, win):
     assert not any(sl.isVisible() for sl in w.control.findChildren(QSlider))  # Kontrol'de kaydırıcı yok
 
 
-def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
+def test_gripper_card_disabled_without_gripper(app, win, monkeypatch):
     from robot_hmi.transport import MockRobotTransport
     from robot_hmi.ui import main_window
 
@@ -680,7 +684,10 @@ def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
     w = win
     bring_up(app, w)
     pump(app, 0.3)
-    assert not w.store.snapshot().has_gripper and not w.control.grip_card.isVisible()
+    c = w.control
+    assert not w.store.snapshot().has_gripper and c.grip_card.isVisible()   # kart yerinde kalır
+    assert not any(b.isEnabled() for b in c.grip_buttons) and c.grip_state.text() == "yok"
+    assert "sürmüyor" in c.grip_hint.text()
     w._goto(w.pages.index(w.settings))                                  # sayfa yalnız görünürken yenilenir
     assert pump(app, 2, lambda: "gripper yok" in w.settings.lbl_grip.text())
 
@@ -735,11 +742,12 @@ def test_j4_jog_row_drives_mock_j4(app, win):
     s = w.store.snapshot
     c = w.control
     row = c.j4_row
-    assert not row.isVisible()
+    pump(app, 0.2)
+    assert row.isVisible() and not row.plus.isEnabled() and not c.btn_j4_zero.isEnabled()  # bağlı değil: pasif
     assert not hasattr(c, "j4_card") and not hasattr(c, "j4_slider")     # ayrı J4 kartı ve kaydırıcı yok
     bring_up(app, w)
     w.speed.setValue(100)
-    assert pump(app, 2, lambda: s().has_j4 and row.isVisible()), "MOCK J4'ü Jog satırında göstermedi"
+    assert pump(app, 2, lambda: s().has_j4 and c.btn_j4_zero.isEnabled()), "MOCK J4'ü Jog satırında sürmedi"
     assert c.rows[-1].y() < row.y()                                     # J3'ün altında
     assert s().j4 is None and s().j4_state == "R"                       # açılışta serbest
     assert (row.joint.min_deg, row.joint.max_deg) == (-90, 90)
@@ -802,7 +810,9 @@ def test_j4_card_hidden_without_j4(app, win, monkeypatch):
     bring_up(app, w)
     pump(app, 0.3)
     assert w.store.snapshot().has_gripper and not w.store.snapshot().has_j4
-    assert not w.control.j4_row.isVisible() and not w.control.j4_bar.isVisible()
+    c = w.control
+    assert c.j4_row.isVisible() and c.j4_bar.isVisible()                # satır yerinde kalır, pasif
+    assert not any(b.isEnabled() for b in (c.j4_row.minus, c.j4_row.plus, c.btn_j4_zero, c.btn_j4_off))
     assert not w.ctl.j4_move(10).ok
 
 
@@ -890,3 +900,29 @@ def test_control_right_panel_never_wider_than_its_view(app, win):
                 if x.isVisibleTo(sc.widget()) and x.width() > 0:
                     right = x.mapTo(vp, x.rect().topRight()).x()
                     assert right <= vp.width() + 1, (size, sizes, type(x).__name__, x.objectName())
+
+
+def test_window_buttons_top_right_windows_order(app, win):
+    """Pencere düğmeleri sağ üstte, E-STOP'un sağında; Windows sırası: küçült, büyüt, kapat."""
+    w = win
+    pump(app, 0.2)
+    L = w.lights
+    x = lambda b: b.mapTo(w, b.rect().center()).x()
+    assert x(L) > x(w.btn_estop)
+    assert w.width() - L.mapTo(w, L.rect().topRight()).x() < 40            # sağ kenara yakın
+    assert x(L.btn_min) < x(L.btn_max) < x(L.btn_close)
+
+
+def test_setup_card_in_right_column_below_gripper(app, win):
+    """Hazırlık rehberi geniş ekranda sağ sütunda, Gripper'ın altında; J4 ve Gripper her zaman görünür."""
+    w = win
+    c = w.control
+    w.resize(1900, 1040)
+    pump(app, 0.5)
+    assert c.setup_fit.is_home and c.grip_fit.is_home
+    assert c.setup.parentWidget() is c.grip_card.parentWidget()
+    assert c.setup.y() > c.grip_card.y()
+    assert c.j4_row.isVisible() and c.grip_card.isVisible() and c.setup.isVisible()
+    w.resize(1366, 728)                                                  # kısa ekran: önce Hazırlık sola
+    pump(app, 0.5)
+    assert not c.setup_fit.is_home and c.grip_fit.is_home and c.grip_card.isVisible()

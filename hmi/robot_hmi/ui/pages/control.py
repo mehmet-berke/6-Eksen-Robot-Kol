@@ -153,7 +153,6 @@ class ControlPage(Page):
         self.steps[1].btn.clicked.connect(lambda: self._set_enable(True))
         self.steps[2].btn.clicked.connect(self._at_home)
         self.steps[2].btn2.clicked.connect(self._set_home)
-        cl.addWidget(self.setup)
 
         # eksen ve referans işlemleri
         act = self.act_card = Card("Sürücü")
@@ -210,7 +209,8 @@ class ControlPage(Page):
                 btn.released_hold.connect(ctx.ctl.jog_release)
                 btn.step.connect(lambda i=i, d=d: self._jog_step(i, d))
             jog.body.addWidget(row)
-        # J4 bilek servosu (fw0.12): J1–J3 gibi bir jog satırı; yalnız cihaz J4 bildirirse görünür.
+        # J4 bilek servosu (fw0.12): J1–J3 gibi bir jog satırı. Hep görünür (yer değişmesin); cihaz J4
+        # bildirmezse ya da bağlı değilken düğmeleri pasiftir ve durum satırı nedenini yazar.
         # Servo mutlak konumlu: referans gerekmez, motorlar kapalıyken de döner (ayrı beslenir).
         mn, mx = ctx.ctl.j4_limits
         self._j4_last_step = None              # (hedef, zaman): adım modunda art arda tıklama
@@ -219,7 +219,6 @@ class ControlPage(Page):
             btn.tick.connect(lambda d=d, b=btn: self._j4_tick(d, b))
             btn.released_hold.connect(ctx.ctl.j4_jog_release)
             btn.step.connect(lambda d=d: self._j4_step(d))
-        self.j4_row.hide()
         jog.body.addWidget(self.j4_row)
         self.j4_bar = QWidget()
         jb = QHBoxLayout(self.j4_bar)
@@ -236,7 +235,6 @@ class ControlPage(Page):
         for b in (self.btn_j4_zero, self.btn_j4_off):
             b.setMinimumWidth(88)
             jb.addWidget(b)
-        self.j4_bar.hide()
         jog.body.addWidget(self.j4_bar)
         self.cart_rows = []
         for i, (k, n) in enumerate((("X", "İleri"), ("Y", "Sol"), ("Z", "Yukarı"))):
@@ -253,7 +251,7 @@ class ControlPage(Page):
         cl.addWidget(jog)
         cl.addSpacing(theme.SPACE_1)
 
-        # gripper (fw0.11): yalnızca cihaz telemetride gripper bildirirse görünür.
+        # gripper (fw0.11): hep görünür; cihaz telemetride gripper bildirmezse düğmeler pasif.
         # Dört düğme aynı boyda, tek ızgarada: Aç · Tut · Kapat · Bırak.
         self.grip_card = Card("Gripper")
         self.grip_state = label("", "dim")
@@ -287,8 +285,9 @@ class ControlPage(Page):
         self.grip_card.body.addLayout(grid)
         self.grip_hint = label("", "faint", wrap=True)
         self.grip_card.body.addWidget(self.grip_hint)
-        self.grip_card.hide()
         cl.addWidget(self.grip_card)
+        # Hazırlık rehberi sağ sütunun en altında (Gripper'ın altı); her şey hazır olunca gizlenir.
+        cl.addWidget(self.setup)
         self.right_col = cl
 
         # hedef sekmeleri
@@ -302,10 +301,12 @@ class ControlPage(Page):
         self.chk_ghost.toggled.connect(lambda _: self._update_preview())
         self.left_col.addWidget(mv)
         cl.addStretch(1)
-        # Kısa ekranda sağ sütun yine taşarsa Gripper kartı sola, Hedefe git'in altına geçer.
-        self.grip_fit = ColumnFit(scroll, self.grip_card, cl, lambda: cl.count() - 1, self.left_col)
-        # Hâlâ sığmazsa (ilk kurulum, en küçük ekran) Hazırlık rehberi de sola geçer.
-        self.setup_fit = ColumnFit(scroll, self.setup, cl, lambda: 0, self.left_col)
+        # Kısa ekranda sağ sütun yine taşarsa önce Hazırlık rehberi (geçici kart), hâlâ sığmazsa Gripper
+        # sola, Hedefe git'in altına geçer. Sıra önemli: ilk kurulan denetim önce çalışır.
+        self.setup_fit = ColumnFit(scroll, self.setup, cl, lambda: cl.count() - 1, self.left_col)
+        self.grip_fit = ColumnFit(scroll, self.grip_card, cl,
+                                  lambda: cl.indexOf(self.setup) if self.setup_fit.is_home else cl.count() - 1,
+                                  self.left_col, first=self.setup_fit)
         self._fit_sig = None
 
         self._preview_timer = QTimer(self)
@@ -551,10 +552,19 @@ class ControlPage(Page):
         self.ctx.report(self.ctx.ctl.j4_release(), "J4 bırakıldı")
 
     def _refresh_j4(self, s, busy: bool):
-        show = s.connected and s.has_j4 and self.jog_frame.index() == 0
-        self.j4_row.setVisible(show)
-        self.j4_bar.setVisible(show)
-        if not show:
+        joint = self.jog_frame.index() == 0                 # XYZ çerçevesinde J4 satırı yok
+        self.j4_row.setVisible(joint)
+        self.j4_bar.setVisible(joint)
+        if not joint:
+            return
+        if not (s.connected and s.has_j4):
+            for b in (self.j4_row.minus, self.j4_row.plus, self.btn_j4_zero, self.btn_j4_off):
+                b.setEnabled(False)
+            self.j4_row.set_angle(None, False)
+            short = "Bağlantı yok." if not s.connected else "Bu firmware J4 sürmüyor."
+            self.j4_state.setToolTip("" if not s.connected else
+                                     "Ayarlar > Firmware yükleme'den \"Bilek ve gripper\" profilini yükleyin.")
+            self._set_note(self.j4_state, short)
             return
         mn, mx = self.ctx.ctl.j4_limits
         self.j4_row.set_range(float(mn), float(mx))
@@ -736,8 +746,6 @@ class ControlPage(Page):
         for w in (self.jog_hint, self.grip_hint, self.viewer_hint):
             w.setProperty("compact_hidden", compact)
             w.setVisible(not compact and bool(w.text()))
-        for st in self.steps:
-            st.hint.setVisible(not compact)
         for b in self.grip_buttons:
             b.setFixedHeight(theme.HIT_MIN + 8 if compact else GRIP_BTN_H)
         self.grip_fit.schedule()
@@ -768,6 +776,7 @@ class ControlPage(Page):
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
             st.setVisible(self._density != "compact" or i == cur)   # sıkı düzende yalnız sıradaki adım
+            st.hint.setVisible(i == cur)                # açıklama yalnız sıradaki adımda: kart sağ sütuna sığar
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok
@@ -868,10 +877,20 @@ class ControlPage(Page):
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def _refresh_gripper(self, s, busy: bool):
-        show = s.connected and s.has_gripper
-        self.grip_card.setVisible(show)
-        if not show:
+        if not (s.connected and s.has_gripper):
+            for b in self.grip_buttons:
+                b.setEnabled(False)
+            if not s.connected:
+                self.grip_state.setText("bağlı değil")
+                hint = "Bağlantı yok."
+            else:
+                self.grip_state.setText("yok")
+                hint = "Bu firmware gripper sürmüyor."
+            self.grip_hint.setToolTip("" if not s.connected else
+                                      "Ayarlar > Firmware yükleme'den \"Bilek ve gripper\" profilini yükleyin.")
+            self._set_note(self.grip_hint, hint)
             return
+        self.grip_hint.setToolTip("")
         ok = self.ctx.ctl.validator.check_gripper(s).ok and not busy
         for w in (self.btn_grip_close, self.btn_grip_open):
             w.setEnabled(ok)

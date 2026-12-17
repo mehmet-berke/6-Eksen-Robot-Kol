@@ -24,8 +24,13 @@ class ColumnFit(QObject):
     """`card`, `home` sütununda (scroll içinde) sığmazsa `away` düzeninin sonuna taşınır."""
 
     def __init__(self, scroll: QScrollArea, card: QWidget, home: QBoxLayout,
-                 home_index: Callable[[], int], away: QBoxLayout):
+                 home_index: Callable[[], int], away: QBoxLayout,
+                 first: "ColumnFit | None" = None):
         super().__init__(card)
+        # `first` verilirse önce o kart taşınır, geri dönüşte de bu kart önce döner.
+        self.first, self.then = first, None
+        if first is not None:
+            first.then = self
         self.scroll, self.card, self.home, self.away = scroll, card, home, away
         self.home_index = home_index
         self.is_home = True
@@ -44,15 +49,24 @@ class ColumnFit(QObject):
         self._timer.start()
 
     def check(self):
+        if self.is_home and self.first is not None and self.first.is_home:
+            self.first.check()
+        self._check()
+        if self.is_home and self.first is not None and not self.first.is_home:
+            # Taşınan kart düzen tarafından kuyruktan gösterilir; ölçüm ondan sonra doğru olur.
+            self.first.schedule()
+
+    def _check(self):
         vp = self.scroll.viewport()
         avail, width = vp.height(), vp.width()
         if avail <= 0 or width <= 0:
             return
         need = _need(self.scroll.widget(), width)
         extra = _need(self.card, width) if self.card.isVisibleTo(self.card.window()) else 0
-        if self.is_home and need > avail and extra:
+        if self.is_home and need > avail and extra and (self.first is None or not self.first.is_home):
             self.away.addWidget(self.card)
             self.is_home = False
-        elif not self.is_home and need + extra <= avail:
+        elif (not self.is_home and need + extra <= avail
+              and (self.then is None or self.then.is_home)):
             self.home.insertWidget(self.home_index(), self.card)
             self.is_home = True

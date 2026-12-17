@@ -1,9 +1,12 @@
-"""Yazılımsal 3B dijital ikiz görüntüleyici (QPainter + numpy tarayıcı). OpenGL gerektirmez.
+"""3B dijital ikiz görüntüleyici. Ekran kartı varsa OpenGL ile (gl3d.py, akıcı), yoksa yazılımsal (raster.py).
 
 - Canlı eklem açılarını FK ile kurar ve motorlarla 1:1 çizer; telemetri adımlarını hafifçe yumuşatır.
 - Kol, Berke'nin gerçek tasarımından (Montaj1.STEP) çıkarılan parça mesh'leriyle çizilir
   (assets/meshes/robot_meshes.npz, mechanical/step_to_meshes.py); dosya yoksa sade silindir modele döner.
-- Yüzeyler raster.py ile piksel başına gölgelenir (z-tamponu, yumuşak normaller, kenar yumuşatma): üçgen
+- Varsayılan yol ekran kartı (gl3d.py): mesh'ler bir kez yüklenir, her karede yalnız eklem dönüşümleri gider;
+  4x MSAA, aynı gölge formülü. OpenGL kurulamazsa (ekransız test, eski sürücü, ROBOT_HMI_3D=software) aşağıdaki
+  yazılımsal yol kullanılır.
+- Yazılımsal yolda yüzeyler raster.py ile piksel başına gölgelenir (z-tamponu, yumuşak normaller, kenar yumuşatma): üçgen
   izi ve kenar çizgisi görünmez. Her değişiklik hızlı (1x) çizilir; 400 ms sakin kalınca bir kez keskin (2x2).
 - Yeşil hedef önizlemesi de aynı gerçek parçalarla, yarı saydam çizilir.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
@@ -34,6 +37,11 @@ from ..workspace import section as workspace_section
 from . import theme
 from . import raster
 from .scene3d import RobotMeshes, TriSink, load_robot_meshes
+
+try:                                    # QtOpenGL yoksa (çok eski PySide6 paketi) yazılımsal yol
+    from . import gl3d
+except Exception:                       # pragma: no cover
+    gl3d = None
 
 C_BASE = (0.25, 0.28, 0.32)
 C_LINK1 = (0.78, 0.81, 0.85)
@@ -92,6 +100,7 @@ class Viewer3D(QWidget):
         self._refine.setInterval(400)
         self._refine.timeout.connect(self._paint_sharp)
         self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.PreciseTimer)          # Windows'ta kaba zamanlayıcı 16 ms'yi 31 ms'ye çekebiliyor
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
@@ -119,6 +128,33 @@ class Viewer3D(QWidget):
             lay.addWidget(self.b_ws)
             bar.move(10, 10)
             bar.adjustSize()
+            self._bar = bar
+        else:
+            self._bar = None
+        self._gl = None                                    # GLCanvas: ekran kartıyla çizim
+        if gl3d is not None and gl3d.available():
+            self._gl = gl3d.GLCanvas(self)
+            self._gl.setGeometry(self.rect())
+            self._gl.lower()
+            if self._bar is not None:
+                self._bar.raise_()
+
+    @property
+    def gpu(self) -> bool:
+        """Ekran kartıyla mı çiziliyor (False: yazılımsal yol)."""
+        return self._gl is not None
+
+    def _gl_failed(self):
+        """Gölgelendirici/bağlam kurulamadı: yazılımsal yola dön."""
+        cv, self._gl = self._gl, None
+        if cv is not None:
+            cv.hide()
+            cv.deleteLater()
+        self._dirty = True
+        self.update()
+
+    def _request(self):
+        (self._gl if self._gl is not None else self).update()
 
     # ---- dışarıdan ----
     def set_model(self, model: KinematicModel):
@@ -229,6 +265,8 @@ class Viewer3D(QWidget):
         self.set_view("3B")
 
     def _paint_sharp(self):
+        if self._gl is not None:
+            return                                         # MSAA zaten keskin
         self._sharp_next = True
         self.update()
 
@@ -255,7 +293,7 @@ class Viewer3D(QWidget):
                     if len(self._trail) > 160:
                         self._trail.pop(0)
             self._dirty = False
-            self.update()
+            self._request()
 
     def _tick_preview(self):
         p = self._preview
@@ -268,7 +306,7 @@ class Viewer3D(QWidget):
             if not p["loop"]:
                 self._preview = None
                 self._dirty = True
-                self.update()
+                self._request()
                 return
             p["t0"] = now
             k = 0
@@ -279,7 +317,7 @@ class Viewer3D(QWidget):
         self._target = self._disp.copy()
         self._connected, self._homed = True, True
         self._dirty = False
-        self.update()
+        self._request()
 
     # ---- fare ----
     def mousePressEvent(self, e):
@@ -301,6 +339,7 @@ class Viewer3D(QWidget):
             r, u, _ = self._basis()
             self.center = self.center - r * dx * self.dist * 0.0012 + u * dy * self.dist * 0.0012
         self._dirty = True
+        self._request()                                    # fare hareketi zamanlayıcıyı beklemeden çizilsin
 
     def mouseReleaseEvent(self, e):
         self._last = None
@@ -308,9 +347,12 @@ class Viewer3D(QWidget):
     def wheelEvent(self, e):
         self.dist = max(300, min(3000, self.dist * (0.9 if e.angleDelta().y() > 0 else 1.11)))
         self._dirty = True
+        self._request()
 
     def resizeEvent(self, e):
         self._dirty = True
+        if self._gl is not None:
+            self._gl.setGeometry(self.rect())
         super().resizeEvent(e)
 
     # ---- kamera ----
@@ -368,24 +410,31 @@ class Viewer3D(QWidget):
         self._build_gripper(s, F, ext, m, cols)
         return s, fk
 
-    def _build_mesh(self, deg, cols):
-        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
-        s = TriSink()
+    def _mesh_pose(self, deg):
+        """Gerçek tasarımın parça dönüşümleri ve gripper'ın oturduğu J4 korna yüzü."""
         fk = self.model.fk(deg)
-        q1, q2, q3 = self.model.to_model(deg)
-        base_c, l1, l2, jc = cols
-        ghost = len(set(cols)) == 1
-        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
-        poses = self.meshes.poses(q1, q2, q3)
-        for link, (V, F, M) in self.meshes.parts.items():
-            R, t = poses[link]
-            pal = np.array([body[link], jc, jc if ghost else C_MOTOR], float)
-            N = self.meshes.normals.get(link)
-            s.add_arrays(V @ R.T + t, F, pal[M], None if N is None else N @ R.T)
+        poses = self.meshes.poses(*self.model.to_model(deg))
         R3, t3 = poses["link3"]
         flange = R3 @ self.meshes.flange + t3
         ext = R3 @ np.array([0.0, 0.0, 1.0])
         m = np.cross(fk.u, np.array([0.0, 0.0, 1.0]))
+        return fk, poses, flange, ext, m
+
+    @staticmethod
+    def _mesh_palette(link, cols):
+        base_c, l1, l2, jc = cols
+        ghost = len(set(cols)) == 1
+        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
+        return np.array([body[link], jc, jc if ghost else C_MOTOR], float)
+
+    def _build_mesh(self, deg, cols):
+        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
+        s = TriSink()
+        fk, poses, flange, ext, m = self._mesh_pose(deg)
+        for link, (V, F, M) in self.meshes.parts.items():
+            R, t = poses[link]
+            N = self.meshes.normals.get(link)
+            s.add_arrays(V @ R.T + t, F, self._mesh_palette(link, cols)[M], None if N is None else N @ R.T)
         self._build_gripper(s, flange, ext, m, cols)
         return s, fk
 
@@ -407,17 +456,48 @@ class Viewer3D(QWidget):
 
     # ---- çizim ----
     def paintEvent(self, _):
+        if self._gl is not None:
+            return                                          # ekran kartı tuvali (GLCanvas) çiziyor
         qp = QPainter(self)
+        self._paint(qp, None)
+
+    def _paint_gl(self, cv):
+        """GLCanvas.paintGL: aynı sahne, katı gövdeler ekran kartında."""
+        qp = QPainter(cv)
+        try:
+            self._paint(qp, cv)
+        finally:
+            qp.end()
+
+    def _paint(self, qp, cv):
         qp.setRenderHint(QPainter.Antialiasing)
         g = QRadialGradient(self.width() * 0.5, self.height() * 0.35, max(self.width(), self.height()) * 0.8)
         g.setColorAt(0, QColor(theme.CARD))
         g.setColorAt(1, QColor(theme.BG2))
         qp.fillRect(self.rect(), g)
         self._draw_grid(qp)
-        if self._ws:
-            self._draw_workspace(qp)
         fk_now = self.model.fk(self._disp)
+        if self._ws:
+            if cv is not None:
+                qp.beginNativePainting()
+                f = cv.begin3d(self._vp(), self._eye(), LIGHT, AMBIENT)
+                self._gl_workspace(cv, f, fk_now)
+                cv.end3d(f)
+                qp.endNativePainting()
+            else:
+                self._draw_workspace(qp)
         self._draw_shadow(qp, fk_now)
+        if cv is not None:
+            qp.beginNativePainting()
+            f = cv.begin3d(self._vp(), self._eye(), LIGHT, AMBIENT)
+            if self._ghost is not None:
+                cv.draw_solid(f, self._gl_items(cv, self._ghost, (C_GHOST,) * 4, "ghost"), 60 / 255, C_GHOST)
+            items = self._gl_items(cv, self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT), "robot")
+            cv.draw_solid(f, items, 1.0 if (self._connected and self._homed) else 200 / 255)
+            cv.end3d(f)
+            qp.endNativePainting()
+            self._draw_overlays(qp, fk_now)
+            return
         # Her değişiklik hızlı (1x) çizilir, arayüzü bekletmez; 400 ms yeni değişiklik gelmezse bir kez keskin.
         ss = 2 if self._sharp_next else 1
         if self._sharp_next:
@@ -429,12 +509,68 @@ class Viewer3D(QWidget):
             self._draw_solid(qp, gs, alpha=60 / 255, ss=1)
         rs, fk = self._build(self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
         self._draw_solid(qp, rs, alpha=1.0 if (self._connected and self._homed) else 200 / 255, ss=ss)
+        self._draw_overlays(qp, fk)
+
+    def _draw_overlays(self, qp, fk):
         self._draw_path(qp)
         self._draw_trail(qp)
         self._draw_point(qp)
         self._draw_triad(qp, fk)
         self._draw_gizmo(qp)
         self._draw_hud(qp, fk)
+
+    # ---- ekran kartı yolu ----
+    def _vp(self):
+        return gl3d.view_proj(self._eye(), self._basis(), self._fov, self.width() / max(1, self.height()))
+
+    def _gl_items(self, cv, deg, cols, key):
+        """Bir duruş için [(Mesh, dünya dönüşümü)]: parça mesh'leri bir kez yüklenir, gripper her karede."""
+        dyn = cv.dynamic(key)
+        if self.meshes is None:                                   # sade silindir model: her karede
+            s, _ = self._build(deg, cols)
+            V, F, C = s.arrays()
+            dyn.set(gl3d.interleave(V, F, C, s.normals()))
+            return [(dyn, gl3d.mat4())]
+        if not cv.links:
+            for link, (V, F, M) in self.meshes.parts.items():
+                pal = self._mesh_palette(link, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
+                cv.links[link] = gl3d.Mesh(gl3d.interleave(V, F, pal[M], self.meshes.normals.get(link)))
+        _, poses, flange, ext, m = self._mesh_pose(deg)
+        s = TriSink()
+        self._build_gripper(s, flange, ext, m, cols)
+        V, F, C = s.arrays()
+        dyn.set(gl3d.interleave(V, F, C, s.normals()))
+        items = [(cv.links[link], gl3d.mat4(*poses[link])) for link in self.meshes.parts]
+        return items + [(dyn, gl3d.mat4())]
+
+    def _gl_workspace(self, cv, f, fk):
+        """Çalışma hacmi kesiti: kol düzleminde (r, yanal, z) bir kez üçgenlenir, J1 ile döndürülür."""
+        sec = self._ws_section
+        if sec is None:
+            return
+        if cv.ws is None or cv.ws[0] is not sec:
+            half = sec.step / 2
+            lat = float(self.model.lateral)
+            meshes = []
+            for runs in (sec.runs(), sec.runs(safe_only=True)):
+                q = []
+                for r, z0, z1 in runs:
+                    a, b, c, d = ((r - half, lat, z0), (r + half, lat, z0), (r + half, lat, z1), (r - half, lat, z1))
+                    q += [a, b, c, a, c, d]
+                arr = np.zeros((len(q), 9), np.float32)
+                if q:
+                    arr[:, :3] = q
+                    arr[:, 5] = 1.0
+                meshes.append(gl3d.Mesh(arr))
+            if cv.ws is not None:
+                for old in cv.ws[1:]:
+                    old.destroy()
+            cv.ws = (sec, *meshes)
+        u = fk.u
+        R = np.stack([u, np.array([-u[1], u[0], 0.0]), np.array([0.0, 0.0, 1.0])], axis=1)
+        model = gl3d.mat4(R)
+        cv.draw_flat(f, cv.ws[1], model, (70 / 255, 130 / 255, 190 / 255, 46 / 255))
+        cv.draw_flat(f, cv.ws[2], model, (90 / 255, 165 / 255, 225 / 255, 46 / 255))
 
     def _draw_solid(self, qp, sink, alpha, ss=2):
         """Üçgenleri z-tamponlu, piksel başına gölgeli çizer (raster.py) ve görüntüyü pencereye basar."""

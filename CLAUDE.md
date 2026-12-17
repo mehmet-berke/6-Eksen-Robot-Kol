@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.4, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.5, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: 3B ikiz ekran kartıyla akıcı, pencere düğmeleri sağ üstte, Hazırlık sağda (HMI v1.11.5)**
+- [x] Kullanıcı: "dijital ikiz çok yavaş, sanki 15fps". Sebep: ~22 bin üçgen her karede işlemcide (numpy tarayıcı) çiziliyordu; 1270x590'da 6–11 fps. Artık `ui/gl3d.py` (QOpenGLWidget): parça mesh'leri ekran kartına bir kez yüklenir, her karede yalnız eklem dönüşümleri gider; aynı gölgelendirme, 4x kenar yumuşatma. Yazılım GL'de (Mesa llvmpipe) bile 22–37 fps; gerçek ekran kartında ekran tazeleme hızına çıkar. Fare/tekerlek doğrudan yeniden çizim ister, zamanlayıcı hassas.
+- [x] GL kurulamazsa ya da çizimde hata olursa (E-STOP kancasına gitmeden) eski yazılımsal yola düşer. `ROBOT_HMI_3D=software` yazılımsal yolu zorlar.
+- [x] Kullanıcı: "sol üstteki açma kapama yerini sağ üste taşı". Pencere düğmeleri E-STOP'un sağında, Windows sırasıyla (küçült, büyüt, kapat).
+- [x] Kullanıcı: "alttaki büyük kutuyu sağdaki boşluğa taşı". Hazırlık rehberi sağ sütunda Gripper'ın altında. Kısa ekranda önce Hazırlık sola geçer, Gripper Jog'un yanında kalır (`ColumnFit(first=...)`).
+- [x] Kullanıcı: "j4 ve gripper ... her zaman diğerleri ile birlikte kalsın". J4 satırı ve Gripper kartı her zaman görünür; bağlı değilken ya da firmware sürmüyorsa pasif ve kısa notlu.
+- [x] CI Linux'ta testler xvfb + Mesa altında: `test_viewer_gl` gerçek GL çizimini yazılımsal yolla karşılaştırır (benzerlik, hız, hata durumunda geri düşme).
 
 **17 Aralık 2026: 3B ikizde pürüzsüz yüzeyler, yeşil hedef gerçek parçalarla (HMI v1.11.1)**
 - [x] Kullanıcı: "üçgen üçgen görmek istemiyorum, düz görünsün". Sebep: QPainter her üçgeni tek renk boyuyordu, kenar çizgisi ekleniyordu ve mesh 4 mm ızgarayla seyreltilmişti. Artık `ui/raster.py` (numpy, z-tamponlu) köşe normallerini piksel başına ara değerler, kenarları 2x2 alt örneklemeyle yumuşatır. Her değişiklik 1x hızlı çizilir (arayüzü bekletmez), 400 ms sakin kalınca bir kez keskin çizilir.
@@ -967,6 +975,11 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.5 — 17 Aralık 2026**
+- 3B ikiz ekran kartıyla (OpenGL) çizilir: döndürme, yakınlaştırma ve kol hareketi akıcı (eski yol 6–11 fps). GL yoksa yazılımsal yol; `ROBOT_HMI_3D=software` ile zorlanır.
+- Pencere düğmeleri sağ üstte, E-STOP'un sağında (küçült, büyüt, kapat).
+- Kontrol: Hazırlık rehberi sağ sütunda Gripper'ın altında; J4 satırı ve Gripper kartı her zaman görünür, kullanılamazken pasif.
 
 **HMI v1.11.4 — 17 Aralık 2026**
 - Güncelleme kontrolü artık GitHub API'ye gitmiyor: `latest.json` doğrudan indirme adresinden (`releases/download/dev/latest.json`, kararlıda `releases/latest/download/`) okunur. Anahtarsız API saatte 60 istekle sınırlı ve aynı internet çıkışını paylaşan herkesle ortak; dolunca "HTTP Error 403: rate limit exceeded" görünüyordu. API yalnızca erişim anahtarı girilmişse (özel depo) ya da doğrudan adres okunamazsa kullanılır.
