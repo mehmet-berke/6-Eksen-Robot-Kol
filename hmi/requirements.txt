@@ -5,3 +5,4 @@ pyserial>=3.5
 esptool>=4.7,<5
 numpy>=1.26
 pytest>=8.0
+certifi>=2024.2.2  # GitHub güncelleme indirmesinde TLS kökleri (Windows deposu eksik olabiliyor)

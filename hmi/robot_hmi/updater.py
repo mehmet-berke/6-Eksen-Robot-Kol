@@ -10,9 +10,11 @@ dosyalar o zaman tarayıcı bağlantısıyla değil API varlık adresinden indir
 from __future__ import annotations
 
 import hashlib
+import dataclasses
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -57,6 +59,7 @@ class UpdateInfo:
     published: str = ""
     setup_name: str = ""              # özel depoda adres API varlık numarasıyla biter; asıl ad burada
     exe_name: str = ""
+    manifest_error: str = ""          # latest.json okunamadıysa nedeni (SHA256 yok uyarısında gösterilir)
 
     def url_for(self, kind: str) -> str:
         return self.setup_url if kind == "setup" else self.exe_url
@@ -102,8 +105,34 @@ def make_request(url: str, token: str = "") -> urllib.request.Request:
     return req
 
 
+_SSL_CTX: ssl.SSLContext | None = None
+
+
+def ssl_context() -> ssl.SSLContext:
+    """Windows sertifika deposu + certifi paketi.
+
+    Windows, kök sertifikaları ancak tarayıcı (Edge) istediğinde depoya indirir; Chrome kendi deposunu
+    kullandığı için bazı PC'lerde GitHub'ın dosya sunucusunun (release-assets.githubusercontent.com)
+    kökü hiç gelmez. Python yalnızca depoda olanı gördüğünden API isteği geçer, latest.json indirmesi
+    sertifika hatasıyla düşer. certifi'nin kök listesi eklenince ikisi de doğrulanır."""
+    global _SSL_CTX
+    if _SSL_CTX is None:
+        ctx = ssl.create_default_context()
+        try:
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+        except Exception:                                          # certifi yoksa sistem deposu yeter
+            pass
+        _SSL_CTX = ctx
+    return _SSL_CTX
+
+
+def urlopen(req, timeout: float = NET_TIMEOUT_S):
+    return urllib.request.urlopen(req, timeout=timeout, context=ssl_context())  # noqa: S310 (sabit alan adı)
+
+
 def http_get(url: str, timeout: float = NET_TIMEOUT_S, token: str = "") -> bytes:
-    with urllib.request.urlopen(make_request(url, token), timeout=timeout) as r:  # noqa: S310 (sabit alan adı)
+    with urlopen(make_request(url, token), timeout=timeout) as r:
         return r.read()
 
 
@@ -135,6 +164,25 @@ def asset_url(asset: dict, private: bool = False) -> str:
     return str(asset.get("browser_download_url") or "")
 
 
+_SETUP_VER_RE = re.compile(r"^RobotHMI-Setup-v?(\d+(?:\.\d+){1,3})\.exe$", re.I)
+_BODY_VER_RE = re.compile(r"\b(\d+\.\d+\.\d+(?:\.\d+)?)\b")
+
+
+def release_version(rel: dict) -> str:
+    """latest.json yokken yayının sürümü: Setup dosyasının adı, yayın notu, en son etiket.
+
+    'dev' etiketinde sayı yok; eskiden bu durumda sürüm 0.0.0 sayılıp 'Sürüm güncel' deniyordu."""
+    for a in rel.get("assets") or []:
+        m = _SETUP_VER_RE.match(str(a.get("name") or ""))
+        if m:
+            return m.group(1)
+    m = _BODY_VER_RE.search(str(rel.get("body") or ""))
+    if m:
+        return m.group(1)
+    tag = str(rel.get("tag_name") or "")
+    return tag.lstrip("vV") if re.search(r"\d", tag) else ""
+
+
 def parse_release(rel: dict, channel: str, manifest: dict | None = None, private: bool = False) -> UpdateInfo:
     assets = {}
     for a in rel.get("assets") or []:
@@ -147,7 +195,7 @@ def parse_release(rel: dict, channel: str, manifest: dict | None = None, private
     setup_name = next((n for n in setup_matches if n in sha_keys), setup_matches[0] if setup_matches else "")
     setup = assets.get(setup_name, "")
     man = manifest or {}
-    version = str(man.get("version") or rel.get("tag_name") or "").lstrip("vV")
+    version = str(man.get("version") or "").lstrip("vV") or release_version(rel)
     sha = {str(k): str(v).lower() for k, v in (man.get("sha256") or {}).items()}
     return UpdateInfo(version=version, tag=str(rel.get("tag_name") or ""), channel=channel,
                       setup_url=setup, exe_url=assets.get(EXE_NAME, ""), sha256=sha,
@@ -155,8 +203,8 @@ def parse_release(rel: dict, channel: str, manifest: dict | None = None, private
                       notes=str(rel.get("body") or ""), published=str(rel.get("published_at") or ""))
 
 
-def check(channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get) -> UpdateInfo | None:
-    """Yeni sürüm varsa bilgisini döndürür, yoksa None. Ağ/biçim hatasında UpdateError."""
+def fetch_release(channel: str = DEFAULT_CHANNEL, fetch=http_get) -> UpdateInfo:
+    """Kanaldaki yayının bilgisi (sürüm karşılaştırması yapmadan). Ağ/biçim hatasında UpdateError."""
     if channel not in CHANNELS:
         raise UpdateError(f"bilinmeyen kanal: {channel}")
     private = bool(getattr(fetch, "token", ""))
@@ -179,30 +227,44 @@ def check(channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get
             raise UpdateError("yayın bulunamadı: anahtarın bu depoyu okuma izni (Contents: Read) "
                               "olduğundan emin olun") from e
         raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e})") from e
-    manifest = None
+    manifest, man_err = None, ""
     for a in rel.get("assets") or []:
         url = asset_url(a, private)
         if a.get("name") == MANIFEST_NAME and url:
-            try:
-                manifest = json.loads(fetch(url).decode("utf-8"))
-            except Exception:
-                manifest = None
+            for attempt in range(2):                               # tek seferlik ağ hıçkırığına bir deneme daha
+                try:
+                    manifest = json.loads(fetch(url).decode("utf-8"))
+                    man_err = ""
+                    break
+                except Exception as e:
+                    man_err = f"{type(e).__name__}: {e}"
             break
+    else:
+        man_err = "yayında latest.json yok (yayın şu an yenileniyor olabilir)"
     info = parse_release(rel, channel, manifest, private)
+    if man_err:
+        info = dataclasses.replace(info, manifest_error=man_err)
     if not info.version:
-        raise UpdateError("yayında sürüm numarası yok")
+        raise UpdateError("yayındaki sürüm okunamadı" + (f" (latest.json: {man_err})" if man_err else ""))
+    return info
+
+
+def check(channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get) -> UpdateInfo | None:
+    """Yeni sürüm varsa bilgisini döndürür, yoksa None. Ağ/biçim hatasında UpdateError."""
+    info = fetch_release(channel, fetch)
     return info if is_newer(info.version, current) else None
 
 
 def download(info: UpdateInfo, kind: str, dest_dir: str, fetch=http_get, progress=None) -> str:
-    token = getattr(fetch, "token", None)
     """Paketi indirir, SHA256 doğrular, dosya yolunu döndürür. Doğrulanamayan dosya silinir."""
+    token = getattr(fetch, "token", None)
     url, name = info.url_for(kind), info.name_for(kind)
     if not url:
         raise UpdateError("bu yayında uygun dosya yok")
     want = info.sha256.get(name, "")
     if not want:
-        raise UpdateError(f"{name} için SHA256 bilgisi yok, kurulum yapılmadı")
+        why = f" (latest.json okunamadı: {info.manifest_error})" if info.manifest_error else ""
+        raise UpdateError(f"{name} için SHA256 bilgisi yok, kurulum yapılmadı{why}")
     os.makedirs(dest_dir, exist_ok=True)
     path = os.path.join(dest_dir, name)
     tmp = path + ".part"
@@ -212,7 +274,7 @@ def download(info: UpdateInfo, kind: str, dest_dir: str, fetch=http_get, progres
         req = make_request(url, token or "")
         opener = fetch if (fetch is not http_get and token is None) else None
         if opener is None:
-            with urllib.request.urlopen(req, timeout=NET_TIMEOUT_S) as r, open(tmp, "wb") as f:  # noqa: S310
+            with urlopen(req) as r, open(tmp, "wb") as f:
                 total = int(r.headers.get("Content-Length") or 0)
                 while True:
                     buf = r.read(CHUNK)
@@ -324,6 +386,7 @@ class UpdateService(QObject):
         self.info: UpdateInfo | None = None
         self.last_check = 0.0
         self.last_error = ""
+        self.remote_version = ""          # son kontrolde yayında görülen sürüm ("güncel" mesajında gösterilir)
         self._busy = False
         self._threads: list[threading.Thread] = []
 
@@ -366,7 +429,9 @@ class UpdateService(QObject):
 
     def _do_check(self):
         try:
-            info = check(self.channel, self.current, self._fetch)
+            rel = fetch_release(self.channel, self._fetch)
+            info = rel if is_newer(rel.version, self.current) else None
+            self.remote_version = rel.version
             self.last_check = time.time()
             self.last_error = ""
             self.info = info

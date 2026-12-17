@@ -967,6 +967,12 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 - Boylar `Montaj1.STEP`'ten: `h1` 162.8, `l2` 248.2, `lateral` 40.9 mm (`l3` 333.5 aynı).
 - Eski sürümün kaydettiği ayarda kalan eski varsayılan boylar (ör. `l3` 190) tasarım değerine çevrilir; ön kol artık kısa görünmez.
 
+**HMI v1.10.2 — 17 Aralık 2026**
+- Güncelleme kontrolü artık yanlışlıkla "Sürüm güncel" demiyor. Sebep: `latest.json` indirilemeyince sürüm `dev` etiketinden okunuyordu; etikette sayı olmadığı için 0.0.0 sayılıp yeni sürüm hiç görülmüyordu. Şimdi sürüm Setup dosyasının adından (ya da yayın notundan) okunur, `latest.json` bir kez daha denenir, sürüm hiç okunamazsa hata gösterilir.
+- GitHub bağlantısında Windows sertifika deposuna `certifi` kökleri eklendi: latest.json indirmesinin Windows'ta düşmesinin en olası sebebi depoda eksik kök sertifika.
+- "Sürüm güncel" mesajı yayındaki en yeni sürümü de yazar.
+- Not: v1.10.1 ve öncesi kurulu PC bu düzeltmeyi almak için **bir kez elle** güncellenmeli.
+
 **HMI v1.10.1 — 17 Aralık 2026**
 - Kontrol: J4, Jog kartında J1–J3 gibi bir satır (basılı tut ve adım); ayrı J4 kartı ve kaydırıcılar kaldırıldı.
 - Gripper kartı: Aç · Tut · Kapat · Bırak tek sırada, aynı boyda.
