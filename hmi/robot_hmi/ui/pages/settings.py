@@ -310,7 +310,7 @@ class SettingsPage(Page):
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak, gripper serbestken gönderilir
         gc = Card("Gripper")
-        gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO22; firmware'de \"Bilek ve gripper\" "
+        gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO32; firmware'de \"Bilek ve gripper\" "
                                 "profili yüklü olmalı. Açılar Arduino Servo.attach(pin, 500, 2400) ile aynı "
                                 "ölçekte. Kapalı açıyı mekanizmanın dayandığı yerin birkaç derece gerisinde "
                                 "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
@@ -343,7 +343,7 @@ class SettingsPage(Page):
 
         # J4 bilek servosu (fw0.12): orta darbe ve sınırlar; cihaza J4 serbestken gönderilir
         jc = Card("J4 · Bilek")
-        jc.body.addWidget(label("MG996R, sinyal GPIO16; bileği ön kol ekseni etrafında döndürür (roll). "
+        jc.body.addWidget(label("MG996R, sinyal GPIO23; bileği ön kol ekseni etrafında döndürür (roll). "
                                 "Orta darbe, 0°'de gripper çenelerinin yatay durduğu değere ayarlanır. "
                                 f"Mekanik sınır verilmedi: varsayılan {J4_MIN_DEG:.0f}..{J4_MAX_DEG:.0f}°, "
                                 "kablo ya da çarpma varsa daraltın.", "faint", wrap=True))

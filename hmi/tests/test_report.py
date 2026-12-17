@@ -111,7 +111,6 @@ def test_help_pin_map_matches_firmware_config():
     for i in range(3):
         assert pins[f"J{i + 1} STEP / DIR / EN"] == f"{step[i]} / {dirs[i]} / {ens[i]}"
     assert pins["Donanım E-STOP"] == scalar("ESTOP_PIN")
-    assert pins["Joystick X / Y / SW"] == f"{scalar('JOY_X')} / {scalar('JOY_Y')} / {scalar('JOY_SW')}"
     grip = re.search(r"#define GRIPPER_PIN (\d+)", src).group(1)
     assert pins["Gripper (servo sinyali)"] == grip
     j4 = re.search(r"#define J4_PIN (\d+)", src).group(1)
@@ -119,8 +118,10 @@ def test_help_pin_map_matches_firmware_config():
 
     # Aynı GPIO iki işe verilmemeli; 34-39 yalnızca giriş, strapping pinleri (0, 2, 5, 12, 15) kullanılmamalı.
     outs = [int(v) for v in step + dirs + ens] + [int(grip), int(j4)]
-    ins = [int(scalar(n)) for n in ("JOY_X", "JOY_Y", "JOY_SW", "ESTOP_PIN")]
+    ins = [int(scalar("ESTOP_PIN"))]
     assert len(set(outs + ins)) == len(outs + ins)
+    assert int(grip) == 32 and int(j4) == 23              # Berke'nin kartında GPIO16/22 yok (17 Ara 2026)
+    assert "JOY_" not in src                                # joystick sökülü: GPIO32 gripper'ın
     assert all(p < 34 for p in outs) and not set(outs + ins) & {0, 2, 5, 12, 15}
 
 

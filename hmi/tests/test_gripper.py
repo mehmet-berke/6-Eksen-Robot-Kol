@@ -91,7 +91,7 @@ def test_hmi_gripper_constants_match_firmware_config():
     assert define("GRIPPER_SPEED_PCT_S") == config.GRIPPER_SPEED_PCT_S
     assert define("GRIPPER_CLOSED_DEG") == config.GRIPPER_CLOSED_DEG == 175   # ölçülen 180°'nin 5° gerisi
     assert define("GRIPPER_OPEN_DEG") == config.GRIPPER_OPEN_DEG == 40
-    assert define("GRIPPER_PIN") == 22                         # boşta, strapping değil (yardım pin haritası)
+    assert define("GRIPPER_PIN") == 32                         # boşta, strapping değil (yardım pin haritası)
     assert const("GRIPPER_SERVO_US_0DEG") == config.GRIPPER_SERVO_US_0DEG == 500     # Servo.attach(pin, 500, 2400)
     assert const("GRIPPER_SERVO_US_180DEG") == config.GRIPPER_SERVO_US_180DEG == 2400
     assert const("GRIPPER_SLOW_ZONE_PCT") == config.GRIPPER_SLOW_ZONE_PCT
@@ -116,19 +116,19 @@ def test_stepper_gripper_type_is_reserved_but_refuses_to_compile(tmp_path):
 # ------------------------------------------------------------------ varsayılan firmware: değişiklik yok
 def test_default_firmware_has_no_gripper_and_old_telemetry(sim):
     r = sim("0 TLM 100\n10 GRIP 50\n20 GRIPOFF\n30 GRIPCAL 1000 2000\n40 !LEDC 0\n350 \n")
-    assert r.has("BOOT robot-kol fw0.12 NEEDS_HOME")            # gripper etiketi yok
+    assert r.has("BOOT robot-kol fw0.13 NEEDS_HOME")            # gripper etiketi yok
     assert [m for m in r.msgs() if m.startswith("ERR")] == ["ERR NO_GRIPPER"] * 3
     for ln in r.lines[:-1]:
         body = ln.partition(" ")[2]
         if body.startswith("T,"):
             assert len(body.split(",")) == 9, body               # eski HMI'lar aynı satırı okur
-    assert ledc(r) == [(-1, 0)]                                 # GPIO22'ye hiç dokunulmadı
+    assert ledc(r) == [(-1, 0)]                                 # GPIO32'ye hiç dokunulmadı
 
 
 # ------------------------------------------------------------------ gripper'lı firmware
 def test_boot_released_until_first_command(gsim):
     r = gsim("0 TLM 100\n5 !LEDC 0\n250 \n")
-    assert r.has("BOOT robot-kol fw0.12 gripper-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.13 gripper-servo NEEDS_HOME")
     assert ledc(r) == [(-1, 0)]                                 # açılışta darbe yok: servo kendiliğinden oynamaz
     assert all(p == -1 and s == "R" for _, p, s in grip_tlm(r))
 
@@ -138,9 +138,9 @@ def test_grip_pwm_duty_and_speed_limit(gsim):
     r = gsim("0 TLM 100\n10 GRIP 100\n20 !LEDC 0\n500 GRIP 0\n800 !LEDC 0\n2300 !LEDC 0\n2400 \n")
     assert r.has("OK GRIP")
     lc = ledc(r)
-    assert lc[0] == (22, duty(922))                             # bırakılmışken ilk komut doğrudan hedefe
-    assert lc[1][0] == 22 and duty(922) < lc[1][1] < duty(2347)    # yolda
-    assert lc[2] == (22, duty(2347))
+    assert lc[0] == (32, duty(922))                             # bırakılmışken ilk komut doğrudan hedefe
+    assert lc[1][0] == 32 and duty(922) < lc[1][1] < duty(2347)    # yolda
+    assert lc[2] == (32, duty(2347))
     g = dict((ms, (p, s)) for ms, p, s in grip_tlm(r))
     assert g[400] == (100, "H")
     assert g[600][1] == "M" and 85 <= g[600][0] <= 95           # 100 %/s: 0.1 sn'de ~10 puan
@@ -163,7 +163,7 @@ def test_any_stop_freezes_gripper_and_keeps_holding(gsim, stop):
     assert g and len({p for _, p, _ in g}) == 1 and all(s == "H" for _, _, s in g)
     assert 60 <= g[0][1] <= 80                                  # kapanmanın ortasında durdu
     pin, d = ledc(r)[0]
-    assert pin == 22 and duty(922) < d < duty(2347)             # darbe sürüyor: nesne düşmez
+    assert pin == 32 and duty(922) < d < duty(2347)             # darbe sürüyor: nesne düşmez
 
 
 def test_heartbeat_loss_freezes_gripper(gsim):
@@ -178,7 +178,7 @@ def test_latched_blocks_grip_but_allows_release_and_cal(gsim):
              "140 GRIPCAL 900 2100\n150 !LEDC 0\n160 CLEAR\n170 GRIP 0\n180 !LEDC 0\n400 \n")
     errs = [m for m in r.msgs() if m.startswith(("OK G", "ERR"))]
     assert errs == ["OK GRIP", "ERR LATCHED", "ERR GRIP_ACTIVE", "OK GRIPOFF", "OK GRIPCAL", "OK GRIP"]
-    assert ledc(r) == [(-1, 0), (22, duty(900))]                # bırakıldı; yeni ayarla kapalı = 900 µs
+    assert ledc(r) == [(-1, 0), (32, duty(900))]                # bırakıldı; yeni ayarla kapalı = 900 µs
 
 
 @pytest.mark.parametrize("args", ["400 2000", "1000 2450", "1000 1100", "1000", "1000 2000 3"])
@@ -189,7 +189,7 @@ def test_gripcal_validation(gsim, args):
 
 def test_reversed_servo_calibration_is_allowed(gsim):
     r = gsim("0 GRIPCAL 2000 1000\n10 GRIP 0\n20 !LEDC 0\n50 \n")
-    assert r.has("OK GRIPCAL") and ledc(r) == [(22, duty(2000))]
+    assert r.has("OK GRIPCAL") and ledc(r) == [(32, duty(2000))]
 
 
 def test_griphold_freezes_at_current_opening(gsim):
@@ -199,7 +199,7 @@ def test_griphold_freezes_at_current_opening(gsim):
     g = [(p, s) for ms, p, s in grip_tlm(r) if ms >= 1300]
     assert len(set(g)) == 1 and g[0][1] == "H" and 78 <= g[0][0] <= 82   # 20 %/s x 1 sn = %20 kapandı
     pin, d = ledc(r)[0]
-    assert pin == 22 and duty(922) < d < duty(2347)
+    assert pin == 32 and duty(922) < d < duty(2347)
 
 
 def test_griphold_is_allowed_when_latched_and_harmless_when_released(gsim):
@@ -278,12 +278,12 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.12 gripper-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.13 gripper-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.grip_state == "R" and t.gripper is None
     plain = MockRobotTransport()
     plain.open()
-    assert "BOOT mock fw0.12 NEEDS_HOME" in plain.read_lines()
+    assert "BOOT mock fw0.13 NEEDS_HOME" in plain.read_lines()
 
 
 # ------------------------------------------------------------------ controller (MOCK)

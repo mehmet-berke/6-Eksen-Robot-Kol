@@ -32,19 +32,15 @@ class Profile:
 
 
 PROFILES = (
-    Profile("esp32dev", "Varsayılan — E-STOP ve joystick kapalı",
-            "Donanım E-STOP butonu ve joystick henüz bağlı değilse bunu yükleyin (Aşama 3 başı)."),
+    Profile("esp32dev", "Varsayılan — E-STOP kapalı",
+            "Donanım E-STOP butonu henüz bağlı değilse bunu yükleyin (Aşama 3 başı)."),
     Profile("esp32dev-estop", "Fiziksel E-STOP açık",
             "Buton GPIO4–GND arasına bağlı olmalı. Bağlı değilken firmware sürekli alarm verir."),
-    Profile("esp32dev-joystick", "Joystick açık",
-            "Joystick GPIO34/35/32'ye bağlı olmalı. Bağlı değilken pin yüzer ve eksen kendiliğinden dönebilir."),
-    Profile("esp32dev-estop-joystick", "E-STOP + joystick",
-            "İkisi de bağlı olmalı; eksik olan pin yüzer."),
     Profile("esp32dev-akim-test", "Akım test yazılımı",
             "Varsayılanla aynı; ek olarak boşta kalan J1'in sürücüsü 2 sn sonra bırakılır (cızırtı/ısınma "
             "denemesi). Bırakılmışken J1'i elle itmeyin. J2/J3 bırakılmaz."),
-    Profile("esp32dev-gripper", "Bilek ve gripper (J4 GPIO16, gripper GPIO22)",
-            "Varsayılanla aynı; ek olarak J4 bilek servosu (MG996R, GPIO16, ±90°) ve MG90S gripper (GPIO22, açık "
+    Profile("esp32dev-gripper", "Bilek ve gripper (J4 GPIO23, gripper GPIO32)",
+            "Varsayılanla aynı; ek olarak J4 bilek servosu (MG996R, GPIO23, ±90°) ve MG90S gripper (GPIO32, açık "
             "40°, kapalı 175°) açılır. Servo beslemesi ayrı 5 V regülatörden (MG996R için en az 2 A), GND ortak. "
             "Ayarlar > J4 ve Gripper kartları."),
 )

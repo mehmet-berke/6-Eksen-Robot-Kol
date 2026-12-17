@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.11.5"
+APP_VERSION = "1.11.6"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -95,7 +95,7 @@ GRIPPER_SETTLE_S = 0.3           # firmware hedefe vardıktan sonra servo mekani
 GRIPPER_STEP_S = ((100.0 - GRIPPER_SLOW_ZONE_PCT) / GRIPPER_SPEED_PCT_S + GRIPPER_SLOW_ZONE_PCT / GRIPPER_SLOW_PCT_S
                   + GRIPPER_SETTLE_S)
 
-# J4 bilek servosu (fw0.12, MG996R, GPIO16): firmware/src/config.h J4_* ile aynı olmalı (tests/test_j4.py denetler)
+# J4 bilek servosu (fw0.12, MG996R, GPIO23): firmware/src/config.h J4_* ile aynı olmalı (tests/test_j4.py denetler)
 # Montaj (Montaj1.STEP): J4 ön kol eksenine paralel döner (roll). Mekanik sınır verilmedi: varsayılan ±90°,
 # Ayarlar > J4 kartından daraltılabilir.
 J4_MIN_DEG, J4_MAX_DEG = -90.0, 90.0

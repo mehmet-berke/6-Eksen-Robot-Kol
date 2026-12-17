@@ -382,27 +382,6 @@ static void setJogV(const float* v, uint32_t ttl, uint32_t now) {
     setJog(j, v[j], ttl, now, peak > 0 ? max(0.02f, fabsf(v[j]) / peak) : 1.0f);
 }
 
-// ---------------- Joystick (elle jog / homing) ----------------
-static int joySel = 0;                 // 0..2
-static int joyCenter = 2048;
-static bool joyLastSw = true;
-static uint32_t joyDebounce = 0;
-
-static void joystickService(uint32_t now) {
-  if (!JOYSTICK_ENABLED) return;
-  bool sw = digitalRead(JOY_SW);
-  if (!sw && joyLastSw && now - joyDebounce > 250) {
-    joySel = (joySel + 1) % 3;
-    joyDebounce = now;
-    Serial.printf("JOY SEL J%d\n", joySel + 1);
-  }
-  joyLastSw = sw;
-  if (latched() || moveActive || trajActive() || jogActive(now) || !motorsEnabled) return;   // PC hareketi varsa joystick devre dışı
-  int d = analogRead(JOY_Y) - joyCenter;
-  if (abs(d) < JOY_DEADZONE) return;
-  setJog(joySel, constrain(d / 2000.0f, -1.0f, 1.0f), JOG_TTL_DEFAULT, now);
-}
-
 // ---------------- Hata izleme ----------------
 // Limit aşımı: konum artık güvenilmez (adım kaybı, elle zorlama, yanlış ZERO).
 static void limitService() {
@@ -772,13 +751,11 @@ void setup() {
     digitalWrite(EN_PIN[i], HIGH); pinMode(EN_PIN[i], OUTPUT);
     digitalWrite(EN_PIN[i], HIGH);   // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücü anlık açılır)
   }
-  pinMode(JOY_SW, INPUT_PULLUP);
   pinMode(ESTOP_PIN, INPUT_PULLUP);
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
   grip_hw::begin();                                                      // gripper'sız derlemede boş
   j4_hw::begin();                                                        // J4'süz derlemede boş
   analogReadResolution(12);
-  joyCenter = analogRead(JOY_Y);
 
   engine.init();
   for (int i = 0; i < 3; i++) {
@@ -804,7 +781,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.12" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, joystick/JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.13" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -819,7 +796,6 @@ void loop() {
   // (lastHbMs > now). İşaretsiz fark o zaman ~4e9'a taşar ve bekçi yersiz FAULT_COMM_TIMEOUT verirdi (fw0.7).
   if (hbSeen && !latched() && (int32_t)(millis() - lastHbMs) > (int32_t)HB_TIMEOUT_MS) triggerCommFault();
 
-  if (!latched()) joystickService(now);
   jogService(now);
   trajService();
   diagService(now);
