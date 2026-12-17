@@ -34,6 +34,8 @@ def fake_fetch(version="1.9.0", tag="v1.9.0", with_manifest=True, sha=None, call
     def fetch(url, timeout=0):
         if calls is not None:
             calls.append(url)
+        if url.startswith(updater.RELEASES_PAGE) and not with_manifest:   # doğrudan adreste latest.json yok
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
         if url.endswith("latest.json"):
             return json.dumps(man).encode()
         if url.startswith("https://api.github.com"):
@@ -346,3 +348,77 @@ def test_uptodate_message_names_remote_version(app, win):          # noqa: F811
     win.updates.channel = "dev"
     win._update_uptodate()
     assert "v1.10.1.21" in win.settings.lbl_update.text()
+
+
+# ------------------------------------------------------------------ GitHub sınırı (403 rate limit)
+def _limited(url, reset=None):
+    hdr = {"X-RateLimit-Remaining": "0"}
+    if reset is not None:
+        hdr["X-RateLimit-Reset"] = str(reset)
+    return urllib.error.HTTPError(url, 403, "rate limit exceeded", hdr, None)
+
+
+def test_public_check_reads_manifest_without_api():
+    """Anahtarsız API saatte 60 istekle sınırlı: herkese açık depoda API'ye hiç gidilmez."""
+    calls = []
+    info = check("dev", "1.7.0", fake_fetch(calls=calls))
+    assert info is not None and info.version == "1.9.0" and info.sha256[SETUP] == PKG_SHA
+    assert calls == [f"{updater.RELEASES_PAGE}/download/dev/latest.json"]
+    assert info.setup_url == f"{updater.RELEASES_PAGE}/download/dev/{SETUP}"
+    assert info.exe_url == f"{updater.RELEASES_PAGE}/download/dev/{EXE}"
+
+
+def test_stable_direct_url_uses_latest_download():
+    calls = []
+    info = check("stable", "1.7.0", fake_fetch(calls=calls))
+    assert calls == [f"{updater.RELEASES_PAGE}/latest/download/latest.json"]
+    assert info.setup_url.endswith(f"/latest/download/{SETUP}")
+
+
+def test_private_repo_still_uses_api_with_token():
+    calls = []
+    fetch = fake_fetch(calls=calls)
+    fetch.token = "github_pat_x"
+    check("dev", "1.7.0", fetch)
+    assert calls[0].startswith("https://api.github.com")
+
+
+def test_rate_limit_is_deferred_not_error():
+    """Ekrandaki 'HTTP Error 403: rate limit exceeded' kırmızı hata olmasın: zamanı gelince yeniden denenir."""
+    def fetch(url, timeout=0):
+        if url.startswith(updater.RELEASES_PAGE):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise _limited(url, reset=2_000_000_000)
+    with pytest.raises(updater.RateLimited) as ei:
+        check("dev", "1.7.0", fetch)
+    assert ei.value.retry_at >= 2_000_000_000
+    assert isinstance(ei.value, UpdateError)                   # eski çağıranlar yine yakalar
+
+
+def test_rate_limit_retry_time():
+    now = 1000.0
+    assert updater.rate_limit_retry_at(_limited("u", reset=1600), now) == 1605.0
+    assert updater.rate_limit_retry_at(_limited("u"), now) == now + updater.RATE_LIMIT_WAIT_S
+    e429 = urllib.error.HTTPError("u", 429, "Too Many", {"Retry-After": "30"}, None)
+    assert updater.rate_limit_retry_at(e429, now) == 1030.0
+    denied = urllib.error.HTTPError("u", 403, "Forbidden", {"X-RateLimit-Remaining": "59"}, None)
+    assert updater.rate_limit_retry_at(denied, now) is None   # gerçek erişim reddi sınır sayılmaz
+    assert updater.rate_limit_retry_at(urllib.error.HTTPError("u", 404, "x", {}, None), now) is None
+
+
+def test_service_waits_until_limit_resets():
+    def fetch(url, timeout=0):
+        if url.startswith(updater.RELEASES_PAGE):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        raise _limited(url)
+    svc = UpdateService(channel="dev", current="1.7.0", fetch=fetch)
+    got = {"deferred": [], "failed": []}
+    svc.deferred.connect(lambda m: got["deferred"].append(m))
+    svc.failed.connect(lambda m: got["failed"].append(m))
+    svc._do_check()
+    assert got["deferred"] and not got["failed"]
+    assert svc.retry_at > 0
+    assert svc.check_async(manual=False) is False             # otomatik kontrol sınır bitene kadar beklemede
+    svc._fetch = fake_fetch()
+    svc._do_check()                                           # elle kontrol her zaman dener
+    assert svc.retry_at == 0.0

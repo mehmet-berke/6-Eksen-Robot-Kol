@@ -29,6 +29,11 @@ from .config import VERSION
 GITHUB_REPO = "mehmet-berke/6-Eksen-Robot-Kol"
 API_BASE = f"https://api.github.com/repos/{GITHUB_REPO}"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases"
+# Herkese açık depoda yayın bilgisi API yerine doğrudan indirme adresinden okunur: anahtarsız API
+# saatte 60 istekle sınırlı (aynı internet çıkışını paylaşan herkes için ortak, ör. yurt/okul ağı)
+# ve dolunca "HTTP Error 403: rate limit exceeded" veriyordu. İndirme adresinin bu sınırı yok.
+DIRECT_LATEST = f"{RELEASES_PAGE}/latest/download"
+RATE_LIMIT_WAIT_S = 15 * 60          # sınır bitiş saati bilinmiyorsa bu kadar sonra yeniden dene
 DEV_TAG = "dev"                       # geliştirme kanalı: main'e her itmede bu yayın tazelenir
 CHANNELS = ("stable", "dev")
 # Varsayılan kanal "dev": Berke main'e giren her değişikliğin anında gelmesini istiyor.
@@ -45,6 +50,36 @@ MAX_DOWNLOAD_MB = 200
 
 class UpdateError(Exception):
     pass
+
+
+class RateLimited(UpdateError):
+    """GitHub geçici sınırı: hata değil, retry_at (epoch saniye) sonra yeniden denenir."""
+
+    def __init__(self, retry_at: float):
+        self.retry_at = float(retry_at)
+        super().__init__("GitHub geçici istek sınırı doldu; "
+                         f"{time.strftime('%H:%M', time.localtime(self.retry_at))} civarı yeniden denenecek")
+
+
+def rate_limit_retry_at(e: Exception, now: float | None = None) -> float | None:
+    """403/429 bir sınır yanıtıysa yeniden deneme zamanı, değilse None."""
+    now = time.time() if now is None else now
+    code = getattr(e, "code", None)
+    if code not in (403, 429):
+        return None
+    headers = getattr(e, "headers", None) or {}
+    get = headers.get if hasattr(headers, "get") else (lambda k, d=None: d)
+    remaining, reset, after = get("X-RateLimit-Remaining"), get("X-RateLimit-Reset"), get("Retry-After")
+    if code == 403 and remaining != "0" and not after and "rate limit" not in str(e).lower():
+        return None                                               # gerçek erişim reddi
+    try:
+        if after:
+            return now + max(1.0, float(after))
+        if reset:
+            return max(now + 1.0, float(reset)) + 5.0
+    except ValueError:
+        pass
+    return now + RATE_LIMIT_WAIT_S
 
 
 @dataclass(frozen=True)
@@ -157,6 +192,26 @@ def release_url(channel: str) -> str:
     return f"{API_BASE}/releases/latest"
 
 
+def direct_base(channel: str) -> str:
+    """API'siz indirme adresinin kökü: dev etiketi ya da en son kararlı yayın."""
+    return f"{RELEASES_PAGE}/download/{DEV_TAG}" if channel == "dev" else DIRECT_LATEST
+
+
+def fetch_direct(channel: str, fetch=http_get) -> UpdateInfo:
+    """latest.json'ı API'ye uğramadan indirme adresinden okur (sınırsız). Olmazsa hata fırlatır."""
+    base = direct_base(channel)
+    man = json.loads(fetch(f"{base}/{MANIFEST_NAME}").decode("utf-8"))
+    version = str(man.get("version") or "").lstrip("vV")
+    sha = {str(k): str(v).lower() for k, v in (man.get("sha256") or {}).items()}
+    setup_name = next((n for n in sha if SETUP_RE.match(n)), "")
+    if not version or not setup_name:
+        raise UpdateError("latest.json eksik (sürüm ya da kurulum dosyası yok)")
+    return UpdateInfo(version=version, tag=DEV_TAG if channel == "dev" else "", channel=channel,
+                      setup_url=f"{base}/{setup_name}",
+                      exe_url=f"{base}/{EXE_NAME}" if EXE_NAME in sha else "", sha256=sha,
+                      setup_name=setup_name, exe_name=EXE_NAME if EXE_NAME in sha else "")
+
+
 def asset_url(asset: dict, private: bool = False) -> str:
     """Özel depoda tarayıcı bağlantısı anahtarla çalışmaz: API varlık adresi kullanılır."""
     if private and asset.get("url"):
@@ -208,12 +263,21 @@ def fetch_release(channel: str = DEFAULT_CHANNEL, fetch=http_get) -> UpdateInfo:
     if channel not in CHANNELS:
         raise UpdateError(f"bilinmeyen kanal: {channel}")
     private = bool(getattr(fetch, "token", ""))
+    direct_err = ""
+    if not private:
+        try:
+            return fetch_direct(channel, fetch)
+        except Exception as e:                                    # yayın yenileniyor, depo özel, ağ: API'ye düş
+            direct_err = f"{type(e).__name__}: {e}"
     try:
         rel = json.loads(fetch(release_url(channel)).decode("utf-8"))
     except UpdateError:
         raise
     except Exception as e:                                        # ağ, JSON, 401/404
         code = _http_code(e)
+        retry_at = rate_limit_retry_at(e)
+        if retry_at is not None:
+            raise RateLimited(retry_at) from e
         if code in (401, 403) and private:
             raise UpdateError("erişim anahtarı geçersiz ya da süresi dolmuş — Ayarlar > Güncellemeler'den "
                               "yenisini girin") from e
@@ -226,7 +290,8 @@ def fetch_release(channel: str = DEFAULT_CHANNEL, fetch=http_get) -> UpdateInfo:
         if code == 404:
             raise UpdateError("yayın bulunamadı: anahtarın bu depoyu okuma izni (Contents: Read) "
                               "olduğundan emin olun") from e
-        raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e})") from e
+        raise UpdateError(f"yayın bilgisi okunamadı ({type(e).__name__}: {e}"
+                          + (f"; doğrudan adres: {direct_err}" if direct_err else "") + ")") from e
     manifest, man_err = None, ""
     for a in rel.get("assets") or []:
         url = asset_url(a, private)
@@ -396,6 +461,7 @@ class UpdateService(QObject):
     progress = Signal(int)
     ready = Signal(str)               # indirilen dosyanın yolu
     failed = Signal(str)
+    deferred = Signal(str)            # GitHub sınırı: hata değil, sonra yeniden denenecek
 
     def __init__(self, channel: str = DEFAULT_CHANNEL, current: str = VERSION, fetch=http_get,
                  dest_dir: str = "", parent=None):
@@ -408,6 +474,7 @@ class UpdateService(QObject):
         self.last_check = 0.0
         self.last_error = ""
         self.remote_version = ""          # son kontrolde yayında görülen sürüm ("güncel" mesajında gösterilir)
+        self.retry_at = 0.0               # GitHub sınırı dolduysa otomatik kontrol bu zamana kadar bekler
         self._busy = False
         self._threads: list[threading.Thread] = []
 
@@ -433,7 +500,9 @@ class UpdateService(QObject):
         t.start()
         return True
 
-    def check_async(self) -> bool:
+    def check_async(self, manual: bool = True) -> bool:
+        if not manual and time.time() < self.retry_at:
+            return False                                           # sınır bitmeden GitHub'ı yorma
         return self._start(self._do_check)
 
     def download_async(self, kind: str = "") -> bool:
@@ -456,10 +525,14 @@ class UpdateService(QObject):
             self.last_check = time.time()
             self.last_error = ""
             self.info = info
+            self.retry_at = 0.0
             if info is None:
                 self.uptodate.emit()
             else:
                 self.found.emit(info)
+        except RateLimited as e:
+            self.retry_at = e.retry_at
+            self.deferred.emit(str(e))
         except UpdateError as e:
             self.last_error = str(e)
             self.failed.emit(str(e))
