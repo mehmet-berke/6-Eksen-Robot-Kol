@@ -216,3 +216,9 @@ def test_cleanup_runs_after_app_closed(iss):
     code = _code(iss)
     body = code[code.index("function PrepareToInstall"):]
     assert body.index("CloseRunningApp()") < body.index("CleanOldVersions()")
+
+
+def test_downloaded_updates_cleaned_before_app_is_closed(iss):
+    """Eski sürüm kapanırken indirdiği (belki daha eski) paketi başlatmasın: önce sil, sonra kapat."""
+    body = iss.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+    assert body.index("CleanDownloadedUpdates") < body.index("CloseRunningApp")

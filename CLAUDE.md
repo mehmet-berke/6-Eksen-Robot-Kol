@@ -966,6 +966,8 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 - Kurulum, açık uygulamayı kendisi kapatır. Windows'un Restart Manager'ı tek dosya exe'yi kapatamıyordu: "uygulamalar kapatılamadı" uyarısı, sonra "kod 5" (erişim reddedildi). Artık önce uygulamanın kapanması beklenir, sonra kapat isteği gönderilir, olmazsa sorularak zorla kapatılır. Uygulama içinden güncellemede kurulum bitince uygulama yeniden açılır (`/RELAUNCH=1`).
 - Kurulum eski sürümleri ve gereksiz dosyaları siler: `%APPDATA%\RobotHMI\updates` içindeki indirilmiş eski paketler, Indirilenler'deki `RobotHMI-Setup-*.exe`, `RobotHMI.exe`, `RobotHMI (n).exe`, kurulum klasöründeki `*.old`/`*.part`/`robothmi_update.cmd`, `%TEMP%` içinde eski sürümlerin bıraktığı açılmış kopyalar (`_MEI*`, yalnızca içinde `robot_hmi\assets` olanlar ve kullanımda olmayanlar). **Ayarlar, kalibrasyon, programlar ve kayıtlar silinmez.**
 - Kurulum elle açılmışken uygulama kapanışta ikinci bir kurulum başlatmaz (`SetupMutex`).
+- Firmware yüklenirken Güncelle düğmesi kurulumu başlatmaz (kurulum gerekirse uygulamayı zorla kapatır; yarıda kalan yükleme ESP32'yi boş bırakırdı).
+- İndirilmiş güncellemeler uygulama kapatılmadan önce silinir: eski sürümler kapanırken indirdikleri (belki daha eski) paketi başlatıp sürümü geri düşürmesin. Ayrıntı: `docs/regression/2026-12-17-kurulum-uygulamayi-kapat-regression-analysis.md`.
 - CI'da yeni "Kurulum denemesi (Windows)" işi: gerçek paketi kurar, temizliği ve uygulama açıkken güncellemeyi dener.
 
 **HMI v1.11.0 — 17 Aralık 2026**

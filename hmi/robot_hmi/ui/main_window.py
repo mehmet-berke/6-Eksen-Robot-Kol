@@ -240,6 +240,9 @@ class MainWindow(QMainWindow):
     def update_blocker(self) -> str:
         """Kurulum neden yapılamaz? Boş metin = yapılabilir."""
         s = self.store.snapshot()
+        if self.settings.fw_card.busy:
+            # kurulum uygulamayı kapatır (gerekirse zorla): yarıda kalan yükleme ESP32'yi boş bırakır
+            return "firmware yükleniyor"
         if self.ctl.runner.active:
             return "program çalışıyor"
         if s.connected:

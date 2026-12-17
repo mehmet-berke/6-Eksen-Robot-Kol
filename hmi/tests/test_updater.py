@@ -226,6 +226,19 @@ def test_install_blocked_while_connected_or_running(app, win):         # noqa: F
     assert w.update_ready_path                                         # hâlâ kurulmadı
 
 
+def test_install_blocked_while_flashing_firmware(app, win):           # noqa: F811
+    """Kurulum uygulamayı gerekirse zorla kapatır: yarıda kalan yükleme ESP32'yi boş bırakırdı."""
+    w = win
+    w.settings.fw_card._busy = True
+    try:
+        assert "firmware" in w.update_blocker()
+        w.update_ready_path = "C:\\tmp\\RobotHMI-Setup-1.9.0.exe"
+        w._update_clicked()
+        assert w.update_ready_path and not getattr(w, "_updating", False)
+    finally:
+        w.settings.fw_card._busy = False
+
+
 def test_default_channel_is_dev():
     """Berke anlık güncelleme istiyor: varsayılan kanal main'i izleyen 'dev'."""
     from robot_hmi.updater import DEFAULT_CHANNEL

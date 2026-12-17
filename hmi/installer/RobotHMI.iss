@@ -64,9 +64,9 @@ tr.RemoveData=Kaydedilmis programlari, ayarlari ve kayitlari da sil%n%n%1%n%nHay
 en.RunMock=Start with the MOCK simulator (no robot needed)
 en.LaunchApp=Launch {#AppName}
 en.KeepDataTitle=Settings and programs
-tr.ForceClose={#AppName} 20 saniyede kapanmadi.%n%nZorla kapatilsin mi? Kaydedilmemis program degisiklikleri kaybolur.
+tr.ForceClose={#AppName} 20 saniyede kapanmadi.%n%nZorla kapatilsin mi? Kaydedilmemis program degisiklikleri kaybolur; firmware yukleniyorsa ESP32 bos kalabilir.
 tr.StillRunning={#AppName} hala acik. Uygulamayi kapatip (gerekirse Gorev Yoneticisi'nden RobotHMI.exe'yi sonlandirip) kurulumu yeniden baslatin.
-en.ForceClose={#AppName} did not close within 20 seconds.%n%nForce it to close? Unsaved program changes will be lost.
+en.ForceClose={#AppName} did not close within 20 seconds.%n%nForce it to close? Unsaved program changes will be lost; a firmware upload in progress may leave the ESP32 blank.
 en.StillRunning={#AppName} is still running. Close it (end RobotHMI.exe in Task Manager if needed) and run Setup again.
 en.RemoveData=Also delete saved programs, settings and recordings%n%n%1%n%nChoose No to keep them for a future install.
 
@@ -229,14 +229,23 @@ begin
     Result := ExpandConstant('{%USERPROFILE}') + '\Downloads';
 end;
 
-procedure CleanOldVersions();
+// Uygulamanin indirdigi guncellemeler (bu kurulum oradan calisiyorsa kendisi atlanir).
+// Uygulama KAPATILMADAN ONCE silinir: eski surumler (1.11.0 ve oncesi) kapanirken indirilmis
+// paketi kendileri baslatiyordu; o paket daha eskiyse bu kurulumla ayni anda calisip surumu geri dusururdu.
+procedure CleanDownloadedUpdates();
 var
-  Updates, Dl: String;
+  Updates: String;
 begin
-  // 1) Uygulamanin indirdigi guncellemeler (bu kurulum oradan calisiyorsa kendisi atlanir)
   Updates := ExpandConstant('{userappdata}\RobotHMI\updates');
   if DirExists(Updates) then
     DeleteMatching(Updates, '*');
+end;
+
+procedure CleanOldVersions();
+var
+  Dl: String;
+begin
+  CleanDownloadedUpdates();     // uygulama kapanirken yeniden indirmis olabilir
   // 2) Kurulum klasorundeki eski artiklar (tasinabilir exe takasindan kalanlar)
   DeleteMatching(ExpandConstant('{app}'), '*.old');
   DeleteMatching(ExpandConstant('{app}'), '*.part');
@@ -256,6 +265,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  CleanDownloadedUpdates();
   if not CloseRunningApp() then
   begin
     Result := CustomMessage('StillRunning');
