@@ -126,8 +126,8 @@ def test_full_workflow_jog_estop_clear(app, win):
     assert w.alarmbar.isVisible() and not w.control.rows[0].plus.isEnabled()
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
     assert pump(app, 2, lambda: not s().alarms and s().fsm == "READY")
-    pump(app, 0.1)
-    assert not w.alarmbar.isVisible()
+    # Bant ekran tazelemesinde (10 Hz) kapanır; yüklü CI'da sabit 0.1 s yetmeyebiliyordu.
+    assert pump(app, 1, lambda: not w.alarmbar.isVisible())
 
 
 def test_space_in_text_field_is_not_estop(app, win):
