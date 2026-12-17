@@ -452,6 +452,7 @@ JOINT_GLYPHS = {
     "J1": ("↺", "↻", "Saat yönünün tersine", "Saat yönünde"),
     "J2": ("↓", "↑", "Omuz aşağı", "Omuz yukarı"),
     "J3": ("↓", "↑", "Dirsek aşağı", "Dirsek yukarı"),
+    "J4": ("↺", "↻", "Bilek saat yönünün tersine", "Bilek saat yönünde"),
 }
 CART_GLYPHS = {
     "X": ("←", "→", "X eksi (geri)", "X artı (ileri)"),
@@ -484,18 +485,32 @@ class JointRow(_JogRowBase):
         self.bar = LimitBar(joint.min_deg, joint.max_deg)
         mid.addWidget(self.bar)
         rng = QHBoxLayout()
-        rng.addWidget(label(f"{joint.min_deg:+.0f}°", FAINT))
+        self.lo_lbl = label(f"{joint.min_deg:+.0f}°", FAINT)
+        rng.addWidget(self.lo_lbl)
         rng.addStretch(1)
         self.limit_note = label("", WARNTEXT)
         rng.addWidget(self.limit_note)
         rng.addStretch(1)
-        rng.addWidget(label(f"{joint.max_deg:+.0f}°", FAINT))
+        self.hi_lbl = label(f"{joint.max_deg:+.0f}°", FAINT)
+        rng.addWidget(self.hi_lbl)
         mid.addLayout(rng)
         self.lay.addLayout(mid, 1)
         self.lay.addWidget(self.plus)
         self._last_txt = None
 
-    def set_angle(self, deg: Optional[float], homed: bool, target: Optional[float] = None):
+    def set_range(self, lo: float, hi: float):
+        """Ayarlanabilir sınırlı eklem (J4): aralık çubuğu ve etiketler yeni sınırları izler."""
+        from dataclasses import replace     # yerel: dosya başı içe aktarmaları tasarım dalıyla çakışmasın
+        if (lo, hi) == (self.joint.min_deg, self.joint.max_deg):
+            return
+        self.joint = replace(self.joint, min_deg=lo, max_deg=hi)
+        self.bar.lo, self.bar.hi = lo, hi
+        self.bar.update()
+        self.lo_lbl.setText(f"{lo:+.0f}°")
+        self.hi_lbl.setText(f"{hi:+.0f}°")
+
+    def set_angle(self, deg: Optional[float], homed: bool, target: Optional[float] = None,
+                  note: str = ""):
         txt = "—" if deg is None else f"{deg:+.2f}°"
         if txt != self._last_txt:
             self._last_txt = txt
@@ -505,7 +520,7 @@ class JointRow(_JogRowBase):
             warn = deg <= self.joint.min_deg + 0.5 or deg >= self.joint.max_deg - 0.5
         set_role(self.readout, "readout_warn" if warn else (READOUT if homed else "readout_dim"))
         # Yalnız renkle anlatmak yeterli değil: limitte metin de çıkar.
-        note = "⚠ limitte" if warn else ""
+        note = "⚠ limitte" if warn else note
         if self.limit_note.text() != note:
             self.limit_note.setText(note)
         self.bar.set(deg, target, warn)

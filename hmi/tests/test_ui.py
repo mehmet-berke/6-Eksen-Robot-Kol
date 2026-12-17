@@ -623,9 +623,6 @@ def test_gripper_card_drives_mock_gripper(app, win):
     assert s().gripper == held and "°" in w.control.grip_state.text()
     QTest.mouseClick(w.control.btn_grip_close, Qt.LeftButton)
     assert pump(app, 4, lambda: s().gripper == 0 and s().grip_state == "H")
-    assert pump(app, 1, lambda: w.control.grip_slider.value() == 0)
-    w.control.grip_slider.setValue(40)                                  # klavye/tık adımı hemen gider
-    assert pump(app, 3, lambda: s().gripper == 40 and s().grip_state == "H")
     key(w, Qt.Key_Escape)                                               # E-STOP: gripper tutar, Bırak açık
     assert pump(app, 2, lambda: s().fsm == "ESTOP")
     pump(app, 0.1)
@@ -634,6 +631,24 @@ def test_gripper_card_drives_mock_gripper(app, win):
     assert pump(app, 2, lambda: s().grip_state == "R")
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
     assert pump(app, 2, lambda: s().fsm == "READY")
+
+
+def test_gripper_buttons_same_size_no_slider(app, win):
+    """Gripper kartı: kaydırıcı yok, dört düğme (Aç · Tut · Kapat · Bırak) tek sırada ve aynı boyda."""
+    from PySide6.QtWidgets import QSlider
+    w = win
+    bring_up(app, w)
+    card = w.control.grip_card
+    assert pump(app, 2, lambda: card.isVisible())
+    pump(app, 0.1)
+    assert not card.findChildren(QSlider)
+    btns = w.control.grip_buttons
+    assert [b.text() for b in btns] == ["Aç", "Tut", "Kapat", "Bırak"]
+    sizes = [(b.width(), b.height()) for b in btns]
+    assert max(b.width() for b in btns) - min(b.width() for b in btns) <= 1, sizes
+    assert len({b.height() for b in btns}) == 1, sizes
+    assert len({b.y() for b in btns}) == 1                              # tek sıra
+    assert not any(sl.isVisible() for sl in w.control.findChildren(QSlider))  # Kontrol'de kaydırıcı yok
 
 
 def test_gripper_card_hidden_without_gripper(app, win, monkeypatch):
@@ -697,23 +712,38 @@ def test_settings_gripper_calibration_saved(app, win):
 
 
 # ------------------------------------------------------------------ J4 bilek (fw0.12)
-def test_j4_card_drives_mock_j4(app, win):
+def test_j4_jog_row_drives_mock_j4(app, win):
+    """J4, Jog kartında J1–J3 gibi bir satır: basılı tut, adım, J4 0°, J4 bırak."""
     w = win
     s = w.store.snapshot
-    card = w.control.j4_card
-    assert not card.isVisible()
+    c = w.control
+    row = c.j4_row
+    assert not row.isVisible()
+    assert not hasattr(c, "j4_card") and not hasattr(c, "j4_slider")     # ayrı J4 kartı ve kaydırıcı yok
     bring_up(app, w)
     w.speed.setValue(100)
-    assert pump(app, 2, lambda: s().has_j4 and card.isVisible()), "MOCK J4'ü kart göstermedi"
+    assert pump(app, 2, lambda: s().has_j4 and row.isVisible()), "MOCK J4'ü Jog satırında göstermedi"
+    assert c.rows[-1].y() < row.y()                                     # J3'ün altında
     assert s().j4 is None and s().j4_state == "R"                       # açılışta serbest
-    assert (w.control.j4_slider.minimum(), w.control.j4_slider.maximum()) == (-90, 90)
-    assert not w.control.btn_j4_plus.isEnabled()                        # konum bilinmeden jog yok
-    w.control.j4_slider.setValue(30)                                    # klavye/tık adımı hemen gider
+    assert (row.joint.min_deg, row.joint.max_deg) == (-90, 90)
+    assert row.readout.text() == "—" and "serbest" in row.limit_note.text()
+    assert not row.plus.isEnabled()                                     # konum bilinmeden jog yok
+    QTest.mouseClick(c.btn_j4_zero, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().j4 == 0 and s().j4_state == "H")
+    c.jog_mode.group.button(3).click()                                  # 5° adım
+    assert pump(app, 2, lambda: row.plus.isEnabled())
+    QTest.mouseClick(row.plus, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().j4 == 5 and s().j4_state == "H")
+    assert pump(app, 1, lambda: row.readout.text() == "+5.00°")
+    QTest.mouseClick(row.minus, Qt.LeftButton)
+    QTest.mouseClick(row.minus, Qt.LeftButton)
+    assert pump(app, 4, lambda: s().j4 == -5 and s().j4_state == "H")
+    c.jog_mode.group.button(0).click()                                  # basılı tut
+    w.ctl.j4_move(30)
     assert pump(app, 3, lambda: s().j4 == 30 and s().j4_state == "H")
-    assert pump(app, 2, lambda: w.control.btn_j4_plus.isEnabled())
-    QTest.mousePress(w.control.btn_j4_plus, Qt.LeftButton)               # basılı tut: artı yönde döner
+    QTest.mousePress(row.plus, Qt.LeftButton)                           # basılı tut: artı yönde döner
     pump(app, 0.6)
-    QTest.mouseRelease(w.control.btn_j4_plus, Qt.LeftButton)
+    QTest.mouseRelease(row.plus, Qt.LeftButton)
     assert pump(app, 2, lambda: s().j4_state == "H")
     held = s().j4
     assert 30 < held <= 90
@@ -721,8 +751,7 @@ def test_j4_card_drives_mock_j4(app, win):
     assert s().j4 == held                                               # dead-man: bırakınca durdu
     QTest.mouseClick(w.control.btn_j4_zero, Qt.LeftButton)
     assert pump(app, 4, lambda: s().j4 == 0 and s().j4_state == "H")
-    assert pump(app, 1, lambda: w.control.j4_slider.value() == 0)
-    w.control.j4_slider.setValue(-45)
+    w.ctl.j4_move(-45)
     pump(app, 0.2)
     key(w, Qt.Key_Escape)                                               # E-STOP: J4 bulunduğu açıda tutar
     assert pump(app, 2, lambda: s().fsm == "ESTOP")
@@ -730,11 +759,16 @@ def test_j4_card_drives_mock_j4(app, win):
     frozen = s().j4
     pump(app, 0.4)
     assert s().j4 == frozen and s().j4_state == "H"
-    assert not w.control.j4_slider.isEnabled() and w.control.btn_j4_off.isEnabled()
+    assert not row.plus.isEnabled() and not w.control.btn_j4_zero.isEnabled()
+    assert w.control.btn_j4_off.isEnabled()
     QTest.mouseClick(w.control.btn_j4_off, Qt.LeftButton)
     assert pump(app, 2, lambda: s().j4_state == "R" and s().j4 is None)
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
     assert pump(app, 2, lambda: s().fsm == "READY")
+    c.jog_frame.group.button(1).click()                                 # XYZ çerçevesinde J4 satırı yok
+    assert pump(app, 1, lambda: not row.isVisible())
+    c.jog_frame.group.button(0).click()
+    assert pump(app, 1, lambda: row.isVisible())
 
 
 def test_j4_card_hidden_without_j4(app, win, monkeypatch):
@@ -750,7 +784,7 @@ def test_j4_card_hidden_without_j4(app, win, monkeypatch):
     bring_up(app, w)
     pump(app, 0.3)
     assert w.store.snapshot().has_gripper and not w.store.snapshot().has_j4
-    assert not w.control.j4_card.isVisible()
+    assert not w.control.j4_row.isVisible() and not w.control.j4_bar.isVisible()
     assert not w.ctl.j4_move(10).ok
 
 
@@ -770,7 +804,9 @@ def test_settings_j4_calibration_saved(app, win):
     m = w.mock_transport()
     assert m is not None and pump(app, 2, lambda: m._j4_center == 1520)
     w._goto(0)
-    assert pump(app, 2, lambda: (w.control.j4_slider.minimum(), w.control.j4_slider.maximum()) == (-60, 75))
+    row = w.control.j4_row
+    assert pump(app, 2, lambda: (row.joint.min_deg, row.joint.max_deg) == (-60, 75))
+    assert (row.lo_lbl.text(), row.hi_lbl.text()) == ("-60°", "+75°")
     assert not w.ctl.j4_move(80).ok                                     # yeni sınırın dışı
     st.sp_j4_center.setValue(1500)
     st.sp_j4_min.setValue(-90)
@@ -808,7 +844,7 @@ def test_viewer_tool_follows_j4_and_gripper(app, win):
     bring_up(app, w)
     w.speed.setValue(100)
     assert pump(app, 2, lambda: s().has_j4)
-    w.control.j4_slider.setValue(60)
+    w.ctl.j4_move(60)
     assert pump(app, 3, lambda: s().j4 == 60)
     v = w.control.viewer
     assert pump(app, 2, lambda: abs(v._j4 - 60) < 1e-6)

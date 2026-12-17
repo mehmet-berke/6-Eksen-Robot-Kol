@@ -4,9 +4,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 > **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
 
-## Kaldığımız yer (16 Aralık 2026)
+## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.0, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında J4 kartı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.10.1, firmware fw0.12, 563 test geçiyor (CI). **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, 3B görünümde J4 yuvası ve sade gripper, uç (TCP) `Montaj1.STEP`'ten 333.5 mm.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: Kontrol sayfası J4 ve gripper düzeni (HMI v1.10.1)**
+- [x] Kullanıcı isteği: mavi kaydırıcılar kaldırıldı; J4 ayrı kart yerine **Jog kartında J1–J3 gibi bir satır** (↺/↻, basılı tut ve 0.1°/1°/5° adım, aralık çubuğu Ayarlar'daki sınırı izler). Altında durum satırı ile **J4 0°** ve **J4 bırak**. XYZ çerçevesinde J4 satırı gizli.
+- [x] Gripper kartı: kaydırıcı kalktı; **Aç · Tut · Kapat · Bırak** tek sırada, dördü aynı boyda. Açıklık ve durum başlıkta.
+- [x] Arayüz testleri güncellendi; yeni test: gripper düğmeleri aynı boyda, kaydırıcı yok; J4 adım jog'u.
 
 **11 Aralık 2026**
 - [x] Repo yapısı, montaj STEP dosyası ve STEP analizi (eksenler, link boyları, tork tahmini).
@@ -137,7 +142,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] `l3` 190 → **333.5 mm**: J3 ekseninden J4 kaplin ucuna 256.5 mm (montaj) + gripper tabanı 42 + çene 35 mm (kullanıcının ölçüleri). Montajda ~28 mm yanal kaçıklık var; varsayılan 0 bırakıldı, kalibrasyonla ölçülecek.
 - [x] Firmware: `j4.h` (LEDC kanal 1, 50 Hz), `J4`, `J4OFF`, `J4CAL`, `JOG 4`; hız sınırı 60 °/s (hız çarpanıyla); STOP/E-STOP/`EN 0`/HB kaybı J4'ü bulunduğu açıda tutar; açılışta serbest. Telemetriye iki alan. Varsayılan firmware değişmedi (`ERR NO_J4`).
 - [x] `esp32dev-gripper` profili artık J4'ü de sürer: "Bilek ve gripper (J4 GPIO16, gripper GPIO22)".
-- [x] HMI: Kontrol'de **J4 · Bilek** kartı (kaydırıcı, −/+ jog, 0°, Bırak), Ayarlar'da J4 kartı (orta darbe µs, min/max), 3B görünümde J4 yuvası ve **sade gripper** (taban 50×32×42, iki çene 35×15×5 mm; açıklık telemetriden, J4 açısıyla döner). Gripper'ın gerçek modeli lisans gereği repoya konmadı.
+- [x] HMI: Kontrol'de **J4 · Bilek** kartı (kaydırıcı, −/+ jog, 0°, Bırak; v1.10.1'de Jog kartına satır olarak taşındı), Ayarlar'da J4 kartı (orta darbe µs, min/max), 3B görünümde J4 yuvası ve **sade gripper** (taban 50×32×42, iki çene 35×15×5 mm; açıklık telemetriden, J4 açısıyla döner). Gripper'ın gerçek modeli lisans gereği repoya konmadı.
 - [x] Uç 143.5 mm uzadığı için tork tahmini arttı (link kütlesi 0 ile): kol yatayken J2 ≈ 2.9 N·m, **J3 ≈ 1.27 N·m** (önce 0.72).
 - [x] Program'a **J4 adımı** (Program > Bilek J4; dosya şeması v4), süre tahmini ve önizleme J4'ü sayar.
 - [x] 46 yeni test (`test_j4.py`): üç derleme varyantı, MOCK ↔ firmware sözleşmesi, hız sınırı, dead-man jog, duruşta tutma, kalibrasyon doğrulaması, TCP boyu ve IK, program adımı; gerçek firmware koduyla al-çevir-bırak programı ve J4 adımında E-STOP. 5 arayüz testi (`test_ui.py`): J4 kartı, Ayarlar, Program adımı, 3B takım.
@@ -152,7 +157,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Kullanıcı isteği: "gripper mekanizması gelince uygulamaya onu da ekliycez, tüm temelleri at". Donanım yok; seçilen varsayılan **hobi servo (PWM)**, sinyal **GPIO22** (boşta, strapping değil).
 - [x] Firmware: `gripper.h` sürücü katmanı (`GRIPPER_TYPE`: `NONE`/`SERVO`; `STEPPER` yeri ayrıldı, seçilirse derleme durur). Komutlar `GRIP`, `GRIPOFF`, `GRIPCAL`; hız sınırı 100 %/s; STOP/E-STOP/`EN 0`/heartbeat kaybı gripper'ı **bulunduğu yerde dondurur** (nesne düşmez). Telemetriye iki alan eklenir.
 - [x] **Varsayılan firmware değişmedi:** gripper komutları `ERR NO_GRIPPER`, telemetri 9 alan, GPIO22'ye dokunulmaz. Gripper ayrı profilde: `esp32dev-gripper` (Ayarlar > Firmware yükleme kartında "Gripper (servo, GPIO22)").
-- [x] HMI: Kontrol sayfasında **Gripper** kartı (yalnız cihaz gripper bildirirse görünür: kaydırıcı, Kapat/Aç/Bırak), Program'a `GRIPPER` adımı (dosya şeması v3; gripper adımı yoksa v2 yazılır, eski sürümler okur), Ayarlar'da servo darbe ayarı (µs), MOCK'ta gripper ve J4 var.
+- [x] HMI: Kontrol sayfasında **Gripper** kartı (yalnız cihaz gripper bildirirse görünür: Aç/Tut/Kapat/Bırak; v1.10.1'de kaydırıcı kaldırıldı), Program'a `GRIPPER` adımı (dosya şeması v3; gripper adımı yoksa v2 yazılır, eski sürümler okur), Ayarlar'da servo darbe ayarı (µs), MOCK'ta gripper ve J4 var.
 - [x] Program düzenleyicide geri al artık köşe yuvarlatmasını (`blend`) silmiyor (`_clone` hatası).
 - [x] 46 yeni test (`test_gripper.py` ve arayüz): iki derlemenin davranışı, MOCK ↔ firmware sözleşmesi, gerçek firmware koduyla al-bırak programı.
 
@@ -689,8 +694,8 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 1. Servo beslemesi gripper'la aynı **ayrı 5–6 V regülatörden** (MG996R kalkışta ~2.5 A çekebilir), GND'ler ortak.
 2. Sinyal kablosu **GPIO16**. Başka pin: `-DJ4_PIN=..`.
 3. Bilek ve gripper profilini yükle (yukarıda). Açılışta J4 **serbesttir**; ilk `J4` komutunda servo hedefe kendi hızıyla gider, sonra 60 °/s ile sınırlanır.
-4. Kontrol sayfası > **J4 · Bilek**: kaydırıcı (bırakınca gönderir), −/+ basılı tut jog, **0°**, **Bırak**. Ayarlar > **J4 · Bilek**: orta darbe ve min/max açı; J4 serbestken cihaza gönderilir, kalıcı yapmak için `-DJ4_MIN_DEG=.. -DJ4_MAX_DEG=..`.
-5. Sıfır: kaydırıcıyı 0°'ye al; gripper çeneleri yatay açılmıyorsa Ayarlar'dan orta darbeyi kaydır.
+4. Kontrol sayfası > **Jog** kartında **J4 Bilek** satırı: ↺/↻ basılı tut ya da adım (0.1°/1°/5°), altında **J4 0°** ve **J4 bırak**. Ayarlar > **J4 · Bilek**: orta darbe ve min/max açı; J4 serbestken cihaza gönderilir, kalıcı yapmak için `-DJ4_MIN_DEG=.. -DJ4_MAX_DEG=..`.
+5. Sıfır: **J4 0°**'ye bas; gripper çeneleri yatay açılmıyorsa Ayarlar'dan orta darbeyi kaydır.
 
 **Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı J4'ü bulunduğu açıda **tutar** (yük düşmez). Kilitliyken `J4` reddedilir, `J4OFF` çalışır. Jog dead-man: tik gelmezse durur.
 
@@ -946,6 +951,10 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.10.1 — 17 Aralık 2026**
+- Kontrol: J4, Jog kartında J1–J3 gibi bir satır (basılı tut ve adım); ayrı J4 kartı ve kaydırıcılar kaldırıldı.
+- Gripper kartı: Aç · Tut · Kapat · Bırak tek sırada, aynı boyda.
 
 **HMI v1.10.0 / fw0.12 — 16 Aralık 2026**
 - J4 bilek servosu (MG996R, GPIO16, ±90°): Kontrol ve Ayarlar'da J4 kartı, `J4`/`J4OFF`/`J4CAL`/`JOG 4`, telemetride J4.
