@@ -80,6 +80,15 @@ $new = @(Get-Process -Name RobotHMI -ErrorAction SilentlyContinue | Select-Objec
 Must ($new.Count -ge 1) 'uygulama yeniden açıldı'
 Must (-not ($new | Where-Object { $old -contains $_ })) 'açık olan eski süreç kalmadı'
 
+# --- eski sürümün (1.10.x / 1.11.0) "Güncelle" bayraklarıyla: /CLOSEAPPLICATIONS Restart Manager'ı açar,
+#     yine de kurulum uygulamayı kendisi kapatıp hatasız bitmeli
+$old = @(Get-Process -Name RobotHMI -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+Must ($old.Count -ge 1) 'uygulama hâlâ açık (eski sürüm denemesi)'
+$r = Run-Setup @('/SILENT', '/SUPPRESSMSGBOXES', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', '/NOCANCEL', '/NORESTART')
+Must ($r.Code -eq 0) 'eski sürümün bayraklarıyla kurulum hatasız bitti'
+Must ($r.Log -notmatch 'DeleteFile failed|code 5|kod 5') 'eski sürüm bayraklarıyla dosya kilidi (kod 5) yok'
+Must (-not (Get-Process -Name RobotHMI -ErrorAction SilentlyContinue | Where-Object { $old -contains $_.Id })) 'eski süreç kapatıldı'
+
 # --- toparla
 Stop-Process -Name RobotHMI -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
