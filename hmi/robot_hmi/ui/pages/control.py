@@ -754,6 +754,8 @@ class ControlPage(Page):
         done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
         cur = next((i for i, d in enumerate(done) if not d), None)
         self.setup.setVisible(cur is not None)
+        # Referans/motor yokken Hedefe git zaten kullanılamaz: kısa ekranda yerini 3B'ye bırakır.
+        self.mv_card.setVisible(cur is None or self._density != "compact")
         self.ready_line.setVisible(cur is None)
         if cur is None:
             self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")

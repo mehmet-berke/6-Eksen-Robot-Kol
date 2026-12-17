@@ -122,7 +122,7 @@ class ProgramPage(Page):
         for b in (self.b_up, self.b_down, self.b_del):     # sırala/sil: başlık satırında, ad kutusunun yanında
             left.add_header_widget(b)
         left.body.addLayout(tb)
-        self.table.setMinimumHeight(80)
+        self.table.setMinimumHeight(72)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()

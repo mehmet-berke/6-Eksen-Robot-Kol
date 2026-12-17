@@ -519,6 +519,7 @@ def _on_card_surface(card, wdg, x, y) -> bool:
 
 def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, win):
     w = win
+    w.resize(1600, 1000)            # normal yoğunluk: kısa ekranda kurulum sırasında Hedefe git gizlenir
     w._goto(0)
     pump(app, 0.3)
     c = w.control

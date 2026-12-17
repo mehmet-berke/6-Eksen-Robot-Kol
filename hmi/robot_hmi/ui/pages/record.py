@@ -94,7 +94,7 @@ class RecordPage(Page):
         mid.setSpacing(theme.SPACE_1)
         vc = Card("3B ikiz (kayıttan)")
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=True)
-        self.viewer.setMinimumHeight(160)
+        self.viewer.setMinimumSize(240, 120)
         vc.body.addWidget(self.viewer, 1)
         mid.addWidget(vc, 1)
 

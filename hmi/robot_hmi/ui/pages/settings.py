@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
-                               QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
@@ -316,6 +316,7 @@ class SettingsPage(Page):
                                 "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
         gg = QGridLayout()
         gg.setHorizontalSpacing(14)
+        gg.setColumnStretch(2, 1)
         self.sp_grip_closed = QSpinBox()
         self.sp_grip_open = QSpinBox()
         self.lbl_grip_us = label("", "mono")
@@ -348,6 +349,7 @@ class SettingsPage(Page):
                                 "kablo ya da çarpma varsa daraltın.", "faint", wrap=True))
         jg = QGridLayout()
         jg.setHorizontalSpacing(14)
+        jg.setColumnStretch(2, 1)
         self.sp_j4_center = QSpinBox()
         self.sp_j4_center.setRange(J4_CENTER_MIN, J4_CENTER_MAX)
         self.sp_j4_center.setSingleStep(5)
@@ -374,6 +376,8 @@ class SettingsPage(Page):
         jc.body.addWidget(self.lbl_j4)
         grid.add(jc)
         self._narrow_inputs()
+        for log in self.fw_card.findChildren(QPlainTextEdit):     # yükleme günlüğü kartı uzatmasın
+            log.setMaximumHeight(120)
         self._load(ctx.ctl.model)
         prefs = getattr(ctx.window, "prefs", None)
         closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
