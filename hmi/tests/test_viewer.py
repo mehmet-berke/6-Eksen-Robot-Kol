@@ -13,6 +13,13 @@ def test_trisink_primitives():
     V, F, C = s.arrays()
     assert len(V) > 0 and F.shape[1] == 3 and len(F) == len(C)
     assert np.isfinite(V).all()
+    N = s.normals()
+    assert N.shape == (len(F), 3, 3)
+    assert np.allclose(np.linalg.norm(N, axis=2), 1.0)
+    side = N[:24]                                         # silindir yanı: radyal (z bileşeni yok), köşede farklı
+    assert np.allclose(side[..., 2], 0.0) and not np.allclose(side[:, 0], side[:, 1])
+    box = N[-12:]                                         # kutu: düz yüz normali, üç köşe aynı
+    assert np.allclose(box[:, 0], box[:, 1]) and np.allclose(box[:, 1], box[:, 2])
 
 
 def test_stl_roundtrip(tmp_path):
@@ -52,10 +59,18 @@ def _mesh():
 def test_robot_meshes_small_and_valid():
     m = _mesh()
     assert set(m.parts) == {"base", "link1", "link2", "link3"}
-    assert 1500 < m.triangles < 4000                    # QPainter her karede çizer: küçük kalmalı
-    assert os.path.getsize(MESH) < 100_000
+    assert 15_000 < m.triangles < 30_000                # CAD üçgenlemesi seyreltmeden (yüzeyler köşeli olmasın)
+    assert os.path.getsize(MESH) < 300_000
     for v, f, mat in m.parts.values():
         assert np.isfinite(v).all() and f.min() >= 0 and f.max() < len(v) and set(np.unique(mat)) <= {0, 1, 2}
+    assert set(m.normals) == set(m.parts)                 # köşe normalleri: pürüzsüz gölge
+    for link, (v, f, _) in m.parts.items():
+        n = m.normals[link]
+        assert n.shape == (len(f), 3, 3) and np.allclose(np.linalg.norm(n, axis=2), 1.0, atol=0.02)
+        fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        ok = np.linalg.norm(fn, axis=1) > 1e-6
+        fn = fn[ok] / np.linalg.norm(fn[ok], axis=1, keepdims=True)
+        assert (np.einsum("mk,mck->mc", fn, n[ok]) > 0.6).mean() > 0.99    # yüzle aynı yöne bakar
     zmin = min(v[:, 2].min() for v, _, _ in m.parts.values())
     assert -1.0 < zmin < 1.0                             # taban alt yüzü z = 0
 
@@ -105,15 +120,21 @@ def test_viewer_draws_real_design_and_fast_enough():
     from robot_hmi.ui import viewer3d as v3
     s, fk = v._build(v._disp, (v3.C_BASE, v3.C_LINK1, v3.C_LINK2, v3.C_JOINT))
     assert len(s.arrays()[1]) > v.meshes.triangles               # mesh + sade gripper
-    ghost, _ = v._build(v._disp, (v3.C_GHOST,) * 4, seg=14)      # hayalet sade modelle (ucuz)
-    assert len(ghost.arrays()[1]) < 1000
+    ghost, _ = v._build(v._disp, (v3.C_GHOST,) * 4, seg=14)      # yeşil hedef de gerçek parçalarla
+    assert len(ghost.arrays()[1]) > v.meshes.triangles
+    assert np.allclose(ghost.arrays()[2], v3.C_GHOST)            # baştan sona yeşil (gripper dahil)
     v.grab()
     t = time.perf_counter()
-    for _ in range(5):
+    for _ in range(3):
+        v._last_paint = 0.0                                        # durağan: keskin (2x2) çizim
         img = v.grab()
-    ms = (time.perf_counter() - t) / 5 * 1000
-    print(f"3B çizim: {ms:.0f} ms/kare, {v.meshes.triangles} üçgen")
-    assert not img.isNull() and ms < 400
+    sharp = (time.perf_counter() - t) / 3 * 1000
+    t = time.perf_counter()
+    for _ in range(5):                                             # art arda kareler: hareket, hızlı çizim
+        img = v.grab()
+    moving = (time.perf_counter() - t) / 5 * 1000
+    print(f"3B çizim: keskin {sharp:.0f} ms, hareket {moving:.0f} ms/kare, {v.meshes.triangles} üçgen")
+    assert not img.isNull() and sharp < 700 and moving < 400
 
 
 def test_viewer_falls_back_to_simple_model():
@@ -132,10 +153,14 @@ def test_viewer_snapshots():
     app = QApplication.instance() or QApplication([])
     os.makedirs(out, exist_ok=True)
     for name, deg, mesh, view in (("dik_gercek", (0, 0, 0), True, (-55.0, 12.0)),
+                                  ("hedef_yesil", (10, 30, 40), True, (-40.0, 18.0)),
                                   ("dik_sade", (0, 0, 0), False, (-55.0, 12.0)),
                                   ("bukuk_gercek", (25, 45, 60), True, (-40.0, 18.0)),
                                   ("yan_gercek", (0, 30, 70), True, (-90.0, 4.0))):
         v = _viewer(app, meshes=mesh, deg=deg)
         v.az, v.el = view
         v.set_tool(30.0, 60.0)
+        if name == "hedef_yesil":
+            v.set_ghost([-20.0, 50.0, 60.0])
+        v._last_paint = 0.0
         assert v.grab().save(os.path.join(out, name + ".png"))
