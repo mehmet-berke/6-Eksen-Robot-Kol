@@ -740,7 +740,8 @@ class ControlPage(Page):
 
     def _schedule_fit(self):
         sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
-               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density)
+               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density,
+               tuple(st.isVisibleTo(self) for st in self.steps))
         if sig != self._fit_sig:
             self._fit_sig = sig
             self.grip_fit.schedule()
