@@ -104,6 +104,7 @@ class ControlPage(Page):
         self.chk_ghost.setToolTip("Hedef poz ve planlanan yol 3B görünümde gösterilir")
         vcard.add_header_widget(self.chk_ghost)
         self.viewer = Viewer3D(ctx.ctl.model)
+        self.viewer.setMinimumHeight(150)          # kısa ekranda Hedefe git ve Gripper altına sığsın
         vcard.body.addWidget(self.viewer, 1)
         self.viewer_hint = label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
                                  "çift tık: sıfırla", "faint", wrap=True)
@@ -303,6 +304,8 @@ class ControlPage(Page):
         cl.addStretch(1)
         # Kısa ekranda sağ sütun yine taşarsa Gripper kartı sola, Hedefe git'in altına geçer.
         self.grip_fit = ColumnFit(scroll, self.grip_card, cl, lambda: cl.count() - 1, self.left_col)
+        # Hâlâ sığmazsa (ilk kurulum, en küçük ekran) Hazırlık rehberi de sola geçer.
+        self.setup_fit = ColumnFit(scroll, self.setup, cl, lambda: 0, self.left_col)
         self._fit_sig = None
 
         self._preview_timer = QTimer(self)
@@ -460,7 +463,7 @@ class ControlPage(Page):
             lbl.setText(text)
         set_role(lbl, "warntext" if warn else "faint")
         if lbl.property("compact_hidden"):      # sıkı düzende yalnız uyarılar yer kaplar
-            lbl.setVisible(warn and bool(text))
+            lbl.setVisible(bool(warn) and bool(text))
 
     def _ik_text(self, r) -> str:
         if r.solution is None:
@@ -733,6 +736,7 @@ class ControlPage(Page):
         for b in self.grip_buttons:
             b.setFixedHeight(theme.HIT_MIN + 8 if compact else GRIP_BTN_H)
         self.grip_fit.schedule()
+        self.setup_fit.schedule()
 
     def _schedule_fit(self):
         sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
@@ -740,6 +744,7 @@ class ControlPage(Page):
         if sig != self._fit_sig:
             self._fit_sig = sig
             self.grip_fit.schedule()
+            self.setup_fit.schedule()
 
     def refresh(self, s):
         v = self.ctx.ctl.validator
@@ -753,7 +758,7 @@ class ControlPage(Page):
             self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
-            st.setVisible(not (self._density == "compact" and done[i]))     # biten adım yer kaplamasın
+            st.setVisible(self._density != "compact" or i == cur)   # sıkı düzende yalnız sıradaki adım
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok

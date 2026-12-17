@@ -122,7 +122,7 @@ class ProgramPage(Page):
         for b in (self.b_up, self.b_down, self.b_del):     # sırala/sil: başlık satırında, ad kutusunun yanında
             left.add_header_widget(b)
         left.body.addLayout(tb)
-        self.table.setMinimumHeight(96)
+        self.table.setMinimumHeight(80)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
@@ -163,7 +163,7 @@ class ProgramPage(Page):
             r2.addWidget(b)
         run.body.addLayout(r2)
         self.run_status = label("Hazır değil", "dim", wrap=True)
-        run.body.addWidget(self.run_status)
+        run.add_header_widget(self.run_status)      # durum başlık satırında: kart bir satır kısalır
         rl.addWidget(run)
         rl.addWidget(left, 1)
 
