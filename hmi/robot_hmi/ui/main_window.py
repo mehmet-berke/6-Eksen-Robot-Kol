@@ -472,7 +472,7 @@ class MainWindow(QMainWindow):
             b.setIconSize(QSize(22, 22))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             b.setCheckable(True)
-            b.setFixedSize(84, 56)
+            b.setFixedSize(84, 60)
             b.setToolTip(f"{text}  (Ctrl+{i + 1})")
             b.setAccessibleName(f"{text} sayfası")
             self.nav_group.addButton(b, i)

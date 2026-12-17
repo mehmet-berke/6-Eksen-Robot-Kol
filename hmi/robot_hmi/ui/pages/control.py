@@ -16,6 +16,7 @@ from ...config import JOINTS, N_JOINTS, Joint, grip_us_to_deg
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import icons, theme
+from ..fit import ColumnFit
 from ..viewer3d import Viewer3D
 from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, label, set_css, set_role
 from .base import Ctx, Page
@@ -128,11 +129,11 @@ class ControlPage(Page):
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(col)
-        scroll.setMinimumWidth(470)
+        scroll.setMinimumWidth(500)
         split.addWidget(scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
-        split.setSizes([900, 470])
+        split.setSizes([880, 500])
 
         # hazırlık rehberi
         self.setup = Card("Hazırlık")
@@ -152,10 +153,10 @@ class ControlPage(Page):
         self.steps[2].btn.clicked.connect(self._at_home)
         self.steps[2].btn2.clicked.connect(self._set_home)
         cl.addWidget(self.setup)
-        cl.addWidget(self.ready_line)
 
         # eksen ve referans işlemleri
         act = self.act_card = Card("Sürücü")
+        act.add_header_widget(self.ready_line)           # hazır özeti başlıkta: ayrı satır kaplamaz
         self.btn_enable = QPushButton("Motorları aç")
         self.btn_enable.setIcon(icons.icon("power", theme.TEXT_DIM))
         self.btn_enable.clicked.connect(lambda: self._set_enable(not ctx.store.snapshot().enabled))
@@ -223,7 +224,7 @@ class ControlPage(Page):
         jb = QHBoxLayout(self.j4_bar)
         jb.setContentsMargins(0, 0, 0, 0)
         jb.setSpacing(theme.SPACE_2)
-        self.j4_state = label("", "dim")
+        self.j4_state = label("", "dim", wrap=True)
         jb.addWidget(self.j4_state, 1)
         self.btn_j4_zero = QPushButton("J4 0°")
         self.btn_j4_zero.setToolTip("Bileği ortaya (0°) getirir")
@@ -232,7 +233,7 @@ class ControlPage(Page):
         self.btn_j4_off.setToolTip("Servoya darbe kesilir: J4 tork vermez, elle çevrilebilir")
         self.btn_j4_off.clicked.connect(self._j4_off)
         for b in (self.btn_j4_zero, self.btn_j4_off):
-            b.setMinimumWidth(96)
+            b.setMinimumWidth(88)
             jb.addWidget(b)
         self.j4_bar.hide()
         jog.body.addWidget(self.j4_bar)
@@ -287,6 +288,7 @@ class ControlPage(Page):
         self.grip_card.body.addWidget(self.grip_hint)
         self.grip_card.hide()
         cl.addWidget(self.grip_card)
+        self.right_col = cl
 
         # hedef sekmeleri
         mv = self.mv_card = Card("Hedefe git")
@@ -299,6 +301,9 @@ class ControlPage(Page):
         self.chk_ghost.toggled.connect(lambda _: self._update_preview())
         self.left_col.addWidget(mv)
         cl.addStretch(1)
+        # Kısa ekranda sağ sütun yine taşarsa Gripper kartı sola, Hedefe git'in altına geçer.
+        self.grip_fit = ColumnFit(scroll, self.grip_card, cl, lambda: cl.count() - 1, self.left_col)
+        self._fit_sig = None
 
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -727,6 +732,14 @@ class ControlPage(Page):
             st.hint.setVisible(not compact)
         for b in self.grip_buttons:
             b.setFixedHeight(theme.HIT_MIN + 8 if compact else GRIP_BTN_H)
+        self.grip_fit.schedule()
+
+    def _schedule_fit(self):
+        sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
+               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density)
+        if sig != self._fit_sig:
+            self._fit_sig = sig
+            self.grip_fit.schedule()
 
     def refresh(self, s):
         v = self.ctx.ctl.validator
@@ -737,7 +750,7 @@ class ControlPage(Page):
         self.setup.setVisible(cur is not None)
         self.ready_line.setVisible(cur is None)
         if cur is None:
-            self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans alındı")
+            self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
             st.setVisible(not (self._density == "compact" and done[i]))     # biten adım yer kaplamasın
@@ -836,6 +849,7 @@ class ControlPage(Page):
 
         self._refresh_j4(s, busy)
         self._refresh_gripper(s, busy)
+        self._schedule_fit()
         self.viewer.set_tool(s.j4, s.gripper)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 

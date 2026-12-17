@@ -216,7 +216,7 @@ QPushButton#onband:focus {{ border-color: #ffffff; }}
 /* Butonlar */
 QPushButton {{
     background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; border-top-color: {GLASS_SHINE};
-    border-radius: {RADIUS_MD}px; padding: 7px 14px; min-height: {HIT_MIN - 16}px; font-weight: 600;
+    border-radius: {RADIUS_MD}px; padding: 6px 14px; min-height: {HIT_MIN - 14}px; font-weight: 600;
 }}
 QPushButton:hover {{ background: {GLASS_BTN_HOVER}; border-color: {BORDER_STRONG}; }}
 QPushButton:pressed {{ background: {ACCENT_DK}; }}
@@ -244,7 +244,7 @@ QPushButton#seg:checked, QPushButton#seg_first:checked, QPushButton#seg_last:che
 
 QPushButton#jog {{
     {_t('xl')} min-width: 50px; max-width: 50px; min-height: 50px; max-height: 50px;
-    border-radius: {RADIUS_MD}px;
+    padding: 0px; border-radius: {RADIUS_MD}px;
 }}
 QPushButton#jog[compact="true"] {{ min-width: 44px; max-width: 44px; min-height: 40px; max-height: 40px; }}
 QPushButton#jog:pressed {{ background: {ACCENT}; color: {TEXT_ON_ACCENT}; border-color: {ACCENT_HI}; }}

@@ -101,6 +101,7 @@ class SettingsPage(Page):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         inner.setObjectName("page")
         # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
@@ -115,21 +116,26 @@ class SettingsPage(Page):
                                "faint", wrap=True))
         g = QGridLayout()
         g.setHorizontalSpacing(12)
-        g.setColumnStretch(3, 1)            # kutular gereksiz genişlemesin
+        g.setVerticalSpacing(theme.SPACE_1)
         self.f = {}
-        for r, (key, text, lo, hi) in enumerate(FIELDS):
+        half = (len(FIELDS) + 1) // 2           # iki sütun: kart yarı boyda
+        for n, (key, text, lo, hi) in enumerate(FIELDS):
+            r, c = n % half, 2 * (n // half)
             sp = QDoubleSpinBox()
             sp.setRange(lo, hi)
             sp.setDecimals(1)
             sp.setSuffix(" mm")
-            sp.setMinimumWidth(130)
-            g.addWidget(label(text, "dim"), r, 0)
-            g.addWidget(sp, r, 1)
+            sp.setMinimumWidth(110)
+            g.addWidget(label(text, "dim", wrap=True), r, c)
+            g.addWidget(sp, r, c + 1)
             self.f[key] = sp
+        g.setColumnStretch(0, 1)
+        g.setColumnStretch(2, 1)
         k.body.addLayout(g)
         k.body.addWidget(label("Eklem yönü ve sıfır ofseti (motor açısı → model açısı)", "cardtitle"))
         g2 = QGridLayout()
         g2.setHorizontalSpacing(12)
+        g2.setVerticalSpacing(theme.SPACE_1)
         g2.setColumnStretch(3, 1)            # kutular gereksiz genişlemesin
         self.sign, self.off = [], []
         for i, j in enumerate(JOINTS):
@@ -286,7 +292,9 @@ class SettingsPage(Page):
             cap = label(text, "dim")
             cap.setMinimumWidth(120)
             r.addWidget(cap, 0, 0, Qt.AlignTop)
-            pl = label(path, "faint", wrap=True)
+            # Uzun yol, ayraçlardan satır kırabilsin (sıfır genişlikli boşluk): kart taşmasın.
+            pl = label(path.replace("\\", "\\\u200b").replace("/", "/\u200b"), "faint", wrap=True)
+            pl.setToolTip(path)
             pl.setTextInteractionFlags(Qt.TextSelectableByMouse)
             r.addWidget(pl, 0, 1)
             r.setColumnStretch(1, 1)
