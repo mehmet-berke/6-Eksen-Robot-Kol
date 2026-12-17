@@ -24,7 +24,8 @@ function Run-Setup([string[]]$extra) {
     Write-Host "--- kurulum $($script:n) başlıyor: $($extra -join ' ')"
     $p = Start-Process $setup -ArgumentList ($extra + @("/LOG=`"$log`"")) -PassThru
     $null = $p.Handle                                     # ExitCode okunabilsin
-    Wait-Exit $p 300 "kurulum $($script:n)"
+    try { Wait-Exit $p 300 "kurulum $($script:n)" }
+    catch { if (Test-Path $log) { Get-Content $log | Write-Host }; throw }
     Write-Host "--- kurulum $($script:n) çıkış kodu $($p.ExitCode)"
     Get-Content $log | Select-String -Pattern 'Uygulama|taskkill|Silindi|Silinemedi|atlandi|DeleteFile|failed|Hata' | ForEach-Object { Write-Host $_ }
     return @{ Code = $p.ExitCode; Log = (Get-Content $log -Raw) }
