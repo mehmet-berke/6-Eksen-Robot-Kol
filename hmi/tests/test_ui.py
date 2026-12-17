@@ -923,8 +923,16 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     sc = c.setup_fit.scroll
     from robot_hmi.ui.fit import _need
     room = sc.viewport().height() - _need(sc.widget(), sc.viewport().width())
-    assert room > 40, [(x.title() if hasattr(x, "title") else type(x).__name__, x.height())
-                       for x in sc.widget().findChildren(QWidget, options=Qt.FindDirectChildrenOnly)]
+    def cards():
+        out = []
+        for x in sc.widget().findChildren(QWidget, options=Qt.FindDirectChildrenOnly):
+            t = getattr(x, "title", None)
+            name = t.text() if hasattr(t, "text") else type(x).__name__
+            out.append((name, x.isVisible(), x.height(), _need(x, sc.viewport().width()),
+                        [(type(k).__name__, k.text()[:30], k.height()) for k in x.findChildren(QWidget)
+                         if k.isVisible() and k.height() > 40 and hasattr(k, "text")]))
+        return out
+    assert room > 40, (room, sc.viewport().size().toTuple(), c._density, cards())
     assert sc.verticalScrollBar().maximum() == 0
     assert sum(st.isVisible() for st in c.steps) == 1 and c.setup_progress.text() == "adım 1/3"
     assert c.setup.parentWidget() is c.grip_card.parentWidget()
