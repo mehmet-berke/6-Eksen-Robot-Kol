@@ -289,3 +289,14 @@ def test_setup_running_false_off_windows():
     import os
     if os.name != "nt":
         assert updater.setup_running() is False
+
+
+def test_rate_limit_shows_no_warning(app, win, monkeypatch):    # noqa: F811
+    """GitHub sınırı (403 rate limit) kırmızı uyarı değil: durum satırında 'ertelendi', elle kontrolde bilgi."""
+    seen = []
+    monkeypatch.setattr(win.ctx, "notify", lambda level, msg, *a, **k: seen.append(level))
+    win._update_manual = True
+    win._update_deferred("GitHub geçici istek sınırı doldu; 18:30 civarı yeniden denenecek")
+    assert seen == ["info"]
+    win._update_deferred("GitHub geçici istek sınırı doldu")     # otomatik kontrol: bildirim yok
+    assert seen == ["info"]

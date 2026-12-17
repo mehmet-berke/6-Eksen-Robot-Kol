@@ -160,6 +160,7 @@ class MainWindow(QMainWindow):
         self.updates.found.connect(self._update_found)
         self.updates.ready.connect(self._update_downloaded)
         self.updates.failed.connect(self._update_failed)
+        self.updates.deferred.connect(self._update_deferred)
         self.updates.uptodate.connect(self._update_uptodate)
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(int(CHECK_PERIOD_S * 1000))
@@ -205,7 +206,7 @@ class MainWindow(QMainWindow):
         if self.update_ready_path:                       # paket zaten indirildi
             self.settings.update_status("Güncelleme indirildi, kurulmayı bekliyor.")
             return False
-        started = self.updates.check_async()
+        started = self.updates.check_async(manual=manual)
         if started:
             self.settings.update_status("Kontrol ediliyor…")
         self._update_manual = manual
@@ -235,6 +236,13 @@ class MainWindow(QMainWindow):
         self.settings.update_status(f"Güncelleme kontrolü başarısız: {msg}")
         if getattr(self, "_update_manual", False):
             self.ctx.notify("warn", f"Güncelleme kontrolü başarısız: {msg}")
+        self._update_manual = False
+
+    def _update_deferred(self, msg: str):
+        """GitHub sınırı: kırmızı uyarı yok; durum satırına yazılır, zamanı gelince kendiliğinden denenir."""
+        self.settings.update_status(f"Güncelleme kontrolü ertelendi: {msg}.")
+        if getattr(self, "_update_manual", False):
+            self.ctx.notify("info", f"Güncelleme kontrolü ertelendi: {msg}.")
         self._update_manual = False
 
     def update_blocker(self) -> str:
