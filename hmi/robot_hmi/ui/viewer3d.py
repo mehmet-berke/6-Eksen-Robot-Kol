@@ -1,6 +1,11 @@
-"""Yazılımsal 3B dijital ikiz görüntüleyici (QPainter). OpenGL gerektirmez.
+"""Yazılımsal 3B dijital ikiz görüntüleyici (QPainter + numpy tarayıcı). OpenGL gerektirmez.
 
 - Canlı eklem açılarını FK ile kurar ve motorlarla 1:1 çizer; telemetri adımlarını hafifçe yumuşatır.
+- Kol, Berke'nin gerçek tasarımından (Montaj1.STEP) çıkarılan parça mesh'leriyle çizilir
+  (assets/meshes/robot_meshes.npz, mechanical/step_to_meshes.py); dosya yoksa sade silindir modele döner.
+- Yüzeyler raster.py ile piksel başına gölgelenir (z-tamponu, yumuşak normaller, kenar yumuşatma): üçgen
+  izi ve kenar çizgisi görünmez. Her değişiklik hızlı (1x) çizilir; 400 ms sakin kalınca bir kez keskin (2x2).
+- Yeşil hedef önizlemesi de aynı gerçek parçalarla, yarı saydam çizilir.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
 - "Hacim" düğmesi: erişilebilir çalışma hacminin kol düzlemindeki kesiti (koyu = tekillik bölgesi,
   orada MoveL ve XYZ jog reddedilir). Hedef noktası erişilemiyorsa kırmızı çarpı ile gösterilir.
@@ -13,12 +18,13 @@
 from __future__ import annotations
 
 import math
+import os
 import time
 from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPolygonF, QRadialGradient
 from PySide6.QtWidgets import QHBoxLayout, QToolButton, QWidget
 
 from ..config import (GRIPPER_BASE_MM, GRIPPER_JAW_MM, GRIPPER_MAX_GAP_MM, J4_FLANGE_FROM_J3_MM, J4_HOUSING_MM,
@@ -26,7 +32,8 @@ from ..config import (GRIPPER_BASE_MM, GRIPPER_JAW_MM, GRIPPER_MAX_GAP_MM, J4_FL
 from ..kinematics import KinematicModel, load_model
 from ..workspace import section as workspace_section
 from . import theme
-from .scene3d import TriSink
+from . import raster
+from .scene3d import RobotMeshes, TriSink, load_robot_meshes
 
 C_BASE = (0.25, 0.28, 0.32)
 C_LINK1 = (0.78, 0.81, 0.85)
@@ -36,6 +43,16 @@ C_GRIP = (0.36, 0.38, 0.42)
 C_JAW = (0.86, 0.55, 0.22)
 C_GHOST = (0.35, 0.80, 0.55)
 C_PREVIEW = (0.42, 0.62, 0.86)
+C_MOTOR = (0.21, 0.22, 0.25)
+MESH_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "meshes", "robot_meshes.npz")
+_MESHES: dict = {}
+
+
+def robot_meshes() -> Optional[RobotMeshes]:
+    """Paketle gelen gerçek tasarım mesh'leri (bir kez yüklenir; yoksa None)."""
+    if "m" not in _MESHES:
+        _MESHES["m"] = load_robot_meshes(MESH_PATH)
+    return _MESHES["m"]
 PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alınır
 LIGHT = np.array([0.35, -0.45, 0.82]); LIGHT = LIGHT / np.linalg.norm(LIGHT)
 AMBIENT = 0.38
@@ -47,6 +64,7 @@ class Viewer3D(QWidget):
     def __init__(self, model: Optional[KinematicModel] = None, show_buttons: bool = True):
         super().__init__()
         self.model = model or load_model()
+        self.meshes: Optional[RobotMeshes] = robot_meshes()     # None: sade silindir model
         self.setMinimumSize(320, 260)
         self._disp = np.zeros(3)
         self._target = np.zeros(3)
@@ -68,6 +86,11 @@ class Viewer3D(QWidget):
         self.center = np.array([0.0, 0.0, 250.0])
         self._last = None
         self._fov = math.radians(40)
+        self._sharp_next = False                           # sıradaki kare keskin (2x2) mi
+        self._refine = QTimer(self)                         # değişiklik durunca bir kez keskin yeniden çizim
+        self._refine.setSingleShot(True)
+        self._refine.setInterval(400)
+        self._refine.timeout.connect(self._paint_sharp)
         self._timer = QTimer(self)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
@@ -205,6 +228,10 @@ class Viewer3D(QWidget):
     def reset_view(self):
         self.set_view("3B")
 
+    def _paint_sharp(self):
+        self._sharp_next = True
+        self.update()
+
     def set_active(self, on: bool):
         (self._timer.start if on else self._timer.stop)()
 
@@ -315,6 +342,8 @@ class Viewer3D(QWidget):
 
     # ---- robot geometrisi ----
     def _build(self, deg, cols, seg=22):
+        if self.meshes is not None:                                   # hayalet (yeşil) de gerçek parçalarla
+            return self._build_mesh(deg, cols)
         s = TriSink()
         fk = self.model.fk(deg)
         O, S, E, T, u = fk.base, fk.shoulder, fk.elbow, fk.tcp, fk.u
@@ -331,12 +360,33 @@ class Viewer3D(QWidget):
         s.cylinder(S + lat, E, 22, l1, seg=seg)                                 # üst kol
         s.cylinder(E - m * 34, E + m * 24, 30, jc, seg=seg)               # J3 aktüatörü
         ext = (T - E) / max(1e-6, np.linalg.norm(T - E))
-        F = T - ext * TOOL_LEN_MM                                         # J4 mil ucu (flanş)
-        hd, hl = J4_HOUSING_MM
+        F = E + ext * J4_FLANGE_FROM_J3_MM                                # J4 mil ucu (flanş): tasarım ölçüsü, l3'ten
+        hd, hl = J4_HOUSING_MM                                            # bağımsız (eski ayarda l3 190 kısaltıyordu)
         h0 = F - ext * min(hl, max(0.0, float((F - E) @ ext)))
         s.cylinder(E, h0, 17, l2, seg=seg)                                # ön kol
         s.cylinder(h0, F, hd / 2, jc, seg=seg)                            # J4 yuvası (MG996R)
         self._build_gripper(s, F, ext, m, cols)
+        return s, fk
+
+    def _build_mesh(self, deg, cols):
+        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
+        s = TriSink()
+        fk = self.model.fk(deg)
+        q1, q2, q3 = self.model.to_model(deg)
+        base_c, l1, l2, jc = cols
+        ghost = len(set(cols)) == 1
+        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
+        poses = self.meshes.poses(q1, q2, q3)
+        for link, (V, F, M) in self.meshes.parts.items():
+            R, t = poses[link]
+            pal = np.array([body[link], jc, jc if ghost else C_MOTOR], float)
+            N = self.meshes.normals.get(link)
+            s.add_arrays(V @ R.T + t, F, pal[M], None if N is None else N @ R.T)
+        R3, t3 = poses["link3"]
+        flange = R3 @ self.meshes.flange + t3
+        ext = R3 @ np.array([0.0, 0.0, 1.0])
+        m = np.cross(fk.u, np.array([0.0, 0.0, 1.0]))
+        self._build_gripper(s, flange, ext, m, cols)
         return s, fk
 
     def _build_gripper(self, s: TriSink, F, ext, m, cols):
@@ -368,11 +418,17 @@ class Viewer3D(QWidget):
             self._draw_workspace(qp)
         fk_now = self.model.fk(self._disp)
         self._draw_shadow(qp, fk_now)
+        # Her değişiklik hızlı (1x) çizilir, arayüzü bekletmez; 400 ms yeni değişiklik gelmezse bir kez keskin.
+        ss = 2 if self._sharp_next else 1
+        if self._sharp_next:
+            self._sharp_next = False
+        else:
+            self._refine.start()
         if self._ghost is not None:
             gs, _ = self._build(self._ghost, (C_GHOST,) * 4, seg=14)
-            self._draw_tris(qp, gs, alpha=60, cull=True, outline=False)
+            self._draw_solid(qp, gs, alpha=60 / 255, ss=1)
         rs, fk = self._build(self._disp, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
-        self._draw_tris(qp, rs, alpha=255 if (self._connected and self._homed) else 200, cull=True)
+        self._draw_solid(qp, rs, alpha=1.0 if (self._connected and self._homed) else 200 / 255, ss=ss)
         self._draw_path(qp)
         self._draw_trail(qp)
         self._draw_point(qp)
@@ -380,36 +436,17 @@ class Viewer3D(QWidget):
         self._draw_gizmo(qp)
         self._draw_hud(qp, fk)
 
-    def _draw_tris(self, qp, sink, alpha, cull, outline=True):
+    def _draw_solid(self, qp, sink, alpha, ss=2):
+        """Üçgenleri z-tamponlu, piksel başına gölgeli çizer (raster.py) ve görüntüyü pencereye basar."""
         V, F, C = sink.arrays()
         if len(F) == 0:
             return
-        scr, cz = self._project(V)
-        v0, v1, v2 = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
-        nrm = np.cross(v1 - v0, v2 - v0)
-        nl = np.linalg.norm(nrm, axis=1, keepdims=True)
-        nl[nl == 0] = 1
-        nrm = nrm / nl
-        cen = (v0 + v1 + v2) / 3
-        depth = (cz[F[:, 0]] + cz[F[:, 1]] + cz[F[:, 2]]) / 3
-        view = self._eye() - cen
-        view = view / np.linalg.norm(view, axis=1, keepdims=True)
-        facing = np.sum(nrm * view, axis=1)
-        vis = depth > 1.0
-        if cull:
-            vis &= facing > -0.02
-        idx = np.where(vis)[0]
-        idx = idx[np.argsort(-depth[idx])]
-        diff = np.clip(np.sum(nrm * LIGHT, axis=1), 0, 1)
-        spec = np.clip(facing, 0, 1) ** 24 * 0.25
-        shade = np.clip(AMBIENT + (1 - AMBIENT) * diff + spec, 0, 1.15)
-        cols = np.clip(C * shade[:, None], 0, 1) * 255
-        for i in idx:
-            a, b, c = F[i]
-            col = QColor(int(cols[i, 0]), int(cols[i, 1]), int(cols[i, 2]), alpha)
-            qp.setBrush(col)
-            qp.setPen(QPen(col, 0.8) if outline else Qt.NoPen)       # komşu üçgenler arası çizgiyi kapatır
-            qp.drawPolygon(QPolygonF([QPointF(*scr[a]), QPointF(*scr[b]), QPointF(*scr[c])]))
+        h = (self.height() / 2) / math.tan(self._fov / 2)
+        img, _ = raster.render(V, F, C, sink.normals(), self._eye(), self._basis(), h,
+                               (self.width(), self.height()), LIGHT, AMBIENT, ss=ss, alpha=alpha)
+        buf = np.ascontiguousarray(img)
+        qi = QImage(buf.data, buf.shape[1], buf.shape[0], buf.shape[1] * 4, QImage.Format.Format_RGBA8888_Premultiplied)
+        qp.drawImage(0, 0, qi)
 
     def _draw_grid(self, qp):
         n, step = 6, 80.0

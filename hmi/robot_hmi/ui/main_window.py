@@ -164,7 +164,7 @@ class MainWindow(QMainWindow):
         self.updates.found.connect(self._update_found)
         self.updates.ready.connect(self._update_downloaded)
         self.updates.failed.connect(self._update_failed)
-        self.updates.uptodate.connect(lambda: self.settings.update_status("Sürüm güncel."))
+        self.updates.uptodate.connect(self._update_uptodate)
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(int(CHECK_PERIOD_S * 1000))
         self._update_timer.timeout.connect(lambda: self.check_updates(manual=False))
@@ -214,6 +214,12 @@ class MainWindow(QMainWindow):
             self.settings.update_status("Kontrol ediliyor…")
         self._update_manual = manual
         return started
+
+    def _update_uptodate(self):
+        remote = self.updates.remote_version
+        ch = "geliştirme" if self.updates.channel == "dev" else "kararlı"
+        self.settings.update_status(f"Sürüm güncel: yayındaki en yeni sürüm v{remote} ({ch} kanalı)."
+                                    if remote else "Sürüm güncel.")
 
     def _update_found(self, info):
         self.settings.update_status(f"Yeni sürüm bulundu: v{info.version} ({info.channel}), indiriliyor…")

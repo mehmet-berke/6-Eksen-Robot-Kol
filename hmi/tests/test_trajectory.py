@@ -38,13 +38,13 @@ def test_lateral_offset_fk_ik_and_jacobian(lateral):
 
 
 def test_lateral_offset_direction_and_inner_hole():
-    m = KinematicModel(lateral=50, l3=190)
+    m = KinematicModel(h1=163, l2=246, lateral=50, l3=190)
     assert np.allclose(m.tcp([0, 90, 0]), [436, 50, 163]) and np.allclose(m.tcp([90, 90, 0]), [-50, 436, 163])
     assert "yanal ofset" in m.ik_solve([10, 0, 400], [0, 0, 0]).reason
 
 
 def test_singularity_messages():
-    m = KinematicModel()
+    m = KinematicModel(lateral=0.0)          # yanal ofsetle TCP taban eksenine hiç gelemez
     assert "Kol düz" in m.singularity([0, 0, 0]) and "Kol düz" in m.singularity([30, 45, 2])
     assert not m.singularity(START)
     q = m.ik_solve([5, 0, 450], [0, 0, 0]).solution

@@ -356,7 +356,7 @@ def test_ik_roundtrip_with_gripper_tcp_and_lateral_offset():
             assert np.linalg.norm(m.tcp(r.solution) - t) < 1e-6
             n += 1
         assert n > 100
-    assert KinematicModel().max_reach() == pytest.approx(246 + 333.5, abs=1e-6)
+    assert KinematicModel().max_reach() == pytest.approx(248.2 + 333.5, abs=1e-6)
 
 
 # ------------------------------------------------------------------ program adımı
