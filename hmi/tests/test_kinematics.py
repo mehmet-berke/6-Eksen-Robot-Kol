@@ -13,7 +13,7 @@ def test_fk_zero_pose():
     m = KinematicModel()
     r = m.fk([0, 0, 0])
     assert np.allclose(r.base, [0, 0, 0]) and abs(r.shoulder[2] - m.h1) < 1e-6
-    assert abs(r.tcp[0]) < 1e-6 and abs(r.tcp[1]) < 1e-6
+    assert abs(r.tcp[0]) < 1e-6 and abs(r.tcp[1] - m.lateral) < 1e-6            # TCP hattı yanda (Montaj1.STEP)
     assert abs(r.tcp[2] - (m.h1 + m.l2 + m.l3)) < 1e-6
 
 
@@ -103,4 +103,33 @@ def test_save_load_user_config_and_fallback(tmp_path):
     assert not [f for f in os.listdir(tmp_path) if f.endswith(".tmp")]        # atomik: artık dosya yok
     with open(p, "w") as f:
         f.write('{"l2": -5}')
-    assert load_model(p).l2 == 246.0                                          # bozuk dosya: varsayılan
+    assert load_model(p).l2 == KinematicModel().l2                            # bozuk dosya: varsayılan
+
+
+def test_old_user_config_gets_design_lengths(tmp_path, monkeypatch):
+    """1.11.0 öncesi kaydedilen ayarda kalan eski varsayılan boylar Montaj1.STEP değerine çevrilir (l3 190 ön kolu
+    3B'de kısa çiziyordu); elle girilmiş boylar ve design_rev 2 dosyası olduğu gibi kalır."""
+    from robot_hmi import kinematics
+    ref = KinematicModel()
+    p = tmp_path / "robot_config.json"
+    monkeypatch.setattr(kinematics, "user_config_path", lambda: str(p))
+    p.write_text(json.dumps({"h1": 163.0, "a1": 0.0, "l2": 246.0, "l3": 190.0, "maps": [{}, {}, {}],
+                             "floor_z": 0.0, "clearance": 20.0}))
+    m = load_model()
+    assert (m.h1, m.l2, m.l3, m.lateral) == (ref.h1, ref.l2, ref.l3, ref.lateral)
+    saved = json.loads(p.read_text())
+    assert saved["design_rev"] == kinematics.DESIGN_REV and saved["l3"] == ref.l3        # bir kez yazıldı
+    p.write_text(json.dumps({"l3": 300.0, "lateral": 12.0, "maps": [{}, {}, {}]}))
+    m = load_model()
+    assert m.l3 == 300.0 and m.lateral == 12.0
+    p.write_text(json.dumps({"l3": 190.0, "lateral": 0.0, "design_rev": 2, "maps": [{}, {}, {}]}))
+    m = load_model()
+    assert m.l3 == 190.0 and m.lateral == 0.0
+
+
+def test_bundled_config_is_design():
+    from robot_hmi.kinematics import BUNDLED_CONFIG
+    m = load_model(BUNDLED_CONFIG)
+    ref = KinematicModel()
+    assert (m.h1, m.a1, m.l2, m.l3, m.lateral) == (ref.h1, ref.a1, ref.l2, ref.l3, ref.lateral)
+    assert json.load(open(BUNDLED_CONFIG, encoding="utf-8"))["design_rev"] == 2

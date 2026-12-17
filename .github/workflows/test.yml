@@ -38,7 +38,16 @@ jobs:
           pip install -r requirements.txt -r requirements-dev.txt
       - name: pytest
         working-directory: hmi
+        env:
+          VIEWER_SNAPSHOT_DIR: ${{ github.workspace }}/viewer-snapshots
         run: python -m pytest -q tests
+      - name: 3B görünüm görüntüleri
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewer-snapshots
+          path: viewer-snapshots
+          if-no-files-found: ignore
 
   firmware:
     name: Firmware derlemesi (dört profil)

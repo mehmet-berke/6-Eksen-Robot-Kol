@@ -62,10 +62,11 @@ def _default_maps():
 
 @dataclass
 class KinematicModel:
-    h1: float = 163.0           # taban tabanından omuz (J2) eksenine, mm  (STEP)
+    h1: float = 162.8           # taban alt yüzünden omuz (J2) eksenine, mm  (Montaj1.STEP)
     a1: float = 0.0             # omuz ekseninin taban ekseninden yatay ofseti, mm (öneri)
-    l2: float = 246.0           # J2 -> J3 (üst kol), mm  (STEP)
-    lateral: float = 0.0        # kol düzleminin taban ekseninden yanal kaçıklığı, mm (+ = q1=0 iken +Y)
+    l2: float = 248.2           # J2 -> J3 eksenleri arası (üst kol), mm  (Montaj1.STEP)
+    lateral: float = 40.9       # TCP hattının taban ekseninden yanal kaçıklığı, mm (+ = q1=0 iken +Y); Montaj1.STEP:
+                                # ön kol üst kolun yanında (+53.8), J4 mili ön kol ekseninden 9.8 mm içeride → 40.9
     l3: float = 333.5           # J3 -> TCP, mm: J4 mil ucu 256.5 (Montaj1.STEP) + gripper 77 (çene uçları)
     floor_z: float = 0.0        # zemin yüksekliği, mm (taban alt yüzü = 0)
     clearance: float = 20.0     # TCP/dirsek ile zemin arasında bırakılacak en az pay, mm
@@ -256,7 +257,7 @@ class KinematicModel:
     def to_dict(self) -> dict:
         d = dict(h1=self.h1, a1=self.a1, l2=self.l2, l3=self.l3, lateral=self.lateral, floor_z=self.floor_z,
                  clearance=self.clearance, maps=[asdict(m) for m in self.maps],
-                 home=list(self.home))
+                 home=list(self.home), design_rev=DESIGN_REV)
         if self.obstacles:
             d["obstacles"] = [b.to_dict() for b in self.obstacles]
         return d
@@ -288,14 +289,40 @@ class KinematicModel:
         from .collision import boxes_from_config
         obstacles = boxes_from_config(d.get("obstacles", ()))
         return cls(obstacles=obstacles,
-                   h1=num("h1", 163.0, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
-                   l2=num("l2", 246.0, 1, 2000), l3=num("l3", 333.5, 1, 2000),
-                   lateral=num("lateral", 0.0, -300, 300),
+                   h1=num("h1", 162.8, 1, 2000), a1=num("a1", 0.0, -1000, 1000),
+                   l2=num("l2", 248.2, 1, 2000), l3=num("l3", 333.5, 1, 2000),
+                   lateral=num("lateral", 40.9, -300, 300),
                    floor_z=num("floor_z", 0.0, -2000, 2000), clearance=num("clearance", 20.0, 0, 500),
                    maps=tuple(maps), home=home)
 
 
 BUNDLED_CONFIG = os.path.join(os.path.dirname(__file__), "assets", "robot_config.json")
+
+# Tasarım sürümü: 2 = Montaj1.STEP ölçüleri (HMI 1.11.0). Eski sürümlerin kaydettiği kullanıcı ayarında
+# eski paket varsayılanı duran boylar ölçüm değil, yenilenmemiş varsayılandır; yüklerken tasarım değerine
+# çevrilir (ör. l3 190 ön kolu 3B'de kısa çiziyordu). Kullanıcının elle/kalibrasyonla girdiği değerlere dokunulmaz.
+DESIGN_REV = 2
+_OLD_DESIGN_DEFAULTS = {"h1": (163.0,), "l2": (246.0,), "l3": (190.0,), "lateral": (0.0,)}
+
+
+def migrate_design(d: dict) -> tuple:
+    """(yeni sözlük, değişti mi). design_rev < DESIGN_REV ise eski varsayılan boyları yeniler."""
+    try:
+        rev = int(d.get("design_rev", 1))
+    except (TypeError, ValueError):
+        rev = 1
+    if rev >= DESIGN_REV:
+        return d, False
+    out = dict(d)
+    ref = KinematicModel()
+    for key, olds in _OLD_DESIGN_DEFAULTS.items():
+        try:
+            if key in out and any(abs(float(out[key]) - o) < 1e-6 for o in olds):
+                out[key] = getattr(ref, key)
+        except (TypeError, ValueError):
+            pass
+    out["design_rev"] = DESIGN_REV
+    return out, True
 
 
 def user_config_path() -> str:
@@ -309,9 +336,16 @@ def load_model(path: Optional[str] = None) -> KinematicModel:
     for p in paths:
         try:
             with open(p, encoding="utf-8") as f:
-                return KinematicModel.from_dict(json.load(f))
+                d, changed = migrate_design(json.load(f))
+            model = KinematicModel.from_dict(d)
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             continue
+        if changed and p == user_config_path():
+            try:
+                save_model(model, p)
+            except OSError:
+                pass
+        return model
     return KinematicModel()
 
 

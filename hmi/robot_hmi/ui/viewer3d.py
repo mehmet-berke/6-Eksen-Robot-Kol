@@ -1,6 +1,8 @@
 """Yazılımsal 3B dijital ikiz görüntüleyici (QPainter). OpenGL gerektirmez.
 
 - Canlı eklem açılarını FK ile kurar ve motorlarla 1:1 çizer; telemetri adımlarını hafifçe yumuşatır.
+- Kol, Berke'nin gerçek tasarımından (Montaj1.STEP) çıkarılan parça mesh'leriyle çizilir
+  (assets/meshes/robot_meshes.npz, mechanical/step_to_meshes.py); dosya yoksa sade silindir modele döner.
 - Hedef (ghost) önizleme, TCP izi, zemin ızgarası + gölge, TCP ekseni, eksen göstergesi.
 - "Hacim" düğmesi: erişilebilir çalışma hacminin kol düzlemindeki kesiti (koyu = tekillik bölgesi,
   orada MoveL ve XYZ jog reddedilir). Hedef noktası erişilemiyorsa kırmızı çarpı ile gösterilir.
@@ -13,6 +15,7 @@
 from __future__ import annotations
 
 import math
+import os
 import time
 from typing import Optional
 
@@ -26,7 +29,7 @@ from ..config import (GRIPPER_BASE_MM, GRIPPER_JAW_MM, GRIPPER_MAX_GAP_MM, J4_FL
 from ..kinematics import KinematicModel, load_model
 from ..workspace import section as workspace_section
 from . import theme
-from .scene3d import TriSink
+from .scene3d import RobotMeshes, TriSink, load_robot_meshes
 
 C_BASE = (0.25, 0.28, 0.32)
 C_LINK1 = (0.78, 0.81, 0.85)
@@ -36,6 +39,16 @@ C_GRIP = (0.36, 0.38, 0.42)
 C_JAW = (0.86, 0.55, 0.22)
 C_GHOST = (0.35, 0.80, 0.55)
 C_PREVIEW = (0.42, 0.62, 0.86)
+C_MOTOR = (0.21, 0.22, 0.25)
+MESH_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "meshes", "robot_meshes.npz")
+_MESHES: dict = {}
+
+
+def robot_meshes() -> Optional[RobotMeshes]:
+    """Paketle gelen gerçek tasarım mesh'leri (bir kez yüklenir; yoksa None)."""
+    if "m" not in _MESHES:
+        _MESHES["m"] = load_robot_meshes(MESH_PATH)
+    return _MESHES["m"]
 PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alınır
 LIGHT = np.array([0.35, -0.45, 0.82]); LIGHT = LIGHT / np.linalg.norm(LIGHT)
 AMBIENT = 0.38
@@ -47,6 +60,7 @@ class Viewer3D(QWidget):
     def __init__(self, model: Optional[KinematicModel] = None, show_buttons: bool = True):
         super().__init__()
         self.model = model or load_model()
+        self.meshes: Optional[RobotMeshes] = robot_meshes()     # None: sade silindir model
         self.setMinimumSize(320, 260)
         self._disp = np.zeros(3)
         self._target = np.zeros(3)
@@ -315,6 +329,8 @@ class Viewer3D(QWidget):
 
     # ---- robot geometrisi ----
     def _build(self, deg, cols, seg=22):
+        if self.meshes is not None and len(set(cols)) > 1:            # hayalet (tek renk) sade modelle çizilir
+            return self._build_mesh(deg, cols)
         s = TriSink()
         fk = self.model.fk(deg)
         O, S, E, T, u = fk.base, fk.shoulder, fk.elbow, fk.tcp, fk.u
@@ -331,12 +347,31 @@ class Viewer3D(QWidget):
         s.cylinder(S + lat, E, 22, l1, seg=seg)                                 # üst kol
         s.cylinder(E - m * 34, E + m * 24, 30, jc, seg=seg)               # J3 aktüatörü
         ext = (T - E) / max(1e-6, np.linalg.norm(T - E))
-        F = T - ext * TOOL_LEN_MM                                         # J4 mil ucu (flanş)
-        hd, hl = J4_HOUSING_MM
+        F = E + ext * J4_FLANGE_FROM_J3_MM                                # J4 mil ucu (flanş): tasarım ölçüsü, l3'ten
+        hd, hl = J4_HOUSING_MM                                            # bağımsız (eski ayarda l3 190 kısaltıyordu)
         h0 = F - ext * min(hl, max(0.0, float((F - E) @ ext)))
         s.cylinder(E, h0, 17, l2, seg=seg)                                # ön kol
         s.cylinder(h0, F, hd / 2, jc, seg=seg)                            # J4 yuvası (MG996R)
         self._build_gripper(s, F, ext, m, cols)
+        return s, fk
+
+    def _build_mesh(self, deg, cols):
+        """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
+        s = TriSink()
+        fk = self.model.fk(deg)
+        q1, q2, q3 = self.model.to_model(deg)
+        base_c, l1, l2, jc = cols
+        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
+        poses = self.meshes.poses(q1, q2, q3)
+        for link, (V, F, M) in self.meshes.parts.items():
+            R, t = poses[link]
+            pal = np.array([body[link], jc, C_MOTOR], float)
+            s.add_arrays(V @ R.T + t, F, pal[M])
+        R3, t3 = poses["link3"]
+        flange = R3 @ self.meshes.flange + t3
+        ext = R3 @ np.array([0.0, 0.0, 1.0])
+        m = np.cross(fk.u, np.array([0.0, 0.0, 1.0]))
+        self._build_gripper(s, flange, ext, m, cols)
         return s, fk
 
     def _build_gripper(self, s: TriSink, F, ext, m, cols):
