@@ -175,37 +175,37 @@ def icon(name: str, color: str | None = None, active: str | None = None, size: i
     return ic
 
 
+# Uygulama logosu ("İkiz"): assets/logo.svg (32 px ve üstü), assets/logo-small.svg (16-24 px).
+# Aynı dosyalardan assets/app.ico üretilir (exe, kurulum, görev çubuğu): tools/make_app_icon.py
+LOGO_SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+SMALL_MAX = 24
+
+
+def logo_path(size: int = 256) -> str:
+    from os.path import abspath, dirname, join
+    name = "logo-small.svg" if size <= SMALL_MAX else "logo.svg"
+    return join(abspath(join(dirname(__file__), "..", "assets")), name)
+
+
 def app_icon() -> QIcon:
-    """Uygulama simgesi: koyu zemin üstünde çelik mavisi 3 eklemli kol."""
+    """Uygulama simgesi: pencere, görev çubuğu ve üst bardaki marka alanı aynı logoyu kullanır."""
     ic = QIcon()
-    for s in (16, 24, 32, 48, 64, 128, 256):
+    for s in LOGO_SIZES:
         ic.addPixmap(QPixmap.fromImage(render_app_icon(s)))
     return ic
 
 
+@lru_cache(maxsize=None)
+def _logo_renderer(path: str) -> QSvgRenderer:
+    return QSvgRenderer(path)
+
+
 def render_app_icon(s: int) -> QImage:
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QBrush, QPen
     img = QImage(s, s, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
-    k = s / 64.0
-    p.setPen(Qt.NoPen)
-    p.setBrush(QColor(theme.SURFACE))
-    p.drawRoundedRect(QRectF(1 * k, 1 * k, 62 * k, 62 * k), 14 * k, 14 * k)
-    steel, acc = QColor(theme.TEXT), QColor(theme.ACCENT)
-    p.setBrush(steel)
-    p.drawRoundedRect(QRectF(14 * k, 50 * k, 26 * k, 6 * k), 2 * k, 2 * k)
-    pen = QPen(steel, 7 * k, Qt.SolidLine, Qt.RoundCap)
-    p.setPen(pen)
-    pts = [QPointF(27 * k, 48 * k), QPointF(22 * k, 26 * k), QPointF(46 * k, 16 * k)]
-    p.drawLine(pts[0], pts[1]); p.drawLine(pts[1], pts[2])
-    p.setPen(Qt.NoPen)
-    p.setBrush(QBrush(acc))
-    for c, r in ((pts[0], 5.5), (pts[1], 5), (pts[2], 4)):
-        p.drawEllipse(c, r * k, r * k)
-    p.setPen(QPen(acc, 3 * k, Qt.SolidLine, Qt.RoundCap))
-    p.drawLine(QPointF(46 * k, 16 * k), QPointF(52 * k, 24 * k))
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    _logo_renderer(logo_path(s)).render(p, QRectF(0, 0, s, s))
     p.end()
     return img

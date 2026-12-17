@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<!-- Robot Kol HMI logosu "İkiz": dijital ikizdeki gibi gri borular, mavi eklem başlıkları, koyu taban, kıskaç.
+     32 px ve üstü için. 16-24 px simgeler logo-small.svg'den. Değiştirince: python hmi/tools/make_app_icon.py -->
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#232b3a"/>
+<stop offset="1" stop-color="#0c0d11"/>
+</linearGradient>
+<linearGradient id="btile" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#3d97ff"/>
+<stop offset="1" stop-color="#0a5fc0"/>
+</linearGradient>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#f4f6f8"/>
+<stop offset=".45" stop-color="#c9ced5"/>
+<stop offset="1" stop-color="#8a929c"/>
+</linearGradient>
+<linearGradient id="base" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#2a2f37"/>
+<stop offset=".4" stop-color="#4a515c"/>
+<stop offset="1" stop-color="#1c2026"/>
+</linearGradient>
+<radialGradient id="hub" cx=".38" cy=".32" r=".75">
+<stop offset="0" stop-color="#6fb6ff"/>
+<stop offset=".55" stop-color="#0a84ff"/>
+<stop offset="1" stop-color="#0a5fc0"/>
+</radialGradient>
+<linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#5eabff"/>
+<stop offset="1" stop-color="#0a6fd6"/>
+</linearGradient>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="58" fill="url(#tile)"/>
+<rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="2"/>
+<rect x="44" y="204" width="72" height="14" rx="5" fill="#3a414b"/>
+<rect x="54" y="168" width="52" height="42" rx="9" fill="url(#base)"/>
+<rect x="80.0" y="158.0" width="80.0" height="28" rx="14.0" fill="url(#metal)" transform="rotate(-60.00 80.0 172.0)"/>
+<rect x="120.0" y="90.7" width="98.0" height="24" rx="12.0" fill="url(#metal)" transform="rotate(-12.00 120.0 102.7)"/>
+<rect x="215.9" y="73.3" width="30.3" height="18" rx="9.0" fill="url(#metal)" transform="rotate(82.41 215.9 82.3)"/>
+<path d="M206 114 h28 v8 h-28z" fill="#3a414b"/>
+<path d="M208 120 v20 l6 6 M232 120 v20 l-6 6" fill="none" stroke="#c9ced5" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="80.0" cy="172.0" r="25" fill="url(#hub)"/>
+<circle cx="80.0" cy="172.0" r="11.2" fill="none" stroke="#0b3d73" stroke-width="3"/>
+<circle cx="120.0" cy="102.7" r="22" fill="url(#hub)"/>
+<circle cx="120.0" cy="102.7" r="9.9" fill="none" stroke="#0b3d73" stroke-width="3"/>
+<circle cx="215.9" cy="82.3" r="17" fill="url(#hub)"/>
+<circle cx="215.9" cy="82.3" r="7.7" fill="none" stroke="#0b3d73" stroke-width="3"/>
+</svg>
