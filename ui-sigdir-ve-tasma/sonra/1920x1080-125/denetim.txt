@@ -1,0 +1,24 @@
+[kurulum rehberi] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 648 px, içerik 1321 px (+673)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[control] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 648 px, içerik 1158 px (+510)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 588 px, içerik 863 px (+275)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[monitor] 1 sorun
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[record] 1 sorun
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[events] 2 sorun
+  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 460 px, içerik 0 px (+20)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[calib] 1 sorun
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[settings] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 588 px, içerik 1687 px (+1099)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
+[acil durum] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 598 px, içerik 1159 px (+561)
+  - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
