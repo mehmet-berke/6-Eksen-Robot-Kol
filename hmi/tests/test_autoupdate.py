@@ -147,7 +147,7 @@ def test_window_saves_token(app, win):                                 # noqa: F
 def test_install_without_restart_flags():
     seen = {}
     updater.install_setup("C:\\s.exe", run=lambda a, **k: seen.setdefault("a", a), restart=False)
-    assert "/SILENT" in seen["a"] and "/RESTARTAPPLICATIONS" not in seen["a"]
+    assert "/SILENT" in seen["a"] and "/RELAUNCH=1" not in seen["a"]
     assert 'start ""' not in swap_script("C:\\n.exe", "C:\\c.exe", 1, restart=False)
     assert 'start ""' in swap_script("C:\\n.exe", "C:\\c.exe", 1)
 
@@ -266,3 +266,26 @@ def test_private_download_keeps_real_file_name_and_hash(tmp_path):
                               sha256={"RobotHMI-Setup-1.8.0.11.exe": hashlib.sha256(data).hexdigest()})
     path = updater.download(info, "setup", str(tmp_path), lambda url, timeout=0: data)
     assert pathlib.Path(path).name == "RobotHMI-Setup-1.8.0.11.exe"
+
+
+def test_no_second_install_while_setup_runs(app, win, tmp_path, monkeypatch):    # noqa: F811
+    """Kurulum elle açılıp uygulamayı kapatırken, kapanışta ikinci bir kurulum başlamamalı."""
+    from robot_hmi.ui import main_window as mw
+    pkg = tmp_path / "RobotHMI-Setup-1.9.0.exe"
+    pkg.write_bytes(b"x")
+    calls = []
+    monkeypatch.setattr(mw, "install_mode", lambda: "setup")
+    monkeypatch.setattr(mw, "setup_running", lambda: True)
+    monkeypatch.setattr(mw, "install_setup", lambda p, restart=True: calls.append(p))
+    win.update_ready_path = str(pkg)
+    try:
+        win._install_on_exit()
+        assert calls == []
+    finally:
+        win.update_ready_path = ""
+
+
+def test_setup_running_false_off_windows():
+    import os
+    if os.name != "nt":
+        assert updater.setup_running() is False

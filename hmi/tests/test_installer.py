@@ -167,3 +167,58 @@ def test_build_exe_runs_tests_before_packaging():
     with open(os.path.join(HMI, "build_exe.bat"), encoding="utf-8") as f:
         bat = f.read()
     assert bat.index("-m pytest") < bat.index("-m PyInstaller")      # testler exe'den önce koşar
+
+
+# ------------------------------------------------- açık uygulama ("kod 5") ve eski sürüm temizliği
+def _code(iss):
+    return iss[iss.index("[Code]"):]
+
+
+def test_restart_manager_off_setup_closes_app_itself(iss):
+    """Restart Manager tek dosya PyInstaller exe'sini kapatamıyordu: 'kapatılamadı' + kod 5."""
+    assert _directive(iss, "CloseApplications") == "no"
+    code = _code(iss)
+    assert "function PrepareToInstall" in code and "CloseRunningApp()" in code
+    assert "taskkill" in code
+    args = re.findall(r"Args := ([^;]+);", code)
+    assert args and not any(re.search(r"/T\b", a) for a in args), "/T, uygulamanın alt süreci olan kurulumu da öldürür"
+
+
+def test_setup_mutex_matches_app():
+    from robot_hmi.updater import SETUP_MUTEX
+    with open(ISS_PATH, encoding="utf-8") as f:
+        iss = f.read()
+    assert _directive(iss, "SetupMutex") == SETUP_MUTEX
+
+
+def test_relaunch_param_matches_updater(iss):
+    from robot_hmi import updater
+    seen = {}
+    updater.install_setup("C:\\s.exe", run=lambda a, **k: seen.setdefault("a", a), restart=True)
+    assert "/RELAUNCH=1" in seen["a"]
+    assert "{param:RELAUNCH|0}" in iss and "Check: RelaunchRequested" in iss
+
+
+def test_cleanup_keeps_user_settings(iss):
+    """Temizlik yalnızca updates alt klasörüne, eski paketlere ve artıklara dokunur; ayarlar kalır."""
+    code = _code(iss)
+    body = code[code.index("procedure CleanOldVersions"):code.index("function PrepareToInstall")]
+    for line in re.findall(r"ExpandConstant\('(\{userappdata\}[^']*)'\)", body):
+        assert line == "{userappdata}\\RobotHMI\\updates", line
+    assert "DelTree(ExpandConstant('{userappdata}" not in code.replace(" ", "")
+    pats = re.findall(r"DeleteMatching\(Dl, '([^']+)'\)", body)
+    assert pats and all(p.lower().startswith("robothmi") for p in pats), pats
+    assert "{srcexe}" in code                          # çalışan kurulum paketi kendini silmeye çalışmaz
+    assert "robot_hmi\\assets" in code                 # %TEMP% içinde yalnızca bizim klasörlerimiz
+
+
+def test_cleanup_runs_after_app_closed(iss):
+    code = _code(iss)
+    body = code[code.index("function PrepareToInstall"):]
+    assert body.index("CloseRunningApp()") < body.index("CleanOldVersions()")
+
+
+def test_downloaded_updates_cleaned_before_app_is_closed(iss):
+    """Eski sürüm kapanırken indirdiği (belki daha eski) paketi başlatmasın: önce sil, sonra kapat."""
+    body = iss.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+    assert body.index("CleanDownloadedUpdates") < body.index("CloseRunningApp")

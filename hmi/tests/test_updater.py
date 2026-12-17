@@ -140,8 +140,9 @@ def test_install_setup_is_silent_and_closes_app():
     updater.install_setup("C:\\tmp\\setup.exe", run=run)
     a = seen["args"]
     assert a[0].endswith("setup.exe")
-    for flag in ("/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"):
+    for flag in ("/SILENT", "/NOCLOSEAPPLICATIONS", "/RELAUNCH=1"):
         assert flag in a
+    assert "/CLOSEAPPLICATIONS" not in a and "/RESTARTAPPLICATIONS" not in a     # Restart Manager: "kod 5"
 
 
 def test_swap_script_waits_then_replaces_and_restarts():
@@ -223,6 +224,19 @@ def test_install_blocked_while_connected_or_running(app, win):         # noqa: F
     w.update_ready_path = "C:\\tmp\\RobotHMI-Setup-1.9.0.exe"
     w._update_clicked()                                                # kurulum denemesi
     assert w.update_ready_path                                         # hâlâ kurulmadı
+
+
+def test_install_blocked_while_flashing_firmware(app, win):           # noqa: F811
+    """Kurulum uygulamayı gerekirse zorla kapatır: yarıda kalan yükleme ESP32'yi boş bırakırdı."""
+    w = win
+    w.settings.fw_card._busy = True
+    try:
+        assert "firmware" in w.update_blocker()
+        w.update_ready_path = "C:\\tmp\\RobotHMI-Setup-1.9.0.exe"
+        w._update_clicked()
+        assert w.update_ready_path and not getattr(w, "_updating", False)
+    finally:
+        w.settings.fw_card._busy = False
 
 
 def test_default_channel_is_dev():

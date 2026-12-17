@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
 from .. import faults, flasher
 from ..config import APP_NAME, VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import RobotController
-from ..updater import CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable, install_setup
+from ..updater import (CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable,
+                       install_setup, setup_running)
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
 from . import fx, icons, theme, window_chrome
@@ -244,6 +245,9 @@ class MainWindow(QMainWindow):
     def update_blocker(self) -> str:
         """Kurulum neden yapılamaz? Boş metin = yapılabilir."""
         s = self.store.snapshot()
+        if self.settings.fw_card.busy:
+            # kurulum uygulamayı kapatır (gerekirse zorla): yarıda kalan yükleme ESP32'yi boş bırakır
+            return "firmware yükleniyor"
         if self.ctl.runner.active:
             return "program çalışıyor"
         if s.connected:
@@ -287,6 +291,8 @@ class MainWindow(QMainWindow):
             return
         if not self.install_on_exit_enabled() or not os.path.isfile(self.update_ready_path):
             return
+        if setup_running():
+            return            # kullanıcı kurulumu elle açmış ve uygulamayı o kapatıyor: ikinci kurulum yok
         mode = install_mode()
         if mode == "source":
             return
