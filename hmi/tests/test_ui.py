@@ -762,6 +762,7 @@ def test_j4_jog_row_drives_mock_j4(app, win):
     pump(app, 0.6)
     QTest.mouseRelease(row.plus, Qt.LeftButton)
     assert pump(app, 2, lambda: s().j4_state == "H")
+    pump(app, 0.3)                      # yavaş CI'da son telemetri "H"den sonra gelebiliyor
     held = s().j4
     assert 30 < held <= 90
     pump(app, 0.4)
