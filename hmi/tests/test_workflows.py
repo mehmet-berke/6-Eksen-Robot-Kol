@@ -19,7 +19,14 @@ def flows():
 
 
 def test_both_workflows_exist(flows):
-    assert set(flows) == {"test.yml", "release.yml", "firmware.yml"}
+    assert set(flows) == {"test.yml", "release.yml", "firmware.yml", "screenshots.yml"}
+
+
+def test_screenshots_workflow_renders_base_and_branch(flows):
+    """Arayüz değişikliklerinde önce/sonra ekran görüntüsü: aynı betik iki kopyada çalışır."""
+    s = flows["screenshots.yml"]
+    assert "tools/screenshots.py" in s and "--hmi" in s
+    assert "robot_hmi/ui/**" in s
 
 
 def test_test_workflow_runs_pytest_and_firmware_profiles(flows):

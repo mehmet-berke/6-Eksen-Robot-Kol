@@ -3,7 +3,7 @@ import os
 import time
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget
@@ -505,8 +505,21 @@ def _px(card, wdg, x, y):
     return card.grab().toImage().pixelColor(wdg.mapTo(card, QPoint(x, y))).name()
 
 
+def _on_card_surface(card, wdg, x, y) -> bool:
+    """`wdg` içindeki nokta kartın kendi (cam) yüzeyiyle aynı renkte mi?
+
+    Kart yarı saydam ve dikey degrade: karşılaştırma aynı yükseklikte, kartın sol iç
+    kenarına yakın bir noktayla yapılır (pencere zemini görünürse fark büyür)."""
+    img = card.grab().toImage()
+    p = wdg.mapTo(card, QPoint(x, y))
+    a = img.pixelColor(p)
+    b = img.pixelColor(theme.SHADOW + theme.SPACE_1, p.y())
+    return max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue())) <= 6
+
+
 def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, win):
     w = win
+    w.resize(1600, 1000)            # normal yoğunluk: kısa ekranda kurulum sırasında Hedefe git gizlenir
     w._goto(0)
     pump(app, 0.3)
     c = w.control
@@ -514,7 +527,7 @@ def test_control_driver_card_above_jog_and_target_tabs_on_card_background(app, w
     card = c.tabs.parentWidget()
     stack = c.tabs.findChild(QStackedWidget)
     # sekme sayfasının üst boşluğu kartın kendi rengi olmalı (eskiden pencere zemini: koyu blok)
-    assert _px(card, stack, stack.width() // 2, 3) == QColor(theme.CARD).name()
+    assert _on_card_surface(card, stack, stack.width() // 2, 3)
 
 
 def test_program_preview_left_steps_right_editor_bottom_right(app, win):
@@ -530,7 +543,7 @@ def test_program_preview_left_steps_right_editor_bottom_right(app, win):
     assert p.viewer.width() > steps.width()                                  # ve en büyük alan
     assert _pos(steps, w).y() < _pos(p.ed_card, w).y()                       # seçili adım altta
     ed = p.editor
-    assert _px(p.ed_card, ed, ed.width() - 3, ed.height() - 3) == QColor(theme.CARD).name()
+    assert _on_card_surface(p.ed_card, ed, ed.width() - 3, ed.height() - 3)
 
 
 def test_speed_bar_animates_and_keeps_slider_api(app, win):
@@ -540,7 +553,11 @@ def test_speed_bar_animates_and_keeps_slider_api(app, win):
     bar.setValue(40)
     pump(app, 0.4)
     bar.setValue(90)
-    assert pump(app, 0.5, lambda: 41 < bar.shown_value() < 89)           # yolda: kayarak gidiyor
+    # Yolda: kayarak gidiyor. Ara değer zamanla değil animasyonun ortasına sarılarak denetlenir;
+    # CI'da tek bir yavaş kare 220 ms'lik animasyonu baştan sona atlatabiliyordu.
+    assert bar._val_anim.state() == QAbstractAnimation.Running
+    bar._val_anim.setCurrentTime(bar._val_anim.duration() // 2)
+    assert 41 < bar.shown_value() < 89
     assert pump(app, 1.0, lambda: abs(bar.shown_value() - 90) < 0.01)
     assert w.lbl_speed.text().startswith("%90")
     assert bar._fill_color(90).name() == QColor(theme.WARN).name()
@@ -745,6 +762,7 @@ def test_j4_jog_row_drives_mock_j4(app, win):
     pump(app, 0.6)
     QTest.mouseRelease(row.plus, Qt.LeftButton)
     assert pump(app, 2, lambda: s().j4_state == "H")
+    pump(app, 0.3)                      # yavaş CI'da son telemetri "H"den sonra gelebiliyor
     held = s().j4
     assert 30 < held <= 90
     pump(app, 0.4)
@@ -850,3 +868,25 @@ def test_viewer_tool_follows_j4_and_gripper(app, win):
     assert pump(app, 2, lambda: abs(v._j4 - 60) < 1e-6)
     img = v.grab()
     assert not img.isNull()
+
+
+def test_control_right_panel_never_wider_than_its_view(app, win):
+    """Sağ panel yatayda pencereden taşmaz: en küçük pencerede ve ayırıcı sona çekilmişken de
+    her düğme ve açı değeri görünen alanın içinde kalır."""
+    from PySide6.QtWidgets import QWidget
+    w = win
+    w._goto(0)
+    c = w.control
+    sc = c.right_scroll
+    split = sc.parentWidget()
+    for size in ((1200, 600), (1366, 698), (1920, 1010)):
+        w.resize(*size)
+        for sizes in ([10000, 1], [880, 500]):
+            split.setSizes(sizes)
+            pump(app, 0.3)
+            vp = sc.viewport()
+            assert sc.widget().width() <= vp.width() + 1, (size, sizes)
+            for x in sc.widget().findChildren(QWidget):
+                if x.isVisibleTo(sc.widget()) and x.width() > 0:
+                    right = x.mapTo(vp, x.rect().topRight()).x()
+                    assert right <= vp.width() + 1, (size, sizes, type(x).__name__, x.objectName())

@@ -16,8 +16,9 @@ from ...config import JOINTS, N_JOINTS, Joint, grip_us_to_deg
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import icons, theme
+from ..fit import ColumnFit
 from ..viewer3d import Viewer3D
-from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, hsep, label, set_css, set_role
+from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, label, set_css, set_role
 from .base import Ctx, Page
 
 STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
@@ -84,14 +85,15 @@ class ControlPage(Page):
 
     def __init__(self, ctx: Ctx, connect_cb):
         super().__init__(ctx)
-        self.root.setContentsMargins(16, 14, 16, 14)
+        self.root.setContentsMargins(theme.SPACE_2, theme.SPACE_2, theme.SPACE_2, theme.SPACE_1)
+        self._density = None                   # "normal" / "compact": pencere yüksekliğine göre
         self._connect_cb = connect_cb
         self._ghost_goal: Optional[list] = None
         self._path_warn = ""
         self._goal_moving_seen = False
 
         split = QSplitter(Qt.Horizontal)
-        split.setHandleWidth(14)
+        split.setHandleWidth(4)
         split.setChildrenCollapsible(False)
         self.root.addWidget(split, 1)
 
@@ -102,27 +104,37 @@ class ControlPage(Page):
         self.chk_ghost.setToolTip("Hedef poz ve planlanan yol 3B görünümde gösterilir")
         vcard.add_header_widget(self.chk_ghost)
         self.viewer = Viewer3D(ctx.ctl.model)
+        self.viewer.setMinimumHeight(150)          # kısa ekranda Hedefe git ve Gripper altına sığsın
         vcard.body.addWidget(self.viewer, 1)
-        vcard.body.addWidget(label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
-                                   "çift tık: sıfırla", "faint", wrap=True))
-        split.addWidget(vcard)
+        self.viewer_hint = label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
+                                 "çift tık: sıfırla", "faint", wrap=True)
+        vcard.body.addWidget(self.viewer_hint)
+        # Sol sütun: 3B görünüm + altında Hedefe git. Sağ sütun böylece kaydırmadan sığar.
+        left = QWidget()
+        left.setObjectName("page")
+        self.left_col = QVBoxLayout(left)
+        self.left_col.setContentsMargins(0, 0, 0, 0)
+        self.left_col.setSpacing(0)
+        self.left_col.addWidget(vcard, 1)
+        split.addWidget(left)
 
         # ---- sağ sütun
         col = QWidget()
         col.setObjectName("page")
         cl = QVBoxLayout(col)
-        cl.setContentsMargins(0, 0, 6, 0)
-        cl.setSpacing(12)
-        scroll = QScrollArea()
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        # Yalnız beklenmedik küçük pencerede devreye giren yedek: normal ekranlarda çubuk görünmez.
+        scroll = self.right_scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(col)
-        scroll.setMinimumWidth(480)
+        scroll.setMinimumWidth(500)
         split.addWidget(scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
-        split.setSizes([860, 500])
+        split.setSizes([880, 500])
 
         # hazırlık rehberi
         self.setup = Card("Hazırlık")
@@ -142,10 +154,10 @@ class ControlPage(Page):
         self.steps[2].btn.clicked.connect(self._at_home)
         self.steps[2].btn2.clicked.connect(self._set_home)
         cl.addWidget(self.setup)
-        cl.addWidget(self.ready_line)
 
         # eksen ve referans işlemleri
-        act = Card("Sürücü")
+        act = self.act_card = Card("Sürücü")
+        act.add_header_widget(self.ready_line)           # hazır özeti başlıkta: ayrı satır kaplamaz
         self.btn_enable = QPushButton("Motorları aç")
         self.btn_enable.setIcon(icons.icon("power", theme.TEXT_DIM))
         self.btn_enable.clicked.connect(lambda: self._set_enable(not ctx.store.snapshot().enabled))
@@ -176,21 +188,19 @@ class ControlPage(Page):
         act.body.addLayout(row2)
         act.body.addWidget(self.btn_last)
         cl.addWidget(act)
+        cl.addSpacing(theme.SPACE_1)
 
         # jog
-        jog = Card("Jog")
+        jog = self.jog_card = Card("Jog")
+        # Adım seçimi ve çerçeve başlık satırında: kart bir satır kısalır.
+        self.jog_mode = Segmented(["Basılı tut", "0.1°", "1°", "5°"], name="Jog adımı")
+        self.jog_mode.setToolTip("Jog adımı: basılı tutunca sürekli, ya da her tıklamada sabit açı")
+        self.jog_mode.changed.connect(self._jog_mode_changed)
+        jog.add_header_widget(self.jog_mode)
         self.jog_frame = Segmented(["Eklem", "XYZ"], name="Jog çerçevesi")
         self.jog_frame.changed.connect(self._jog_frame_changed)
         jog.add_header_widget(self.jog_frame)
-        self.jog_mode = Segmented(["Basılı tut", "0.1°", "1°", "5°"], name="Jog adımı")
-        self.jog_mode.changed.connect(self._jog_mode_changed)
-        mode_row = QHBoxLayout()
-        mode_row.setSpacing(theme.SPACE_2)
-        mode_row.addWidget(label("ADIM", "h"))
-        mode_row.addWidget(self.jog_mode)
-        mode_row.addStretch(1)
-        jog.body.addLayout(mode_row)
-        jog.body.addWidget(hsep())
+        jog.body.setSpacing(theme.SPACE_1)
         self.rows = []
         for i, j in enumerate(JOINTS):
             row = JointRow(j)
@@ -215,7 +225,7 @@ class ControlPage(Page):
         jb = QHBoxLayout(self.j4_bar)
         jb.setContentsMargins(0, 0, 0, 0)
         jb.setSpacing(theme.SPACE_2)
-        self.j4_state = label("", "dim")
+        self.j4_state = label("", "dim", wrap=True)
         jb.addWidget(self.j4_state, 1)
         self.btn_j4_zero = QPushButton("J4 0°")
         self.btn_j4_zero.setToolTip("Bileği ortaya (0°) getirir")
@@ -224,7 +234,7 @@ class ControlPage(Page):
         self.btn_j4_off.setToolTip("Servoya darbe kesilir: J4 tork vermez, elle çevrilebilir")
         self.btn_j4_off.clicked.connect(self._j4_off)
         for b in (self.btn_j4_zero, self.btn_j4_off):
-            b.setMinimumWidth(96)
+            b.setMinimumWidth(88)
             jb.addWidget(b)
         self.j4_bar.hide()
         jog.body.addWidget(self.j4_bar)
@@ -241,6 +251,7 @@ class ControlPage(Page):
         self.jog_hint = label("", "faint", wrap=True)
         jog.body.addWidget(self.jog_hint)
         cl.addWidget(jog)
+        cl.addSpacing(theme.SPACE_1)
 
         # gripper (fw0.11): yalnızca cihaz telemetride gripper bildirirse görünür.
         # Dört düğme aynı boyda, tek ızgarada: Aç · Tut · Kapat · Bırak.
@@ -278,9 +289,10 @@ class ControlPage(Page):
         self.grip_card.body.addWidget(self.grip_hint)
         self.grip_card.hide()
         cl.addWidget(self.grip_card)
+        self.right_col = cl
 
         # hedef sekmeleri
-        mv = Card("Hedefe git")
+        mv = self.mv_card = Card("Hedefe git")
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_joint_tab(), "Eklem hedefi")
         self.tabs.addTab(self._build_cart_tab(), "Kartezyen hedef")
@@ -288,8 +300,13 @@ class ControlPage(Page):
         mv.body.addWidget(self.tabs)
         # Etkisi soldaki 3B kartında olduğu için onay kutusu oraya taşındı.
         self.chk_ghost.toggled.connect(lambda _: self._update_preview())
-        cl.addWidget(mv)
+        self.left_col.addWidget(mv)
         cl.addStretch(1)
+        # Kısa ekranda sağ sütun yine taşarsa Gripper kartı sola, Hedefe git'in altına geçer.
+        self.grip_fit = ColumnFit(scroll, self.grip_card, cl, lambda: cl.count() - 1, self.left_col)
+        # Hâlâ sığmazsa (ilk kurulum, en küçük ekran) Hazırlık rehberi de sola geçer.
+        self.setup_fit = ColumnFit(scroll, self.setup, cl, lambda: 0, self.left_col)
+        self._fit_sig = None
 
         self._preview_timer = QTimer(self)
         self._preview_timer.setSingleShot(True)
@@ -304,73 +321,78 @@ class ControlPage(Page):
         sp.setSuffix(suffix)
         sp.setSingleStep(step)
         sp.setKeyboardTracking(False)
-        sp.setMinimumWidth(120)
+        sp.setMinimumWidth(96)
         sp.valueChanged.connect(lambda _: self._preview_timer.start())
         return sp
 
-    def _build_joint_tab(self) -> QWidget:
-        w = QWidget()
+    @staticmethod
+    def _target_grid(w: QWidget) -> QGridLayout:
         g = QGridLayout(w)
-        g.setContentsMargins(0, 10, 0, 0)
-        g.setHorizontalSpacing(10)
-        g.setVerticalSpacing(8)
+        g.setContentsMargins(0, theme.SPACE_2, 0, 0)
+        g.setHorizontalSpacing(theme.SPACE_3)
+        g.setVerticalSpacing(theme.SPACE_1)
+        return g
+
+    def _build_joint_tab(self) -> QWidget:
+        # Yatay: etiketler üstte, kutular altta, düğmeler sağda. 3B görünümün altına sığar.
+        w = QWidget()
+        g = self._target_grid(w)
         self.spins = []
         for i, j in enumerate(JOINTS):
-            g.addWidget(label(f"{j.key}  {j.name}", "dim"), i, 0)
+            cap = label(f"{j.key}  {j.name}", "dim")
+            cap.setToolTip(f"Aralık {j.min_deg:+.0f}…{j.max_deg:+.0f}°")
+            g.addWidget(cap, 0, i)
             sp = self._spin(j.min_deg, j.max_deg, 1, " °", 1.0)
+            sp.setToolTip(cap.toolTip())
             self.spins.append(sp)
-            g.addWidget(sp, i, 1)
-            g.addWidget(label(f"{j.min_deg:+.0f}…{j.max_deg:+.0f}°", "faint"), i, 2)
-        g.setColumnStretch(1, 1)
+            g.addWidget(sp, 1, i)
+            g.setColumnStretch(i, 1)
         b1 = QPushButton("Mevcut konumu al")
         b1.clicked.connect(self._copy_current)
         self.btn_go = QPushButton("Git")
         self.btn_go.setObjectName("primary")
         self.btn_go.setIcon(icons.icon("play", theme.TEXT))
+        self.btn_go.setMinimumWidth(96)
         self.btn_go.clicked.connect(self._do_move)
-        g.setColumnMinimumWidth(2, 110)
-        g.addWidget(b1, N_JOINTS, 0, 1, 2)
-        g.addWidget(self.btn_go, N_JOINTS, 2)
+        g.addWidget(b1, 1, N_JOINTS)
+        g.addWidget(self.btn_go, 1, N_JOINTS + 1)
         self.lbl_move = label("", "faint", wrap=True)
-        g.addWidget(self.lbl_move, N_JOINTS + 1, 0, 1, 3)
+        g.addWidget(self.lbl_move, 2, 0, 1, N_JOINTS + 2)
         return w
 
     def _build_cart_tab(self) -> QWidget:
         w = QWidget()
-        g = QGridLayout(w)
-        g.setContentsMargins(0, 10, 0, 0)
-        g.setHorizontalSpacing(10)
-        g.setVerticalSpacing(8)
+        g = self._target_grid(w)
         m = self.ctx.ctl.model
         reach = m.max_reach() + abs(m.a1) + m.h1
         self.xyz = []
         for i, (ax, nm) in enumerate((("X", "ileri"), ("Y", "sol"), ("Z", "yukarı"))):
-            g.addWidget(label(f"{ax}  ({nm}+)", "dim"), i, 0)
+            g.addWidget(label(f"{ax}  ({nm}+)", "dim"), 0, i)
             sp = self._spin(-reach, reach, 0, " mm", 5.0)
             self.xyz.append(sp)
-            g.addWidget(sp, i, 1, 1, 2)
-        g.setColumnStretch(1, 1)
-        g.addWidget(label("Dirsek", "dim"), 3, 0)
+            g.addWidget(sp, 1, i)
+            g.setColumnStretch(i, 1)
+        g.addWidget(label("Dirsek", "dim"), 0, 3)
         self.elbow = QComboBox()
         self.elbow.addItems(["En yakın", "Yukarı", "Aşağı"])
         self.elbow.currentIndexChanged.connect(lambda _: self._preview_timer.start())
-        g.addWidget(self.elbow, 3, 1, 1, 2)
-        g.addWidget(label("Hareket", "dim"), 4, 0)
+        g.addWidget(self.elbow, 1, 3)
+        g.addWidget(label("Hareket", "dim"), 0, 4)
         self.motion = QComboBox()
         self.motion.addItems(["MoveJ · hızlı, yay çizer", "MoveL · düz çizgi"])
         self.motion.currentIndexChanged.connect(self._motion_changed)
-        g.addWidget(self.motion, 4, 1, 1, 2)
+        g.addWidget(self.motion, 1, 4)
         bt = QPushButton("Mevcut TCP'yi al")
         bt.clicked.connect(self._copy_tcp)
         self.btn_ik = QPushButton("Git")
         self.btn_ik.setObjectName("primary")
         self.btn_ik.setIcon(icons.icon("play", theme.TEXT))
+        self.btn_ik.setMinimumWidth(96)
         self.btn_ik.clicked.connect(self._do_ik)
-        g.setColumnMinimumWidth(2, 110)
-        g.addWidget(bt, 5, 0, 1, 2)
-        g.addWidget(self.btn_ik, 5, 2)
+        g.addWidget(bt, 1, 5)
+        g.addWidget(self.btn_ik, 1, 6)
         self.lbl_ik = label("", "faint", wrap=True)
-        g.addWidget(self.lbl_ik, 6, 0, 1, 3)
+        g.addWidget(self.lbl_ik, 2, 0, 1, 7)
         return w
 
     def _ik_mode(self) -> str:
@@ -440,6 +462,8 @@ class ControlPage(Page):
         if lbl.text() != text:
             lbl.setText(text)
         set_role(lbl, "warntext" if warn else "faint")
+        if lbl.property("compact_hidden"):      # sıkı düzende yalnız uyarılar yer kaplar
+            lbl.setVisible(bool(warn) and bool(text))
 
     def _ik_text(self, r) -> str:
         if r.solution is None:
@@ -549,7 +573,12 @@ class ControlPage(Page):
             state = "J4 serbest: önce J4 0° ile bir açıya gönderin."
         else:
             state = f"J4 {text} · motorlar kapalıyken de döner, STOP ve E-STOP yerinde tutar."
-        self._set_note(self.j4_state, state, warn=bool(s.latched))
+        short = state
+        if self._density == "compact":            # kısa ekranda tek satır; tamamı ipucunda
+            short = ("Programdan sürülüyor" if busy else "Kilitli alarm: J4 tutuyor" if s.latched
+                     else "Önce J4 0° ile açı verin" if s.j4_state == "R" else f"J4 {text}")
+        self.j4_state.setToolTip(state)
+        self._set_note(self.j4_state, short, warn=bool(s.latched))
 
     # ------------------------------------------------------------ gripper
     def _grip(self, pct: float):
@@ -687,6 +716,42 @@ class ControlPage(Page):
         self.viewer.set_model(model)
         self._update_preview()
 
+    # ------------------------------------------------------------ yoğunluk
+    COMPACT_BELOW = 860        # sayfa yüksekliği (px): altında sıkı düzen
+
+    def resizeEvent(self, ev):  # noqa: N802
+        super().resizeEvent(ev)
+        self._apply_density()
+
+    def _apply_density(self):
+        """Kısa pencerede (1366x768, %125/%150 ölçek) sağ sütunu kaydırmadan sığdırır:
+        jog düğmeleri ve satırlar küçülür, ipuçları ipucu balonuna geçer."""
+        mode = "compact" if self.height() < self.COMPACT_BELOW else "normal"
+        if mode == self._density:
+            return
+        self._density = mode
+        compact = mode == "compact"
+        for row in (*self.rows, self.j4_row, *self.cart_rows):
+            row.set_compact(compact)
+        for w in (self.jog_hint, self.grip_hint, self.viewer_hint):
+            w.setProperty("compact_hidden", compact)
+            w.setVisible(not compact and bool(w.text()))
+        for st in self.steps:
+            st.hint.setVisible(not compact)
+        for b in self.grip_buttons:
+            b.setFixedHeight(theme.HIT_MIN + 8 if compact else GRIP_BTN_H)
+        self.grip_fit.schedule()
+        self.setup_fit.schedule()
+
+    def _schedule_fit(self):
+        sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
+               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density,
+               tuple(st.isVisibleTo(self) for st in self.steps), self.mv_card.isVisibleTo(self))
+        if sig != self._fit_sig:
+            self._fit_sig = sig
+            self.grip_fit.schedule()
+            self.setup_fit.schedule()
+
     def refresh(self, s):
         v = self.ctx.ctl.validator
         busy = self.ctx.ctl.runner.active
@@ -694,11 +759,15 @@ class ControlPage(Page):
         done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
         cur = next((i for i, d in enumerate(done) if not d), None)
         self.setup.setVisible(cur is not None)
-        self.ready_line.setVisible(cur is None)
+        # Referans/motor yokken ya da kilitli alarmda Hedefe git zaten kullanılamaz:
+        # kısa ekranda yerini 3B'ye bırakır.
+        self.mv_card.setVisible(self._density != "compact" or (cur is None and not s.latched))
+        self.ready_line.setVisible(cur is None and not s.latched)   # alarmda "Hazır" yazmaz
         if cur is None:
-            self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans alındı")
+            self.ready_line.setText("✓ Hazır: bağlı · motorlar açık · referans var")
         for i, st in enumerate(self.steps):
             st.set_state(done[i], i == cur)
+            st.setVisible(self._density != "compact" or i == cur)   # sıkı düzende yalnız sıradaki adım
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok
@@ -794,6 +863,7 @@ class ControlPage(Page):
 
         self._refresh_j4(s, busy)
         self._refresh_gripper(s, busy)
+        self._schedule_fit()
         self.viewer.set_tool(s.j4, s.gripper)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 

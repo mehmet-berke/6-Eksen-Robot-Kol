@@ -91,10 +91,10 @@ class RecordPage(Page):
 
         # ---- orta: 3B ikiz + grafik
         mid = QHBoxLayout()
-        mid.setSpacing(12)
+        mid.setSpacing(theme.SPACE_1)
         vc = Card("3B ikiz (kayıttan)")
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=True)
-        self.viewer.setMinimumHeight(260)
+        self.viewer.setMinimumSize(240, 120)
         vc.body.addWidget(self.viewer, 1)
         mid.addWidget(vc, 1)
 

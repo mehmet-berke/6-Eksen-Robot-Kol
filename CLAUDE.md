@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.2, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.3, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -967,6 +967,12 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.3 — 17 Aralık 2026**
+- Yeni arayüz tasarımı: macOS tarzı çerçevesiz pencere (yuvarlak kapat/küçült/büyüt), tek yazı tipi, tek vurgu rengi, yumuşak cam kartlar, ince gölge, kısa geçiş animasyonları (jog ve E-STOP gecikmesiz).
+- Kontrol sağ paneli (Sürücü, Jog J1–J4, Gripper) 1366x768'den 1920x1080 %150'ye kadar kaydırmasız sığar; Hedefe git 3B görünümün altında. Ayarlar dışında hiçbir sayfa ekrandan taşmaz.
+- Dolu mavi alanlar şeffaf vurguya döndü; okunaklı WCAG AA metin; kaydırıcıdaki mavi çerçeve hatası giderildi.
+- CI "Ekran görüntüleri" işi dört ekran ayarında önce/sonra görüntüsü ve taşma raporu üretir.
 
 **HMI v1.11.2 — 17 Aralık 2026**
 - Kurulum, açık uygulamayı kendisi kapatır. Windows'un Restart Manager'ı tek dosya exe'yi kapatamıyordu: "uygulamalar kapatılamadı" uyarısı, sonra "kod 5" (erişim reddedildi). Artık önce uygulamanın kapanması beklenir, sonra kapat isteği gönderilir, olmazsa sorularak zorla kapatılır. Uygulama içinden güncellemede kurulum bitince uygulama yeniden açılır (`/RELAUNCH=1`).

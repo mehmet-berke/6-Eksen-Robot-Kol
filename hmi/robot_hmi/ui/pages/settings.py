@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLineEdit,
-                               QPushButton, QScrollArea, QSpinBox, QWidget)
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
+                               QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
@@ -31,6 +31,67 @@ FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("clearance", "Zemin güvenlik payı", 0, 500))
 
 
+class _Masonry:
+    """Kartları içerik boylarıyla sütunlara dağıtır (her kart en kısa sütuna). Sütun sayısı
+    genişliğe göre 2 ya da 3: geniş ekranda sayfa kaydırmadan sığar, kartlar arası boşluk kalmaz."""
+    COL_MIN = 430
+
+    def __init__(self, host: QWidget):
+        self.host = host
+        self.row = QHBoxLayout(host)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(theme.SPACE_2)
+        self.cards: list = []
+        self.cols: list = []
+        self._n = 0
+        self._sig = None
+        host.installEventFilter(_ResizeHook(host, self.relayout))
+
+    def add(self, card: QWidget):
+        self.cards.append(card)
+        self.relayout(force=True)
+
+    def relayout(self, force: bool = False):
+        w = self.host.width() or 1400
+        n = max(2, min(3, w // self.COL_MIN))
+        if n != self._n:
+            force = True
+        if not force:
+            return
+        self._n = n
+        while self.cols:
+            col = self.cols.pop()
+            while col.count():
+                col.takeAt(0)
+            self.row.removeItem(col)
+            col.deleteLater()
+        heights = [0] * n
+        cw = max(1, (w - (n - 1) * self.row.spacing()) // n)
+        self.cols = [QVBoxLayout() for _ in range(n)]
+        for col in self.cols:
+            col.setSpacing(theme.SPACE_1)
+            col.setContentsMargins(0, 0, 0, 0)
+            self.row.addLayout(col, 1)
+        for c in self.cards:
+            i = heights.index(min(heights))
+            self.cols[i].addWidget(c)
+            hfw = c.heightForWidth(cw) if c.hasHeightForWidth() else -1
+            heights[i] += hfw if hfw > 0 else c.sizeHint().height()
+        for col in self.cols:
+            col.addStretch(1)
+
+
+class _ResizeHook(QObject):
+    def __init__(self, parent, fn):
+        super().__init__(parent)
+        self.fn = fn
+
+    def eventFilter(self, obj, ev):  # noqa: N802
+        if ev.type() == QEvent.Resize:
+            self.fn()
+        return False
+
+
 class SettingsPage(Page):
     model_changed = Signal(object)
 
@@ -40,11 +101,11 @@ class SettingsPage(Page):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         inner.setObjectName("page")
-        grid = QGridLayout(inner)
-        grid.setContentsMargins(0, 0, 6, 0)
-        grid.setSpacing(14)
+        # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
+        grid = self.masonry = _Masonry(inner)
         scroll.setWidget(inner)
         self.root.addWidget(scroll, 1)
 
@@ -55,20 +116,27 @@ class SettingsPage(Page):
                                "faint", wrap=True))
         g = QGridLayout()
         g.setHorizontalSpacing(12)
+        g.setVerticalSpacing(theme.SPACE_1)
         self.f = {}
-        for r, (key, text, lo, hi) in enumerate(FIELDS):
+        half = (len(FIELDS) + 1) // 2           # iki sütun: kart yarı boyda
+        for n, (key, text, lo, hi) in enumerate(FIELDS):
+            r, c = n % half, 2 * (n // half)
             sp = QDoubleSpinBox()
             sp.setRange(lo, hi)
             sp.setDecimals(1)
             sp.setSuffix(" mm")
-            sp.setMinimumWidth(130)
-            g.addWidget(label(text, "dim"), r, 0)
-            g.addWidget(sp, r, 1)
+            sp.setMinimumWidth(110)
+            g.addWidget(label(text, "dim", wrap=True), r, c)
+            g.addWidget(sp, r, c + 1)
             self.f[key] = sp
+        g.setColumnStretch(0, 1)
+        g.setColumnStretch(2, 1)
         k.body.addLayout(g)
         k.body.addWidget(label("Eklem yönü ve sıfır ofseti (motor açısı → model açısı)", "cardtitle"))
         g2 = QGridLayout()
         g2.setHorizontalSpacing(12)
+        g2.setVerticalSpacing(theme.SPACE_1)
+        g2.setColumnStretch(3, 1)            # kutular gereksiz genişlemesin
         self.sign, self.off = [], []
         for i, j in enumerate(JOINTS):
             g2.addWidget(label(f"{j.key} {j.name}", "dim"), i, 0)
@@ -113,7 +181,7 @@ class SettingsPage(Page):
             wdg.valueChanged.connect(self._mark_kin_dirty)
         for cb in self.sign:
             cb.currentIndexChanged.connect(self._mark_kin_dirty)
-        grid.addWidget(k, 0, 0, 2, 1)
+        grid.add(k)
 
         # sürücü bilgisi
         d = Card("Tahrik (firmware ile aynı, salt okunur)")
@@ -140,7 +208,7 @@ class SettingsPage(Page):
                                    f"{j.max_vel:g} °/s", f"{j.max_acc:g} °/s²")):
                 gl.addWidget(label(t, "mono"), r, c)
         d.body.addLayout(gl)
-        grid.addWidget(d, 0, 1)
+        grid.add(d)
 
         # hareket / yörünge
         mv = Card("Hareket ve yörünge")
@@ -161,7 +229,7 @@ class SettingsPage(Page):
         mv.body.addLayout(gm)
         mv.body.addWidget(label("Erişilebilir çalışma hacmi", "cardtitle"))
         mv.body.addWidget(self.lbl_ws)
-        grid.addWidget(mv, 1, 1)
+        grid.add(mv)
 
         # güncellemeler
         up = Card("Güncellemeler")
@@ -172,6 +240,7 @@ class SettingsPage(Page):
                                 "faint", wrap=True))
         gu = QGridLayout()
         gu.setHorizontalSpacing(12)
+        gu.setColumnStretch(3, 1)            # kutular gereksiz genişlemesin
         gu.addWidget(label("Yüklü sürüm", "dim"), 0, 0)
         gu.addWidget(label(f"v{VERSION}", "mono"), 0, 1)
         gu.addWidget(label("Kanal", "dim"), 1, 0)
@@ -210,18 +279,25 @@ class SettingsPage(Page):
         ru.addWidget(b_rel)
         ru.addStretch(1)
         up.body.addLayout(ru)
-        grid.addWidget(up, 2, 0)
+        grid.add(up)
         # firmware yükleme (esptool; ayrıntı robot_hmi/flasher.py)
         self.fw_card = FirmwareCard(ctx)
-        grid.addWidget(self.fw_card, 3, 0)
+        grid.add(self.fw_card)
 
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
                            ("Günlük (log)", os.path.join(data_dir(), "logs"))):
-            r = QHBoxLayout()
-            r.addWidget(label(text, "dim"))
-            r.addStretch(1)
-            r.addWidget(label(path, "faint"))
+            r = QGridLayout()
+            r.setHorizontalSpacing(theme.SPACE_3)
+            cap = label(text, "dim")
+            cap.setMinimumWidth(120)
+            r.addWidget(cap, 0, 0, Qt.AlignTop)
+            # Uzun yol, ayraçlardan satır kırabilsin (sıfır genişlikli boşluk): kart taşmasın.
+            pl = label(path.replace("\\", "\\\u200b").replace("/", "/\u200b"), "faint", wrap=True)
+            pl.setToolTip(path)
+            pl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            r.addWidget(pl, 0, 1)
+            r.setColumnStretch(1, 1)
             p.body.addLayout(r)
         b_open = QPushButton("Veri klasörünü aç")
         b_open.setIcon(icons.icon("folder", theme.TEXT_DIM))
@@ -230,7 +306,7 @@ class SettingsPage(Page):
         b_open.setToolTip(data_dir() if hasattr(os, "startfile")
                           else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
-        grid.addWidget(p, 2, 1)
+        grid.add(p)
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak, gripper serbestken gönderilir
         gc = Card("Gripper")
@@ -240,6 +316,7 @@ class SettingsPage(Page):
                                 "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
         gg = QGridLayout()
         gg.setHorizontalSpacing(14)
+        gg.setColumnStretch(2, 1)
         self.sp_grip_closed = QSpinBox()
         self.sp_grip_open = QSpinBox()
         self.lbl_grip_us = label("", "mono")
@@ -262,7 +339,7 @@ class SettingsPage(Page):
         gc.body.addWidget(b_grip, 0, Qt.AlignLeft)
         self.lbl_grip = label("", "faint", wrap=True)
         gc.body.addWidget(self.lbl_grip)
-        grid.addWidget(gc, 3, 1)
+        grid.add(gc)
 
         # J4 bilek servosu (fw0.12): orta darbe ve sınırlar; cihaza J4 serbestken gönderilir
         jc = Card("J4 · Bilek")
@@ -272,6 +349,7 @@ class SettingsPage(Page):
                                 "kablo ya da çarpma varsa daraltın.", "faint", wrap=True))
         jg = QGridLayout()
         jg.setHorizontalSpacing(14)
+        jg.setColumnStretch(2, 1)
         self.sp_j4_center = QSpinBox()
         self.sp_j4_center.setRange(J4_CENTER_MIN, J4_CENTER_MAX)
         self.sp_j4_center.setSingleStep(5)
@@ -296,10 +374,10 @@ class SettingsPage(Page):
         jc.body.addWidget(b_j4, 0, Qt.AlignLeft)
         self.lbl_j4 = label("", "faint", wrap=True)
         jc.body.addWidget(self.lbl_j4)
-        grid.addWidget(jc, 4, 1)
-        grid.setRowStretch(4, 1)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
+        grid.add(jc)
+        self._narrow_inputs()
+        for log in self.fw_card.findChildren(QPlainTextEdit):     # yükleme günlüğü kartı uzatmasın
+            log.setMaximumHeight(120)
         self._load(ctx.ctl.model)
         prefs = getattr(ctx.window, "prefs", None)
         closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
@@ -457,6 +535,16 @@ class SettingsPage(Page):
             return
         self._load(KinematicModel())
         self._mark_kin_dirty()
+
+    def _narrow_inputs(self):
+        """Giriş kutuları içerik kadar: tam kart genişliğine yayılmasın."""
+        for w in self.findChildren(QAbstractSpinBox):
+            w.setMaximumWidth(200)
+        for w in self.findChildren(QComboBox):
+            w.setMaximumWidth(380)
+        for w in self.findChildren(QLineEdit):
+            if not isinstance(w.parent(), (QAbstractSpinBox, QComboBox)):
+                w.setMaximumWidth(380)
 
     def _load(self, m: KinematicModel):
         self._kin_loading = True
