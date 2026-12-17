@@ -22,6 +22,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
+**17 Aralık 2026: Uygulama logosu "İkiz"**
+- [x] Kullanıcı: logo "gerçek bir şeye benzemeli"; üç soyut taslak yerine gerçek kola benzeyen üç taslaktan **İkiz** seçildi: koyu karo üstünde dijital ikizdeki gibi gri borular, mavi eklem başlıkları, koyu taban ve kıskaç.
+- [x] Kaynak `hmi/robot_hmi/assets/logo.svg` (32 px ve üstü) ve `logo-small.svg` (16-24 px için kalın, ayrıntısız çizim). `icons.app_icon()` bunları QtSvg ile çizer: üst bardaki marka alanı, pencere simgesi ve görev çubuğu (AppUserModelID `RobotKol.HMI`) aynı logoyu kullanır.
+- [x] `assets/app.ico` 16, 20, 24, 32, 40, 48, 64, 96, 128, 256 px (256 PNG, küçükler 32 bit BMP); exe (`RobotHMI.spec`) ve kurulum (`SetupIconFile`) bunu kullanır. `assets/logo.png` 512 px. Logo değişince: `python tools/make_app_icon.py` (hmi klasöründen).
+- [x] Testler (`tests/test_logo.py`): SVG'ler geçerli, her boyutta saydam köşe ve görünür kol, ICO'da bütün boyutlar, üretici aynı ICO'yu yeniden yapar, exe ve kurulum aynı ikonu gösterir.
+
 **17 Aralık 2026: Gerçek tasarım 3B ikizde, boylar Montaj1.STEP'ten (HMI v1.11.0)**
 - [x] Kullanıcı: "J3'ün boyu orijinalde bu değil, tüm parçalar orijinal tasarımdaki gibi olsun". Sebep: eski sürümün kaydettiği `%APPDATA%` ayarında `l3` 190 kalmıştı; 3B görünüm J4 ucunu `l3`'ten geri sayıp ön kolu ~70 mm çiziyordu. Artık J4 ucu tasarım ölçüsünden (J3'ten 256.5 mm) çizilir ve eski varsayılanlar yüklenirken tasarım değerine çevrilir (`design_rev` 2; elle girilen değerlere dokunulmaz).
 - [x] Bütün eksenler `Montaj1.STEP`'ten yeniden ölçüldü (silindir yüzlerinden): `h1` 163 → **162.8**, `l2` 246 → **248.2**, J3→J4 korna yüzü 256.5 (aynı), `lateral` 0 → **40.9 mm** (ön kol üst kolun yanında +53.8, J4 mili ön kol ekseninden 9.8 mm içeride). `a1` 0, `l3` 333.5 aynı.

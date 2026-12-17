@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<!-- logo.svg'nin 16-24 px sürümü: aynı duruş, kalın çizgi, ayrıntısız. -->
+<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3344"/><stop offset="1" stop-color="#0c0d11"/></linearGradient>
+</defs>
+<rect x="0.5" y="0.5" width="23" height="23" rx="5.5" fill="url(#tile)"/>
+<rect x="4" y="19" width="10" height="2.5" rx="1" fill="#6b737e"/>
+<rect x="5.5" y="15" width="7" height="5" rx="1.2" fill="#555c67"/>
+<path d="M9 15.5 L12 8.2 L19 6.6" fill="none" stroke="#dfe3e8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M19 6.6 L19 11" fill="none" stroke="#dfe3e8" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M17.3 12.2 V15.8 M20.7 12.2 V15.8" fill="none" stroke="#c9ced5" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="9" cy="15.5" r="2.9" fill="#0a84ff"/>
+<circle cx="12" cy="8.2" r="2.5" fill="#0a84ff"/>
+<circle cx="19" cy="6.6" r="1.9" fill="#0a84ff"/>
+</svg>
