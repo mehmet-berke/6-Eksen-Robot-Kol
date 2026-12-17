@@ -467,7 +467,7 @@ class _JogRowBase(QFrame):
                 b.setProperty("compact", on)
                 b.style().unpolish(b)
                 b.style().polish(b)
-        self.lay.setContentsMargins(0, 2 if on else theme.SPACE_1, 0, 2 if on else theme.SPACE_1)
+        self.lay.setContentsMargins(0, 1 if on else theme.SPACE_1, 0, 1 if on else theme.SPACE_1)
 
     def set_hold_mode(self, hold: bool):
         for b in (self.minus, self.plus):

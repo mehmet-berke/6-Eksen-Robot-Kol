@@ -8,7 +8,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
-                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSplitter,
+                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...config import BLEND_MAX_FRAC, J4_MAX_DEG, J4_MIN_DEG, JOINTS, data_dir
@@ -123,6 +123,8 @@ class ProgramPage(Page):
             left.add_header_widget(b)
         left.body.addLayout(tb)
         self.table.setMinimumHeight(64)
+        # Boyu kartın kalan yerinden gelir: tablonun önerdiği boy sütunu kaydırma çubuğuna itmesin.
+        self.table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
