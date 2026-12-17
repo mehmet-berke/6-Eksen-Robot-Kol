@@ -11,8 +11,7 @@
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [record] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[events] 2 sorun
-  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 676 px, içerik 0 px (+20)
+[events] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [calib] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58

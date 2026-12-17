@@ -22,10 +22,9 @@ PENCERE: asgari boyut 1280x740 ekrana sığmıyor (görünen alan 1366x698); pen
   - ekran dışı: QWidget#root @0,0 1366x713
   - kabından taşıyor: Viewer3D (17, 40, 581, 260) > Card#card 615x286
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[events] 4 sorun
+[events] 3 sorun
   - ekran dışı: QStatusBar @0,713 1366x27
   - ekran dışı: QWidget#root @0,0 1366x713
-  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 406 px, içerik 0 px (+20)
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [calib] 3 sorun
   - ekran dışı: QStatusBar @0,713 1366x27
@@ -55,8 +54,7 @@ PENCERE: asgari boyut 1280x740 ekrana sığmıyor (görünen alan 1366x698); pen
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [record] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[events] 2 sorun
-  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 676 px, içerik 0 px (+20)
+[events] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [calib] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
@@ -81,8 +79,7 @@ PENCERE: asgari boyut 1280x740 ekrana sığmıyor (görünen alan 1366x698); pen
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [record] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[events] 2 sorun
-  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 460 px, içerik 0 px (+20)
+[events] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [calib] 1 sorun
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
@@ -121,10 +118,9 @@ PENCERE: asgari boyut 1280x740 ekrana sığmıyor (görünen alan 1280x650); pen
   - kabından taşıyor: Viewer3D (17, 40, 538, 260) > Card#card 572x286
   - sığmıyor: QPushButton 'Bağlantıyı kes' 104x33 < 133x33
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
-[events] 5 sorun
+[events] 4 sorun
   - ekran dışı: QStatusBar @0,713 1280x27
   - ekran dışı: QWidget#root @0,0 1280x713
-  - kaydırma çubuğu: QPlainTextEdit 'Seri konsol çıktısı' görünen 406 px, içerik 0 px (+20)
   - sığmıyor: QPushButton 'Bağlantıyı kes' 104x33 < 133x33
   - sığmıyor: QToolButton#nav 'Kalibrasyon' 68x60 < 74x58
 [calib] 4 sorun
