@@ -7,5 +7,4 @@
 [calib] sorun yok
 [settings] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 1470 px (+974)
-[acil durum] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 511 px, içerik 587 px (+76)
+[acil durum] sorun yok
