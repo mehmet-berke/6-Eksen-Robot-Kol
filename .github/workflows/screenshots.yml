@@ -1,0 +1,80 @@
+# Arayüz PR'larında önce/sonra ekran görüntüleri (Windows, ekransız Qt, MOCK).
+# "once" = hedef dal (main), "sonra" = bu dal; her biri birkaç ekran boyutu ve Windows ölçeğinde,
+# taşma denetimi raporuyla (shots/*/rapor.txt). Görüntüler ekran-goruntuleri dalına yazılır.
+name: Ekran görüntüleri
+
+on:
+  pull_request:
+    paths: ["hmi/robot_hmi/ui/**", "hmi/tools/screenshots.py", ".github/workflows/screenshots.yml"]
+  push:
+    branches: ["ui/**"]
+    paths: ["hmi/robot_hmi/ui/**", "hmi/tools/screenshots.py", ".github/workflows/screenshots.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write     # görüntüler ayrı "ekran-goruntuleri" dalına yazılır (PR açıklamasında görünsün)
+
+jobs:
+  shots:
+    name: Önce / sonra
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: hmi/requirements*.txt
+      - name: Bağımlılıklar
+        working-directory: hmi
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Hedef dalın kopyası
+        shell: bash
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          [ -n "$BASE" ] || BASE="origin/main"
+          git worktree add ../base "$BASE"
+      - name: Sonra (bu dal)
+        working-directory: hmi
+        run: python tools/screenshots.py ../shots/sonra --matrix
+      - name: Önce (hedef dal)
+        working-directory: hmi
+        run: python tools/screenshots.py ../shots/once --hmi ../../base/hmi --matrix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekran-goruntuleri
+          path: shots/
+      - name: Görüntüleri ekran-goruntuleri dalına yaz
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          BR="${{ github.head_ref || github.ref_name }}"
+          DIR="${BR//\//-}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch origin ekran-goruntuleri; then
+            git worktree add ../shotsbr origin/ekran-goruntuleri
+            cd ../shotsbr && git checkout -B ekran-goruntuleri
+          else
+            git worktree add --detach ../shotsbr && cd ../shotsbr && git checkout --orphan ekran-goruntuleri && git rm -rfq .
+          fi
+          # Aynı commit için push ve pull_request işleri aynı anda yazabilir: reddedilirse dalın
+          # son hâline yeniden kur ve tekrar dene.
+          for i in 1 2 3 4 5; do
+            rm -rf "$DIR" && mkdir -p "$DIR" && cp -r "$GITHUB_WORKSPACE/shots/." "$DIR/"
+            echo "${{ github.sha }}" > "$DIR/COMMIT"
+            git add -A "$DIR"
+            git commit -qm "Ekran görüntüleri: $BR @ ${GITHUB_SHA::7}" || exit 0
+            git push origin ekran-goruntuleri && exit 0
+            sleep $((i * 5))
+            git fetch origin ekran-goruntuleri && git reset -q --hard origin/ekran-goruntuleri
+          done
+          exit 1

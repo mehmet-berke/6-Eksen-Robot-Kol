@@ -8,7 +8,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
-                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSplitter,
+                               QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ...config import BLEND_MAX_FRAC, J4_MAX_DEG, J4_MIN_DEG, JOINTS, data_dir
@@ -16,8 +16,9 @@ from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
 from ...collision import program_preview
 from ...workspace import check_program, program_duration
 from .. import icons, theme
+from ..fit import ColumnFit
 from ..viewer3d import Viewer3D
-from ..widgets import Card, empty_state, hsep, label, set_role
+from ..widgets import Card, empty_state, label, set_role
 from .base import Ctx, Page
 
 MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
@@ -67,7 +68,7 @@ class ProgramPage(Page):
             QShortcut(QKeySequence(sc), self, activated=fn)
 
         split = QSplitter(Qt.Horizontal)
-        split.setHandleWidth(14)
+        split.setHandleWidth(4)
         split.setChildrenCollapsible(False)
         self.root.addWidget(split, 1)
 
@@ -98,14 +99,14 @@ class ProgramPage(Page):
         left.body.addWidget(self.empty)
         left.body.addWidget(self.table, 1)
         tb = QHBoxLayout()
-        self.b_teach = _btn("Mevcut pozu ekle", "teach", "primary", "Kolun şu anki eklem açılarını MOVE_J olarak ekler")
+        self.b_teach = _btn("Pozu ekle", "teach", "primary", "Kolun şu anki eklem açılarını MOVE_J olarak ekler")
         self.b_teach.clicked.connect(self.add_current_pose)
         self.b_wait = _btn("Bekleme", "plus")
         self.b_wait.clicked.connect(lambda: self._insert(Step("WAIT", "Bekle", seconds=1.0)))
         self.b_grip = _btn("Gripper", "plus", tip="Gripper adımı ekler: gripper'ın şu anki açıklığını kaydeder "
                                                   "(Kontrol > Gripper > Tut ile nesneyi kavratıp ekleyin)")
         self.b_grip.clicked.connect(self._add_gripper_step)
-        self.b_j4 = _btn("Bilek J4", "plus", tip="J4 adımı ekler: bileğin şu anki açısını kaydeder "
+        self.b_j4 = _btn("J4", "plus", tip="J4 adımı ekler: bileğin şu anki açısını kaydeder "
                                                  "(Kontrol > J4 · Bilek ile döndürüp ekleyin)")
         self.b_j4.clicked.connect(self._add_j4_step)
         self.b_up = _btn("", "up", tip="Yukarı taşı")
@@ -114,29 +115,30 @@ class ProgramPage(Page):
         self.b_down.clicked.connect(lambda: self._move_sel(+1))
         self.b_del = _btn("", "trash", tip="Sil")
         self.b_del.clicked.connect(self._delete_sel)
+        tb.setSpacing(theme.SPACE_2)
         for b in (self.b_teach, self.b_wait, self.b_grip, self.b_j4):
             tb.addWidget(b)
         tb.addStretch(1)
-        for b in (self.b_up, self.b_down, self.b_del):
-            tb.addWidget(b)
+        for b in (self.b_up, self.b_down, self.b_del):     # sırala/sil: başlık satırında, ad kutusunun yanında
+            left.add_header_widget(b)
         left.body.addLayout(tb)
-        self.table.setMinimumHeight(120)
+        self.table.setMinimumHeight(64)
+        # Boyu kartın kalan yerinden gelir: tablonun önerdiği boy sütunu kaydırma çubuğuna itmesin.
+        self.table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
 
         # ---- sağ sütun: çalıştırma, adımlar, seçili adım (altta). Sol: büyük önizleme.
         right = QWidget()
         right.setObjectName("page")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 6, 0)
-        rl.setSpacing(12)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(0)                 # kartların gölge payı aralığı zaten veriyor
 
         run = Card("Çalıştır")
         r1 = QHBoxLayout()
         self.mode = QComboBox()
         for _, t in MODES:
             self.mode.addItem(t)
-        r1.addWidget(label("Mod", "dim"))
-        r1.addWidget(self.mode)
-        r1.addStretch(1)
+        r1.setSpacing(theme.SPACE_2)
         self.b_run = _btn("Başlat", "play", "primary")
         self.b_run.clicked.connect(self._run)
         self.b_pause = _btn("Duraklat", "pause")
@@ -150,17 +152,20 @@ class ProgramPage(Page):
                                                    "çarpışmaları işaretle. Hiçbir komut gönderilmez.")
         self.b_preview.clicked.connect(self._preview)
         for b in (self.b_run, self.b_pause, self.b_abort):
-            r1.addWidget(b)
+            r1.addWidget(b, 1)
         run.body.addLayout(r1)
-        run.body.addWidget(hsep())
+        # İkinci satır: çalıştırma modu solda, kuru koşu (komut göndermeyen denetim) sağda.
         r2 = QHBoxLayout()
-        r2.addWidget(label("Kuru koşu", "dim"))
+        r2.setSpacing(theme.SPACE_2)
+        r2.addWidget(label("Mod", "dim"))
+        r2.addWidget(self.mode)
         r2.addStretch(1)
+        r2.addWidget(label("Kuru koşu", "faint"))
         for b in (self.b_check, self.b_preview):
             r2.addWidget(b)
         run.body.addLayout(r2)
         self.run_status = label("Hazır değil", "dim", wrap=True)
-        run.body.addWidget(self.run_status)
+        run.add_header_widget(self.run_status)      # durum başlık satırında: kart bir satır kısalır
         rl.addWidget(run)
         rl.addWidget(left, 1)
 
@@ -171,9 +176,14 @@ class ProgramPage(Page):
         mj = QWidget()
         g = QGridLayout(mj)
         g.setContentsMargins(0, 0, 0, 0)
+        g.setHorizontalSpacing(theme.SPACE_2)
+        g.setVerticalSpacing(theme.SPACE_1)
+        # Sıkı ızgara: eklemler yan yana (etiket üstte), hareket tipi ve blend tek satırda.
         self.e_name = QLineEdit()
+        self.e_name.setPlaceholderText("Adım adı")
+        self.e_name.setAccessibleName("Adım adı")
         g.addWidget(label("Ad", "dim"), 0, 0)
-        g.addWidget(self.e_name, 0, 1, 1, 2)
+        g.addWidget(self.e_name, 1, 0)
         self.e_ang = []
         for i, j in enumerate(JOINTS):
             sp = QDoubleSpinBox()
@@ -181,34 +191,39 @@ class ProgramPage(Page):
             sp.setDecimals(2)
             sp.setSuffix(" °")
             sp.setKeyboardTracking(False)
-            g.addWidget(label(f"{j.key} {j.name}", "dim"), i + 1, 0)
-            g.addWidget(sp, i + 1, 1, 1, 2)
+            sp.setAccessibleName(f"{j.key} {j.name}")
+            g.addWidget(label(f"{j.key} {j.name}", "dim"), 2, i)
+            g.addWidget(sp, 3, i)
             self.e_ang.append(sp)
         self.b_apply = _btn("Uygula", "check", tip="Alanlardaki değerleri seçili adıma yazar")
         self.b_apply.clicked.connect(self._apply_edit)
-        self.b_retouch = _btn("Mevcut pozla güncelle", "teach")
+        self.b_retouch = _btn("Pozla güncelle", "teach", tip="Seçili adımı kolun şu anki pozuyla günceller")
         self.b_retouch.clicked.connect(self._retouch)
         self.b_goto = _btn("Bu noktaya git", "target", "primary",
                            tip="Kolu gerçekten bu noktaya götürür (MoveJ)")
         self.b_goto.clicked.connect(self._goto_sel)
         self.e_type = QComboBox()
         self.e_type.addItems(["MoveJ · hızlı, yay çizer", "MoveL · uç düz çizgide"])
-        g.addWidget(label("Hareket", "dim"), 4, 0)
-        g.addWidget(self.e_type, 4, 1, 1, 2)
+        g.addWidget(label("Hareket", "dim"), 0, 1)
+        g.addWidget(self.e_type, 1, 1)
         self.e_blend = QDoubleSpinBox()
         self.e_blend.setRange(0, BLEND_MAX)
         self.e_blend.setDecimals(1)
         self.e_blend.setToolTip("0: bu noktada tam dur. Büyükse köşe yuvarlatılır ve sonraki aynı tipteki "
                                 f"adıma durmadan geçilir (en çok komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i).")
         self.e_type.currentIndexChanged.connect(self._type_changed)
-        g.addWidget(label("Köşe geçişi (blend)", "dim"), 5, 0)
-        g.addWidget(self.e_blend, 5, 1, 1, 2)
-        g.addWidget(self.b_retouch, 6, 0, 1, 2)
-        g.addWidget(self.b_apply, 6, 2)
-        g.addWidget(self.b_goto, 7, 0, 1, 3)
-        for row in range(8):
-            g.setRowMinimumHeight(row, 34)
-        g.setColumnStretch(1, 1)
+        g.addWidget(label("Köşe geçişi", "dim"), 0, 2)
+        g.addWidget(self.e_blend, 1, 2)
+        bt = QHBoxLayout()
+        bt.setSpacing(theme.SPACE_2)
+        bt.setContentsMargins(0, 0, 0, 0)
+        bt.addWidget(self.b_retouch)
+        bt.addWidget(self.b_apply)
+        bt.addStretch(1)
+        bt.addWidget(self.b_goto)
+        g.addLayout(bt, 4, 0, 1, 3)
+        for col in range(3):
+            g.setColumnStretch(col, 1)
         self.editor.addWidget(mj)
         # WAIT düzenleyici
         wt = QWidget()
@@ -300,18 +315,26 @@ class ProgramPage(Page):
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=False)
         self.viewer.setMinimumHeight(130)
         pv.body.addWidget(self.viewer, 1)
-        split.addWidget(pv)
+        lw = QWidget()
+        lw.setObjectName("page")
+        self.left_col = QVBoxLayout(lw)
+        self.left_col.setContentsMargins(0, 0, 0, 0)
+        self.left_col.setSpacing(0)
+        self.left_col.addWidget(pv, 1)
+        split.addWidget(lw)
         # Kısa pencerede sağ sütun kaydırılır; uzun pencerede adım listesi boşluğu doldurur.
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(right)
-        scroll.setMinimumWidth(480)
+        scroll.setMinimumWidth(500)
         split.addWidget(scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([820, 540])
+        # Kısa ekranda sağ sütun taşarsa Seçili adım kartı önizlemenin altına geçer: kaydırma gerekmez.
+        self.ed_fit = ColumnFit(scroll, self.ed_card, rl, lambda: rl.count(), self.left_col)
         self._refresh_table()
 
     # ------------------------------------------------------------ geri al / yinele

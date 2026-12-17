@@ -60,6 +60,7 @@ def test_contrast_helper_matches_known_values():
     (theme.TEXT, theme.HOVER, 4.5),
     (theme.TEXT, theme.ZEBRA, 4.5),
     (theme.TEXT_DIM, theme.ZEBRA, 4.5),
+    *((c, theme.CARD, 4.5) for c in theme.SERIES),     # İzleme kart başlıkları seri rengiyle yazılır
     ("#ffffff", theme.DANGER_SOLID, 4.5),          # E-STOP yazısı
     ("#ffffff", theme.DANGER_SOLID_DOWN, 4.5),
 ])
