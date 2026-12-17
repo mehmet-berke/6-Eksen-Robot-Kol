@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.1, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model.
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.2, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir.
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: 3B ikizde pürüzsüz yüzeyler, yeşil hedef gerçek parçalarla (HMI v1.11.1)**
+- [x] Kullanıcı: "üçgen üçgen görmek istemiyorum, düz görünsün". Sebep: QPainter her üçgeni tek renk boyuyordu, kenar çizgisi ekleniyordu ve mesh 4 mm ızgarayla seyreltilmişti. Artık `ui/raster.py` (numpy, z-tamponlu) köşe normallerini piksel başına ara değerler, kenarları 2x2 alt örneklemeyle yumuşatır. Her değişiklik 1x hızlı çizilir (arayüzü bekletmez), 400 ms sakin kalınca bir kez keskin çizilir.
+- [x] Mesh CAD'den seyreltmesiz yeniden üretildi (~22 bin üçgen, köşe normalleriyle, 230 KB); yalnız MG996R gövdesi seyreltilir. Silindir ilkelleri de radyal normalle yuvarlak görünür.
+- [x] Kullanıcı: "yeşil görünüm eski düz tasarıma göre kalmış". Yeşil hedef önizlemesi artık aynı gerçek parçalarla, yarı saydam çizilir.
 
 **17 Aralık 2026: Gerçek tasarım 3B ikizde, boylar Montaj1.STEP'ten (HMI v1.11.0)**
 - [x] Kullanıcı: "J3'ün boyu orijinalde bu değil, tüm parçalar orijinal tasarımdaki gibi olsun". Sebep: eski sürümün kaydettiği `%APPDATA%` ayarında `l3` 190 kalmıştı; 3B görünüm J4 ucunu `l3`'ten geri sayıp ön kolu ~70 mm çiziyordu. Artık J4 ucu tasarım ölçüsünden (J3'ten 256.5 mm) çizilir ve eski varsayılanlar yüklenirken tasarım değerine çevrilir (`design_rev` 2; elle girilen değerlere dokunulmaz).
@@ -910,14 +915,15 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 
 - **Çarpışma önizlemesi:** `program_preview` programın bütün yolunu üretir (en çok 4000 nokta), her noktayı yasak bölge ve kendi kendine çarpışmaya karşı denetler, 3B ikiz bunu şerit + kırmızı noktalar olarak çizer. Denetim şu an **yalnızca bilgi**: Safety Gate'e bağlı değil.
 - **Kayıttan oynatma:** 3B ikiz canlı telemetri yerine kayıttan sürülebilir; o kipte yumuşatma kapalıdır (örnek neyse o çizilir). Önizleme veya oynatma açıkken telemetri ikizi sürmez.
-- 3B ikiz OpenGL'siz (QPainter), yalnızca değişiklikte yeniden çizer.
+- 3B ikiz OpenGL'siz: robot `ui/raster.py` ile numpy'da taranır, gerisi QPainter; yalnızca değişiklikte yeniden çizer.
 - Doğru örtüşme için gereken: J3→TCP gerçek mesafesi, ZERO pozunda kolun duruşu, J2/J3 + yönü, gerçek eklem limitleri.
 
 ### Gerçek tasarım 3B ikizde (v1.11.0)
 
 - `hmi/robot_hmi/assets/meshes/robot_meshes.npz`: dört parça (`base`, `link1`, `link2`, `link3`), sıfır (dik) duruşta, model çerçevesinde mm; her üçgende malzeme (0 gövde, 1 eklem/yuva, 2 motor) ve `joints` (J2 ekseni noktası, J3 ekseni noktası, J4 korna yüzü). `scene3d.RobotMeshes.poses(q1, q2, q3)` her parçanın dönüşümünü verir.
 - Üretmek: `python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz` (build123d + fast-simplification gerekir, yalnız geliştiricide). Tasarım değişince yeniden çalıştır; testler mesh'in kinematikle örtüştüğünü denetler.
-- Üçgen bütçesi ~3000: QPainter her karede Python döngüsüyle çizer. Step motorlar düz kutu.
+- v1.11.1: CAD üçgenlemesi seyreltmeden kullanılır (~22 bin üçgen); her üçgen köşesinde yumuşak normal (`<link>_n`, int8, keskin kenar eşiği 40°). Step motorlar düz kutu, MG996R gövdesi %90 seyreltilir.
+- Çizim `ui/raster.py`: 8x8 karolarla örnekleme, z-tamponu, piksel başına gölge (Phong), 2x2 alt örnek. Süre üçgenden çok kapladığı piksele bağlı (geliştirme makinesinde 900x650'de ~170 ms keskin, ~70 ms hareket). Yeşil hedef aynı mesh'le, alfa 60/255.
 - Gripper mesh'te yok (MakerWorld modeli paylaşılamaz); `_build_gripper` sade modeli J4 korna yüzüne çizer.
 
 ### Katmanlar
@@ -962,13 +968,17 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
-**HMI v1.11.1 — 17 Aralık 2026**
+**HMI v1.11.2 — 17 Aralık 2026**
 - Kurulum, açık uygulamayı kendisi kapatır. Windows'un Restart Manager'ı tek dosya exe'yi kapatamıyordu: "uygulamalar kapatılamadı" uyarısı, sonra "kod 5" (erişim reddedildi). Artık önce uygulamanın kapanması beklenir, sonra kapat isteği gönderilir, olmazsa sorularak zorla kapatılır. Uygulama içinden güncellemede kurulum bitince uygulama yeniden açılır (`/RELAUNCH=1`).
 - Kurulum eski sürümleri ve gereksiz dosyaları siler: `%APPDATA%\RobotHMI\updates` içindeki indirilmiş eski paketler, Indirilenler'deki `RobotHMI-Setup-*.exe`, `RobotHMI.exe`, `RobotHMI (n).exe`, kurulum klasöründeki `*.old`/`*.part`/`robothmi_update.cmd`, `%TEMP%` içinde eski sürümlerin bıraktığı açılmış kopyalar (`_MEI*`, yalnızca içinde `robot_hmi\assets` olanlar ve kullanımda olmayanlar). **Ayarlar, kalibrasyon, programlar ve kayıtlar silinmez.**
 - Kurulum elle açılmışken uygulama kapanışta ikinci bir kurulum başlatmaz (`SetupMutex`).
 - Firmware yüklenirken Güncelle düğmesi kurulumu başlatmaz (kurulum gerekirse uygulamayı zorla kapatır; yarıda kalan yükleme ESP32'yi boş bırakırdı).
 - İndirilmiş güncellemeler uygulama kapatılmadan önce silinir: eski sürümler kapanırken indirdikleri (belki daha eski) paketi başlatıp sürümü geri düşürmesin. Ayrıntı: `docs/regression/2026-12-17-kurulum-uygulamayi-kapat-regression-analysis.md`.
 - CI'da yeni "Kurulum denemesi (Windows)" işi: gerçek paketi kurar, temizliği ve uygulama açıkken güncellemeyi dener.
+
+**HMI v1.11.1 — 17 Aralık 2026**
+- 3B ikizde parçalar düz ve pürüzsüz görünür: üçgen izi ve kenar çizgileri yok (yeni numpy tarayıcı, yumuşak normaller, kenar yumuşatma).
+- Yeşil hedef önizlemesi de gerçek tasarımın parçalarıyla, yarı saydam çizilir.
 
 **HMI v1.11.0 — 17 Aralık 2026**
 - 3B ikiz Berke'nin gerçek tasarımıyla çizilir (`Montaj1.STEP`'ten dört parça mesh'i, J1–J3 ile döner; gripper sade).
