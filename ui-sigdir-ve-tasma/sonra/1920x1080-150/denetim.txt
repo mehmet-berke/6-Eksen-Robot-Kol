@@ -1,21 +1,13 @@
-[kurulum rehberi] 7 sorun
-  - kabından taşıyor: QPushButton 'Mevcut konumu al' (358, 25, 152, 32) > QWidget 618x55
-  - kabından taşıyor: QPushButton#primary 'Git' (522, 25, 96, 32) > QWidget 618x55
-  - kabından taşıyor: Viewer3D (23, 48, 618, 150) > Card#card 664x156
-  - metin kırpık: QLabel#dim 'J1 Taban' 107x13 < 53x19
-  - metin kırpık: QLabel#dim 'J2 Omuz' 108x13 < 59x19
-  - metin kırpık: QLabel#dim 'J3 Dirsek' 107x13 < 59x19
-  - metin kırpık: QLabel#warntext '⚠ Motorlar kapalı' 618x13 (gereken yükseklik 19)
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 452 px (+4)
 [monitor] sorun yok
-[record] 1 sorun
-  - kabından taşıyor: Viewer3D (23, 48, 530, 160) > Card#card 576x186
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 1480 px (+1032)
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 1504 px (+1056)
 [acil durum] 3 sorun
   - kabından taşıyor: Viewer3D (23, 48, 618, 150) > Card#card 664x168
   - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 473 px (+10)

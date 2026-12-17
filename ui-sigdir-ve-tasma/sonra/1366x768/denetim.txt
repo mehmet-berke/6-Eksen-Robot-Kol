@@ -1,5 +1,4 @@
-[kurulum rehberi] 1 sorun
-  - kabından taşıyor: Viewer3D (23, 48, 704, 150) > Card#card 750x180
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
@@ -7,6 +6,6 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 1446 px (+950)
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 1470 px (+974)
 [acil durum] 1 sorun
   - kabından taşıyor: Viewer3D (23, 48, 704, 150) > Card#card 750x192
