@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (18 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.8, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -22,13 +22,18 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
-**18 Aralık 2026: Servolar hızlı ve kesiksiz, gripper ayarı tutarken de geçer (fw0.15 / HMI v1.11.8)**
+**18 Aralık 2026: Servolar hızlı ve kesiksiz, gripper ayarı tutarken de geçer (fw0.15 / HMI v1.11.9)**
 - [x] Kullanıcı: J4 ve gripper takılarak, ara ara yavaşlayarak gidiyor; servo tek başına "tak tak" giderken bu yazılımla %100'de bile değil, özellikle gripper kapanışı. Sebep: firmware hedefe yavaş rampa çiziyordu. Gripper 100 %/s ve kapanışın son %20'si 25 %/s (tam kapanış 1.6 sn); darbe her 20 ms'de ~28 µs, sonda ~7 µs ilerliyordu, MG90S ölü bandında takılıp kesik gidiyordu. J4'te 60 °/s, çerçevede ~13 µs.
 - [x] Gripper Aç/Kapat artık 400 %/s (tam strok 0.25 sn, MG90S'nin kendi hızına yakın) ve sonda yavaşlamaz. Yavaş bölge yalnız yavaş istenen kapanışta (`GRIP p v`, v < 400): **Tut** 30 %/s (15 servoda kesikti), program adımı eskisi gibi 100 %/s + son %20 25 %/s (nesne ezilmesin).
 - [x] J4 en yüksek hız 60 → **180 °/s** (hız çarpanıyla). J4 jog dead-man süresi 150 → 300 ms: arayüz bir an takılınca bilek durup yeniden kalkmasın.
 - [x] Servo darbesi en fazla 20 ms'de bir (PWM çerçevesi) güncellenir; eskiden her loop'ta (~1 ms) `ledcWrite` çağrılıyordu.
 - [x] Kullanıcı: Ayarlar'da gripper'ı 70–180° yaptı, 180'e gelmiyor. Sebep: `GRIPCAL` gripper tutarken reddediliyor (`GRIP_ACTIVE`), arayüz "uygulandı" deyip ayarı **Bırak**'a kadar bekletiyordu; servo eski açılarda (175°/40°) kalıyordu. Artık tutarken de hemen geçer, açıklık % aynı kalır.
 - [x] Kullanıcı: Aç kapatıyor, Tut açıyor (Ayarlar: kapalı 180°, açık 70°). Kodda yön ters değil (0 % = kapalı açı, 100 % = açık açı; firmware, MOCK ve arayüz aynı). Eski firmware ayarı almadığında da varsayılan 40° "açık" sayılıyordu, yine kapattı: mekanizma 16 Aralık ölçümünün (40° açık / 180° kapalı) tersine takılı görünüyor. Çözüm Ayarlar'da açıları yer değiştirmek (kapalı 70°, açık 180°); karta not eklendi.
+
+**18 Aralık 2026: 3B ikizde "Ön" gerçek robotun ön yüzü (HMI v1.11.8)**
+- [x] Kullanıcı: masada robotun J2 omzundaki delikli beyaz yüz ona bakıyor; ikizde de bu yüzün ekrana baktığı görünüm "Ön" olsun. Bu, eski "Yan" görünümüydü (göz -Y tarafında, +X sağda).
+- [x] "Ön" ve "Yan" yer değiştirdi: Ön (-90°, 4°), Yan (0°, 4°, sağdan). 3B ve Üst aynı kaldı; Üst'te ön ekranın altında. Yalnız kamera değişti: kinematik, eksen yönleri, J1 sıfırı ve TCP koordinatları aynı.
+- [x] Test: Ön'de kamera -Y'den bakar, +X ekranın sağına düşer; Yan'da +X'ten bakar.
 
 **18 Aralık 2026: Kalkış ve duruşta S eğrili ivme rampası, ivme yarıya indi (fw0.14 / HMI v1.11.7)**
 - [x] Kullanıcı: kalkış ve duruştaki titreşim azalsın. Eklem ivmeleri yarıya indi: J1 60 → **30**, J2 30 → **15**, J3 40 → **20 °/s²**.

@@ -65,7 +65,10 @@ PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alın
 LIGHT = np.array([0.35, -0.45, 0.82]); LIGHT = LIGHT / np.linalg.norm(LIGHT)
 AMBIENT = 0.38
 
-VIEWS = {"3B": (-55.0, 18.0), "Ön": (0.0, 4.0), "Yan": (-90.0, 4.0), "Üst": (-90.0, 85.0)}
+# Kamera (azimut, yükseklik °). Azimut +X'ten +Y'ye doğru; göz o yönde durur ve merkeze bakar.
+# "Ön" masadaki robotun kullanıcıya bakan yüzü: J2 omzunun delikli kapağı (eklem mili -Y ucu) ekrana bakar,
+# +X sağda. "Yan" sağdan (+X), "Üst" yukarıdan (ön ekranın altında). Yalnız kamera; kinematik ve eksenler aynı.
+VIEWS = {"3B": (-55.0, 18.0), "Ön": (-90.0, 4.0), "Yan": (0.0, 4.0), "Üst": (-90.0, 85.0)}
 
 
 class Viewer3D(QWidget):
