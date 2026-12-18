@@ -256,7 +256,7 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return ("BOOT mock fw0.14" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+        return ("BOOT mock fw0.15" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
                 + " NEEDS_HOME")
 
     @property
@@ -416,7 +416,8 @@ class MockRobotTransport(ITransport):
         self._move_service(t)
         if self._grip_on and self._grip_pos != self._grip_target:
             d = self._grip_target - self._grip_pos
-            v = min(self._grip_speed, GRIPPER_SLOW_PCT_S) if -GRIPPER_SLOW_ZONE_PCT <= d < 0 else self._grip_speed
+            slow = self._grip_speed < GRIPPER_SPEED_PCT_S and -GRIPPER_SLOW_ZONE_PCT <= d < 0   # firmware ile aynı
+            v = min(self._grip_speed, GRIPPER_SLOW_PCT_S) if slow else self._grip_speed
             lim = v * dt
             self._grip_pos = self._grip_target if abs(d) <= lim else self._grip_pos + math.copysign(lim, d)
         self._j4_step(t, dt)
@@ -550,9 +551,7 @@ class MockRobotTransport(ITransport):
             if (len(f) != 2 or not all(GRIPPER_US_MIN <= v <= GRIPPER_US_MAX for v in f)
                     or abs(f[0] - f[1]) < GRIPPER_US_MIN_SPAN):
                 return self._reply(False, "ARGS")
-            if self._grip_on:
-                return self._reply(False, "GRIP_ACTIVE")
-            self._grip_cal = (round(f[0]), round(f[1]))
+            self._grip_cal = (round(f[0]), round(f[1]))          # fw0.15: tutarken de (açıklık % aynı kalır)
             return self._reply(True, "GRIPCAL")
         if self._latched():
             return self._reply(False, "LATCHED")

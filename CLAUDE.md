@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (18 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.8, firmware fw0.14, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**18 Aralık 2026: Servolar hızlı ve kesiksiz, gripper ayarı tutarken de geçer (fw0.15 / HMI v1.11.9)**
+- [x] Kullanıcı: J4 ve gripper takılarak, ara ara yavaşlayarak gidiyor; servo tek başına "tak tak" giderken bu yazılımla %100'de bile değil, özellikle gripper kapanışı. Sebep: firmware hedefe yavaş rampa çiziyordu. Gripper 100 %/s ve kapanışın son %20'si 25 %/s (tam kapanış 1.6 sn); darbe her 20 ms'de ~28 µs, sonda ~7 µs ilerliyordu, MG90S ölü bandında takılıp kesik gidiyordu. J4'te 60 °/s, çerçevede ~13 µs.
+- [x] Gripper Aç/Kapat artık 400 %/s (tam strok 0.25 sn, MG90S'nin kendi hızına yakın) ve sonda yavaşlamaz. Yavaş bölge yalnız yavaş istenen kapanışta (`GRIP p v`, v < 400): **Tut** 30 %/s (15 servoda kesikti), program adımı eskisi gibi 100 %/s + son %20 25 %/s (nesne ezilmesin).
+- [x] J4 en yüksek hız 60 → **180 °/s** (hız çarpanıyla). J4 jog dead-man süresi 150 → 300 ms: arayüz bir an takılınca bilek durup yeniden kalkmasın.
+- [x] Servo darbesi en fazla 20 ms'de bir (PWM çerçevesi) güncellenir; eskiden her loop'ta (~1 ms) `ledcWrite` çağrılıyordu.
+- [x] Kullanıcı: Ayarlar'da gripper'ı 70–180° yaptı, 180'e gelmiyor. Sebep: `GRIPCAL` gripper tutarken reddediliyor (`GRIP_ACTIVE`), arayüz "uygulandı" deyip ayarı **Bırak**'a kadar bekletiyordu; servo eski açılarda (175°/40°) kalıyordu. Artık tutarken de hemen geçer, açıklık % aynı kalır.
+- [x] Kullanıcı: Aç kapatıyor, Tut açıyor (Ayarlar: kapalı 180°, açık 70°). Kodda yön ters değil (0 % = kapalı açı, 100 % = açık açı; firmware, MOCK ve arayüz aynı). Eski firmware ayarı almadığında da varsayılan 40° "açık" sayılıyordu, yine kapattı: mekanizma 16 Aralık ölçümünün (40° açık / 180° kapalı) tersine takılı görünüyor. Çözüm Ayarlar'da açıları yer değiştirmek (kapalı 70°, açık 180°); karta not eklendi.
 
 **18 Aralık 2026: 3B ikizde "Ön" gerçek robotun ön yüzü (HMI v1.11.8)**
 - [x] Kullanıcı: masada robotun J2 omzundaki delikli beyaz yüz ona bakıyor; ikizde de bu yüzün ekrana baktığı görünüm "Ön" olsun. Bu, eski "Yan" görünümüydü (göz -Y tarafında, +X sağda).
@@ -687,11 +695,11 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 | `MOVEJ a1 a2 a3` | Derece hedefi, J1–J3 aynı anda varır |
 | `STAT` | Durum satırı |
 | `TLM ms` | Periyodik telemetri (0 = kapalı): `T,ms,durum,j1,j2,j3,en,homed,speed`; gripper'lı derlemede sonuna `,grip,gstate`; J4'lü derlemede ayrıca `,j4,j4state` (gripper yoksa `-1,N` önce gelir; j4state `R` serbest / `M` dönüyor / `H` tutuyor) |
-| `GRIP p [v]` | Gripper açıklığı %0 (kapalı)–%100 (açık); `v` isteğe bağlı hız 5–100 %/s; kapanırken son %20'de en fazla 25 %/s; kilitliyken `ERR LATCHED` (fw0.11) |
+| `GRIP p [v]` | Gripper açıklığı %0 (kapalı)–%100 (açık); `v` isteğe bağlı hız 5–400 %/s (yoksa 400); yalnız v < 400 iken kapanışın son %20'sinde en fazla 25 %/s; kilitliyken `ERR LATCHED` (fw0.11) |
 | `GRIPHOLD` | Gripper'ı bulunduğu açıklıkta dondur (nesneyi ezmeden tut); serbestse etkisiz |
 | `GRIPOFF` | Gripper servosuna darbeyi kes (serbest); kilitliyken de çalışır |
-| `GRIPCAL c o` | Kapalı/açık darbe µs (500–2400, fark ≥ 200; ters takılan servo için c > o olabilir). Yalnız gripper serbestken, yoksa `ERR GRIP_ACTIVE` |
-| `J4 a [v]` | J4 bilek açısı (derece, sınır içinde; dışında `ERR SOFT_LIMIT`); `v` isteğe bağlı hız 1–60 °/s, hız çarpanıyla ölçeklenir; kilitliyken `ERR LATCHED` (fw0.12) |
+| `GRIPCAL c o` | Kapalı/açık darbe µs (500–2400, fark ≥ 200; ters takılan servo için c > o olabilir). Tutarken de geçer, açıklık % aynı kalır (fw0.15; eskiden `ERR GRIP_ACTIVE`) |
+| `J4 a [v]` | J4 bilek açısı (derece, sınır içinde; dışında `ERR SOFT_LIMIT`); `v` isteğe bağlı hız 1–180 °/s (fw0.15), hız çarpanıyla ölçeklenir; kilitliyken `ERR LATCHED` (fw0.12) |
 | `JOG 4 v [ttl]` | J4 jog (v = -1..1, yanıt yok); J4 serbestse `ERR J4_RELEASED` (önce `J4 a`) |
 | `J4OFF` | J4 servosuna darbeyi kes (serbest); kilitliyken de çalışır |
 | `J4CAL c min max` | Orta darbe µs (1200–1800) ve açı sınırları (−90..90, aralık ≥ 10°). Yalnız J4 serbestken, yoksa `ERR J4_ACTIVE` |
@@ -709,10 +717,10 @@ Parça: **MG90S** servolu kremayer-pinyon gripper. Ölçülen açılar: 40° tam
 2. Sinyal kablosu **GPIO32**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
 3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Bilek ve gripper". Seri ekranda `BOOT robot-kol fw0.13 gripper-servo j4-servo` görünmeli.
 4. Arayüz telemetriden gripper'ı tanır; Kontrol sayfasında **Gripper** kartı çıkar. Açılışta gripper **serbesttir** (darbe yok, servo oynamaz); ilk komutta servo hedefe kendi hızıyla gider.
-5. Ayarlar > **Gripper**: tam kapalı ve tam açık **açı** (varsayılan 175° / 40°); karşılık gelen darbe µs olarak yanında görünür. Uçta servo vınlıyorsa açıyı birkaç derece geri al. Ayar cihaza gripper **Bırak** ile serbestken gönderilir. Kalıcı yapmak için `-DGRIPPER_CLOSED_DEG=.. -DGRIPPER_OPEN_DEG=..`.
-6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s), yavaş bölge (%20, 25 %/s) ve açılar derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
+5. Ayarlar > **Gripper**: tam kapalı ve tam açık **açı** (varsayılan 175° / 40°); karşılık gelen darbe µs olarak yanında görünür. Uçta servo vınlıyorsa açıyı birkaç derece geri al. Ayar cihaza hemen gönderilir (fw0.15; tutarken de). **Aç kapatıyorsa iki açıyı yer değiştirin** (mekanizmanın takılış yönüne bağlı). Kalıcı yapmak için `-DGRIPPER_CLOSED_DEG=.. -DGRIPPER_OPEN_DEG=..`.
+6. Hız (`GRIPPER_SPEED_PCT_S`, 400 %/s), yavaş bölge (%20, 25 %/s, yalnız yavaş istenen kapanışta) ve açılar derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
 
-**Nesneyi ezmeden tutma:** MG90S'te konum/akım geri bildirimi yok; firmware nesneye değdiğini bilemez. Bu yüzden: (1) kapanış hedefe son %20'de 25 %/s'ye yavaşlar; (2) **Tut** düğmesi basılıyken her 75 ms'de "biraz daha kapan" (15 %/s) gönderir, bırakınca `GRIPHOLD` ile o açıklıkta durur; sinyal kesilirse gripper en fazla ~%5 ilerler; (3) programdaki gripper adımı nesnenin genişliğine öğretilir (Tut ile nesneyi kavra, sonra Program > Gripper ya da "Şu anki"). **Kapat** tam kapatır; nesne varken servo zorlanır. Otomatik algılama için donanım gerekir: servo akımını INA219 ya da şönt direnç + ESP32 ADC ile ölçüp akım sıçrayınca durmak.
+**Nesneyi ezmeden tutma:** MG90S'te konum/akım geri bildirimi yok; firmware nesneye değdiğini bilemez. Bu yüzden: (1) program adımının kapanışı hedefe son %20'de 25 %/s'ye yavaşlar (elle Kapat tam hızda); (2) **Tut** düğmesi basılıyken her 75 ms'de "biraz daha kapan" (30 %/s) gönderir, bırakınca `GRIPHOLD` ile o açıklıkta durur; sinyal kesilirse gripper en fazla ~%5 ilerler; (3) programdaki gripper adımı nesnenin genişliğine öğretilir (Tut ile nesneyi kavra, sonra Program > Gripper ya da "Şu anki"). **Kapat** tam kapatır; nesne varken servo zorlanır. Otomatik algılama için donanım gerekir: servo akımını INA219 ya da şönt direnç + ESP32 ADC ile ölçüp akım sıçrayınca durmak.
 
 **Güvenlik:** STOP, E-STOP, `EN 0` ve heartbeat kaybı gripper'ı bulunduğu yerde dondurur; tutulan nesne düşmez. Kilitliyken `GRIP` reddedilir, `GRIPOFF` (Bırak) çalışır. Gripper motor gücüne bağlı değildir: motorlar kapalıyken de açılıp kapanabilir.
 
@@ -727,7 +735,7 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 **Donanım gelince:**
 1. Servo beslemesi gripper'la aynı **ayrı 5–6 V regülatörden** (MG996R kalkışta ~2.5 A çekebilir), GND'ler ortak.
 2. Sinyal kablosu **GPIO23**. Başka pin: `-DJ4_PIN=..`.
-3. Bilek ve gripper profilini yükle (yukarıda). Açılışta J4 **serbesttir**; ilk `J4` komutunda servo hedefe kendi hızıyla gider, sonra 60 °/s ile sınırlanır.
+3. Bilek ve gripper profilini yükle (yukarıda). Açılışta J4 **serbesttir**; ilk `J4` komutunda servo hedefe kendi hızıyla gider, sonra 180 °/s ile sınırlanır.
 4. Kontrol sayfası > **Jog** kartında **J4 Bilek** satırı: ↺/↻ basılı tut ya da adım (0.1°/1°/5°), altında **J4 0°** ve **J4 bırak**. Ayarlar > **J4 · Bilek**: orta darbe ve min/max açı; J4 serbestken cihaza gönderilir, kalıcı yapmak için `-DJ4_MIN_DEG=.. -DJ4_MAX_DEG=..`.
 5. Sıfır: **J4 0°**'ye bas; gripper çeneleri yatay açılmıyorsa Ayarlar'dan orta darbeyi kaydır.
 

@@ -13,11 +13,11 @@ from typing import Optional, Sequence
 import numpy as np
 
 from . import faults, protocol as pr
-from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
+from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
                      GRIPPER_US_MAX, GRIPPER_US_MIN,
                      GRIPPER_US_MIN_SPAN, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MIN_DEG,
                      J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT,
-                     N_JOINTS, HB_PERIOD_S, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
+                     N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import KinematicModel
 from .program import ProgramRunner
@@ -94,7 +94,7 @@ class RobotController:
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
-                                    gripper=self._gripper_internal, j4=self._j4_internal)
+                                    gripper=lambda pct: self._gripper_internal(pct, GRIPPER_PROGRAM_PCT_S), j4=self._j4_internal)
         self.grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)   # servo darbesi (µs): kapalı, açık
         self.j4_cal = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)   # J4: orta darbe (µs), sınırlar (°)
         self._tx = TxQueue()
@@ -365,7 +365,7 @@ class RobotController:
             return r
         if s.j4 is None:
             return Result(False, "J4 serbest: önce bir açıya gönderin (ör. 0°)")
-        self._tx.put(pr.P2, pr.jog(3, float(direction), JOG_TTL_MS))
+        self._tx.put(pr.P2, pr.jog(3, float(direction), J4_JOG_TTL_MS))
         return r
 
     def j4_jog_release(self):
@@ -738,7 +738,7 @@ class RobotController:
                               has_gripper=t.grip_state is not None, gripper=t.gripper,
                               grip_state=t.grip_state or "", has_j4=t.j4_state is not None, j4=t.j4,
                               j4_state=t.j4_state or "")
-        if t.grip_state == "R" and self._grip_cal_pending:      # ayar ancak gripper serbestken değişir
+        if t.grip_state in ("R", "H", "M") and self._grip_cal_pending:   # fw0.15: tutarken de hemen geçer
             self._grip_cal_pending = False
             self._queue(pr.grip_cal(*self.grip_cal))
         if t.j4_state == "R" and self._j4_cal_pending:          # J4 ayarı da yalnız serbestken

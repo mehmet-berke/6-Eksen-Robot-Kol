@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.11.8"
+APP_VERSION = "1.11.9"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -43,6 +43,7 @@ HB_PERIOD_S = 0.200          # PC -> MCU heartbeat
 HB_TIMEOUT_S = 1.500         # MCU tarafı
 JOG_PERIOD_S = 0.075         # basılı tutulan butonda JOG tick aralığı (50-100 ms)
 JOG_TTL_MS = 150
+J4_JOG_TTL_MS = 300           # J4 servo jog: arayüz bir an takılınca bilek durup yeniden kalkmasın (firmware üst sınırı 300)
 TLM_PERIOD_MS = 20           # 50 Hz telemetri
 TLM_STALE_S = 0.5            # bu süre telemetri gelmezse durum bilinmiyor sayılır
 UI_FPS = 30
@@ -97,17 +98,19 @@ def grip_pct_to_deg(pct: float, closed_deg: float = GRIPPER_CLOSED_DEG, open_deg
 GRIPPER_CLOSED_US = grip_deg_to_us(GRIPPER_CLOSED_DEG)   # 2347
 GRIPPER_OPEN_US = grip_deg_to_us(GRIPPER_OPEN_DEG)       # 922
 GRIPPER_US_MIN, GRIPPER_US_MAX, GRIPPER_US_MIN_SPAN = 500, 2400, 200
-GRIPPER_SPEED_PCT_S = 100.0      # firmware hız sınırı: tam açma 1 sn
-GRIPPER_SLOW_ZONE_PCT = 20.0     # kapanırken hedefe son %20 kala ...
+GRIPPER_SPEED_PCT_S = 400.0      # firmware hız sınırı: tam strok 0.25 sn (fw0.15; eskisi 100, servo kesik gidiyordu)
+GRIPPER_SLOW_ZONE_PCT = 20.0     # yalnız yavaş istenen kapanışta (GRIP p v, v < tam hız) son %20 kala ...
 GRIPPER_SLOW_PCT_S = 25.0        # ... bu hıza düşer: temas yavaş, nesne ezilmez
 GRIPPER_SPEED_MIN_PCT_S = 5.0    # GRIP p v: v aralığı 5..GRIPPER_SPEED_PCT_S
-GRIPPER_TOUCH_PCT_S = 15.0       # Kontrol > Gripper "Tut": basılıyken bu hızla kapanır, bırakınca durur
+GRIPPER_TOUCH_PCT_S = 30.0       # Kontrol > Gripper "Tut": basılıyken bu hızla kapanır, bırakınca durur (15 servoda kesikti)
 GRIPPER_TOUCH_LEAD_PCT = 5.0     # "Tut" her tikte hedefi yalnız bu kadar öne alır: arayüz takılırsa
                                  # gripper en fazla ~%5 (0.3 sn) daha kapanıp kendiliğinden durur (dead-man)
 GRIPPER_TOL_PCT = 1.0            # program adımı: telemetri hedefe bu kadar yakınsa varıldı
 GRIPPER_SETTLE_S = 0.3           # firmware hedefe vardıktan sonra servo mekaniğinin yetişme payı
-# süre tahmini (en kötü: tam kapanış, son %20 yavaş)
-GRIPPER_STEP_S = ((100.0 - GRIPPER_SLOW_ZONE_PCT) / GRIPPER_SPEED_PCT_S + GRIPPER_SLOW_ZONE_PCT / GRIPPER_SLOW_PCT_S
+# Program adımı eskisi gibi ölçülü kapanır (nesne ezilmesin): 100 %/s, son %20 25 %/s. Elle Aç/Kapat tam hızda.
+GRIPPER_PROGRAM_PCT_S = 100.0
+# süre tahmini (program adımı, en kötü: tam kapanış, son %20 yavaş)
+GRIPPER_STEP_S = ((100.0 - GRIPPER_SLOW_ZONE_PCT) / GRIPPER_PROGRAM_PCT_S + GRIPPER_SLOW_ZONE_PCT / GRIPPER_SLOW_PCT_S
                   + GRIPPER_SETTLE_S)
 
 # J4 bilek servosu (fw0.12, MG996R, GPIO23): firmware/src/config.h J4_* ile aynı olmalı (tests/test_j4.py denetler)
@@ -118,7 +121,7 @@ J4_US_CENTER_DEFAULT = 1500
 J4_US_PER_DEG = 2000.0 / 180.0
 J4_CENTER_MIN, J4_CENTER_MAX = 1200, 1800
 J4_SPAN_MIN_DEG = 10.0
-J4_MAX_VEL_DEG_S = 60.0          # %100 hız çarpanında
+J4_MAX_VEL_DEG_S = 180.0         # %100 hız çarpanında (fw0.15; 60 servoda kesikti)
 J4_VEL_MIN_DEG_S = 1.0
 # Takım geometrisi (3B görünüm). J4 mil ucu J3 ekseninden 256.5 mm (Montaj1.STEP). Gripper ölçüleri Berke'den
 # (16 Ara): taban 50 (çene yönü) x 32 (kalınlık) x 42 (J4 ekseni boyunca), iki çene 35 boy x 15 en x 5 kalınlık.
