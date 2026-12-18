@@ -207,7 +207,7 @@ def test_speed_in_telemetry_and_scaling(sim):
 def test_jog_release_stops_short_at_low_speed(sim):
     r = sim(HOMED + "20 SPEED 25\n" + "".join(f"{t} JOG 1 1 150\n" for t in range(100, 2000, 75)) + "3000 \n")
     rel = next(t["a"][0] for t in r.tlm if t["ms"] >= 2150)      # son JOG (1975 ms) + TTL 150 ms doldu
-    assert r.deg[0] - rel < 1.1                                     # fw0.14: 7.5²/(2·30) + S eğrisi ≈ 0.97° (fw0.13: ~0.47°)
+    assert r.deg[0] - rel < 0.55                                    # 7.5²/(2·60) ≈ 0.47°
 
 
 def test_config_matches_hmi():
@@ -489,14 +489,14 @@ def sim_akim_all(tmp_path_factory):
 def test_default_firmware_never_releases(sim):
     r = sim(HOMED + "5000 \n")
     assert r.en_pins == [0, 0, 0]                                    # eski davranış aynen: tork hep tutulur
-    assert r.has("BOOT robot-kol fw0.15 NEEDS_HOME")                 # etiket yok
+    assert r.has("BOOT robot-kol fw0.16 NEEDS_HOME")                 # etiket yok
 
 
 def test_idle_release_only_j1(sim_akim):
     r = sim_akim(HOMED + "1900 \n")
     assert r.en_pins == [0, 0, 0]                                    # 2 s dolmadan bırakılmaz
     r = sim_akim(HOMED + "2100 STAT\n2200 \n")
-    assert r.has("BOOT robot-kol fw0.15 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
+    assert r.has("BOOT robot-kol fw0.16 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
     assert r.en_pins == [1, 0, 0]                                    # J1 bırakıldı, J2/J3 tork tutuyor
     assert r.has("STAT READY homed=1 en=1")                          # mantıksal olarak açık, referans korunur
     assert not r.has("WARN HOME_LOST") and r.tlm[-1]["en"] and r.tlm[-1]["homed"]
@@ -519,7 +519,7 @@ def test_idle_rerelease_after_motion(sim_akim):
 def test_idle_release_all_joints_and_trajectory(sim_akim_all):
     r = sim_akim_all(HOMED + "2500 \n")
     assert r.en_pins == [1, 1, 1] and r.tlm[-1]["en"]
-    pts = "".join(f"{3000 + k} TP {k} {k * 0.3:.1f} {k * 0.15:.2f} 0\n" for k in range(5))   # fw0.14 ivme sınırı içinde
+    pts = "".join(f"{3000 + k} TP {k} {k * 0.5:.1f} {k * 0.25:.2f} 0\n" for k in range(5))
     r = sim_akim_all(HOMED + "2900 TRAJ 5 100\n" + pts + "3010 TRUN\n3400 \n")
     assert r.has("OK TRUN") and r.en_pins == [0, 0, 0]               # yörünge üç eklemi birlikte uyandırır
 
@@ -529,57 +529,3 @@ def test_idle_release_cleared_by_en(sim_akim):
     assert r.en_pins == [0, 0, 0]                                    # EN 1 üç sürücüyü de açar
     r = sim_akim(HOMED + "2500 EN 0\n2700 \n")
     assert r.en_pins == [1, 1, 1] and r.has("WARN HOME_LOST DISABLED")
-
-
-# ---------------------------------------------------------------- S eğrili rampa (fw0.14)
-HOMED_FAST = "0 TLM 10\n5 EN 1\n10 ZERO\n"                          # 100 Hz telemetri: rampa ayrıntısı görünsün
-
-def test_ramp_starts_smoothly(sim):
-    """Kalkışta ivme 0'dan başlar (S eğrisi): ilk 0.1 s'de yol sabit ivmeli rampanın çok altında kalır.
-
-    Duruş tarafı aynı rampayla (setLinearAcceleration iki uca da uygulanır); mesafesi aşağıdaki testte."""
-    r = sim(HOMED_FAST + "20 SPEED 100\n100 MOVEJ 10 0 0\n2500 \n")
-    a = {t["ms"]: t["a"][0] for t in r.tlm}
-    start = max(ms for ms in a if ms <= 100)
-    t1 = min(ms for ms in a if ms >= start + 100)
-    dt = (t1 - start) / 1000.0
-    assert 0 < a[t1] < 0.5 * 30 * dt ** 2 / 2                         # sabit 30 °/s² olsa 0.15° (fw0.13: 0.3°)
-    assert r.has("OK MOVEJ") and abs(r.deg[0] - 10) < 0.01
-    assert max(a.values()) < 10.005                                    # duruşta hedefi aşmaz
-
-
-def test_ramp_rise_time_matches_hmi():
-    sys.path.insert(0, os.path.join(ROOT, "hmi"))
-    from robot_hmi.config import ACC_RISE_S
-    h = open(os.path.join(FW, "src", "config.h"), encoding="utf-8").read()
-    assert float(re.search(r"ACC_RISE_S\s*=\s*([\d.]+)f", h).group(1)) == ACC_RISE_S
-    src = open(os.path.join(FW, "src", "main.cpp"), encoding="utf-8").read()
-    assert "setLinearAcceleration" in src                             # applySpeed her harekette S eğrisini kurar
-
-
-def test_jog_stop_distance_matches_hmi_estimate(sim):
-    """Arayüzün duruş mesafesi formülü (ramp_stop_deg) firmware rampasıyla aynı."""
-    sys.path.insert(0, os.path.join(ROOT, "hmi"))
-    from robot_hmi.config import JOINTS, ramp_stop_deg
-    ticks = list(range(100, 2500, 75))
-    r = sim(HOMED_FAST + "20 SPEED 100\n" + "".join(f"{t} JOG 1 1 150\n" for t in ticks) + "4000 \n")
-    v = JOINTS[0].max_vel
-    rel = next(t["a"][0] for t in r.tlm if t["ms"] >= ticks[-1] + 150)   # TTL doldu, duruş başladı
-    assert abs((r.deg[0] - rel) - ramp_stop_deg(v, JOINTS[0].max_acc)) < 0.5   # ~15.0°, 10 ms örnekleme payı
-
-
-def test_mock_joint_uses_same_ramp():
-    """MOCK eklem modeli firmware ile aynı S eğrili rampayı izler: aynı duruş mesafesi."""
-    sys.path.insert(0, os.path.join(ROOT, "hmi"))
-    from robot_hmi.config import JOINTS, ramp_stop_deg
-    from robot_hmi.transport import _SimJoint
-    j = _SimJoint()
-    j.start("run", JOINTS[0].max_vel, JOINTS[0].max_acc)
-    for _ in range(3000):
-        j.step(0.001)
-    assert j.vel == pytest.approx(JOINTS[0].max_vel)
-    p0 = j.pos
-    j.stop()
-    while j.running:
-        j.step(0.001)
-    assert j.pos - p0 == pytest.approx(ramp_stop_deg(JOINTS[0].max_vel, JOINTS[0].max_acc), abs=0.05)

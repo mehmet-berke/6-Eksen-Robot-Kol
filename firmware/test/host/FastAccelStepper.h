@@ -1,6 +1,4 @@
 // Masaüstü test düzeneği: FastAccelStepper davranış modeli (rampa, moveTo, runForward, stopMove, forceStop).
-// setLinearAcceleration (fw0.14): kalkışta ve duruşta ivme ilk/son s_h adımda doğrusal değişir (S eğrisi),
-// kütüphanedeki gibi geçiş hızı v_h = sqrt(1.5 * a * s_h).
 // Gerçek kütüphane gibi hız/ivme değişikliği bir sonraki move/run çağrısında devreye girer.
 #pragma once
 #include <cmath>
@@ -30,7 +28,6 @@ class FastAccelStepper {
   int8_t setSpeedInHz(uint32_t hz) { pendV_ = hz; return 0; }
   int8_t setSpeedInMilliHz(uint32_t mhz) { pendV_ = mhz / 1000.0; return 0; }
   int8_t setAcceleration(int32_t a) { pendA_ = a; return 0; }
-  void setLinearAcceleration(uint32_t steps) { pendS_ = steps; }
   int32_t getCurrentPosition() { return (int32_t)std::lround(pos_); }
   void setCurrentPosition(int32_t p) { pos_ = p; }
   int32_t getPositionAfterCommandsCompleted() {
@@ -87,25 +84,10 @@ class FastAccelStepper {
     if (mode_ == RUN) vd = dir_ * v_;
     if (mode_ == TARGET) {
       double rem = target_ - pos_;
-      vd = std::copysign(std::fmin(v_, brakeSpeed(std::fabs(rem))), rem);
+      vd = std::copysign(std::fmin(v_, std::sqrt(2 * a_ * std::fabs(rem))), rem);
     }
     double dv = vd - vel_, lim = a_ * dt;
-    if (T_ <= 0) {
-      vel_ += dv > lim ? lim : (dv < -lim ? -lim : dv);
-    } else {                                   // S eğrisi: sıfır hız çevresinde ivme doğrusal değişir
-      double m = std::fabs(vel_);
-      bool same = vel_ == 0 || (vel_ > 0) == (vd > 0);
-      if (same && std::fabs(vd) > m) {
-        double sg = vel_ != 0 ? (vel_ > 0 ? 1 : -1) : (vd > 0 ? 1 : -1);
-        vel_ = sg * std::fmin(std::fabs(vd), rampV(rampT(m) + dt));
-      } else {
-        double floor = same ? std::fabs(vd) : 0.0;
-        // TARGET'ta vd zaten duruş eğrisinin kendisi: üstüne binilir (kütüphane rampayı önceden planlar).
-        double nm = mode_ == TARGET && same ? floor : std::fmax(floor, rampV(std::fmax(0.0, rampT(m) - dt)));
-        vel_ = std::copysign(nm, vel_);
-        if (nm == 0) vel_ = 0;
-      }
-    }
+    vel_ += dv > lim ? lim : (dv < -lim ? -lim : dv);
     pos_ += vel_ * dt;
     if (mode_ == TARGET && std::fabs(target_ - pos_) < 1.0 && std::fabs(vel_) < a_ * dt * 4 + 50) {
       pos_ = target_; vel_ = 0; mode_ = IDLE;
@@ -117,23 +99,10 @@ class FastAccelStepper {
   struct Seg { double steps, left, total; int cost; };
   std::deque<Seg> q_;
   bool qrun_ = false, ignore_ = false, frozen_ = false, drop_ = false;
-  void apply() {
-    v_ = pendV_; a_ = pendA_; s_ = pendS_;
-    T_ = s_ > 0 ? std::sqrt(6.0 * s_ / a_) : 0.0;   // ivmenin tam değere çıkma süresi
-    vh_ = a_ * T_ / 2;                               // = sqrt(1.5 * a * s_h)
-  }
-  // Duruştan itibaren t sürede ulaşılan hız ve tersi (rampa zamanı).
-  double rampV(double t) const { return t <= T_ ? a_ * t * t / (2 * T_) : vh_ + a_ * (t - T_); }
-  double rampT(double v) const { return v <= vh_ ? std::sqrt(2 * T_ * v / a_) : T_ + (v - vh_) / a_; }
-  // Kalan mesafede tam durabilmek için olabilecek en yüksek hız.
-  double brakeSpeed(double rem) const {
-    if (T_ <= 0) return std::sqrt(2 * a_ * rem);
-    if (rem <= s_) return rampV(std::cbrt(6 * T_ * rem / a_));
-    return std::sqrt(vh_ * vh_ + 2 * a_ * (rem - s_));
-  }
+  void apply() { v_ = pendV_; a_ = pendA_; }
   Mode mode_ = IDLE;
-  double pos_ = 0, vel_ = 0, v_ = 1, a_ = 1, s_ = 0, T_ = 0, vh_ = 0;
-  double pendV_ = 1; int32_t pendA_ = 1; uint32_t pendS_ = 0;
+  double pos_ = 0, vel_ = 0, v_ = 1, a_ = 1;
+  double pendV_ = 1; int32_t pendA_ = 1;
   int dir_ = 1;
   int32_t target_ = 0;
 };

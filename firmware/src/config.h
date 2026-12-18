@@ -39,11 +39,7 @@ constexpr bool DIR_INVERT[3] = {false, false, false};
 constexpr float MIN_DEG[3]        = {-170.0f, -90.0f, -135.0f};
 constexpr float MAX_DEG[3]        = { 170.0f,  90.0f,  135.0f};
 constexpr float MAX_VEL_DEG_S[3]  = {30.0f, 15.0f, 20.0f};   // %100 hızda
-// fw0.14: ivme yarıya indirildi (eski 60 / 30 / 40), kalkış ve duruştaki titreşim azalsın.
-constexpr float MAX_ACC_DEG_S2[3] = {30.0f, 15.0f, 20.0f};
-// S eğrisi (jerk sınırı, fw0.14): kalkışta ivme 0'dan tam değere, duruşta tam değerden 0'a bu sürede
-// doğrusal değişir (FastAccelStepper setLinearAcceleration). HMI config.py ACC_RISE_S ile aynı.
-constexpr float ACC_RISE_S        = 0.15f;
+constexpr float MAX_ACC_DEG_S2[3] = {60.0f, 30.0f, 40.0f};
 
 // ---------------------------------------------------------------
 // GÜVENLİK ZAMANLAMALARI
@@ -60,7 +56,7 @@ constexpr uint8_t  SPEED_MAX_PCT   = 100;
 constexpr int      TRAJ_MAX        = 1200;  // nokta (14.4 KB RAM)
 constexpr uint32_t TRAJ_SLICE_MS   = 20;    // motor kuyruğuna verilen dilim
 constexpr uint32_t TRAJ_AHEAD_MS   = 60;    // kuyrukta tutulan ileri plan
-constexpr float    TRAJ_HOLD_RATE  = 2.0f;  // STOP: zaman çarpanı 1→0, 0.5 s (fw0.13 ivmesine göre seçildi, fw0.14'te değişmedi)
+constexpr float    TRAJ_HOLD_RATE  = 2.0f;  // STOP: zaman çarpanı 1→0, 0.5 s (azami ivmeyi aşmaz)
 
 
 // ---------------------------------------------------------------

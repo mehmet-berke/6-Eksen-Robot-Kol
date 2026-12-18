@@ -115,9 +115,9 @@ def test_full_workflow_jog_estop_clear(app, win):
     a = s().angles[0]
     assert a > 0.5
     pump(app, 0.6)
-    # %25 hızda duruş kısadır: fw0.14 ivmesiyle ~1° (%100'de ~15°). Pay, yüklü CI makinesinde bırakma
-    # komutunun geç ulaşmasını kapsar (fw0.13'te ölçülen 0.82° ile 0.8° sınırı Windows runner'da kırılmıştı).
-    assert abs(s().angles[0] - a) < 2.0 and s().fsm == "READY"
+    # %25 hızda duruş kısadır (%100'de ~7.5°). Pay, yüklü CI makinesinde bırakma komutunun
+    # geç ulaşmasını kapsar: ölçülen 0.82° ile 0.8° sınırı Windows runner'da kırılmıştı.
+    assert abs(s().angles[0] - a) < 1.5 and s().fsm == "READY"
 
     # Esc: global E-STOP, alarm bandı, hareket kilitli
     key(w, Qt.Key_Escape)
@@ -250,8 +250,7 @@ def test_home_at_jogged_pose_is_kept(app, win):
     QTest.mousePress(btn, Qt.LeftButton)
     pump(app, 1.5)
     QTest.mouseRelease(btn, Qt.LeftButton)
-    # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
-    pump(app, 1.8)
+    pump(app, 0.8)
     pose = s().angles
     assert pose[1] > 5
     tcp = w.ctl.model.tcp(pose)
