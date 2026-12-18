@@ -10,7 +10,7 @@ from typing import NamedTuple, Optional, Sequence
 
 import numpy as np
 
-from .config import J4_MAX_DEG, J4_MIN_DEG, JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS, ramp_stop_deg
+from .config import J4_MAX_DEG, J4_MIN_DEG, JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS
 from .kinematics import KinematicModel
 from .trajectory import JogPlan, LinearPlan, plan_cartesian, plan_joint, plan_linear, plan_xyz_jog
 from .store import RobotSnapshot
@@ -100,7 +100,7 @@ class SafetyValidator:
         j = JOINTS[joint_idx]
         p = max(0.1, speed_pct / 100.0)
         v, a = j.max_vel * p, j.max_acc                    # firmware: jog ivmesi ölçeklenmez
-        return v * (JOG_TTL_MS / 1000.0 + JOG_PERIOD_S) + ramp_stop_deg(v, a)
+        return v * (JOG_TTL_MS / 1000.0 + JOG_PERIOD_S) + v * v / (2 * a)
 
     def check_jog(self, s: RobotSnapshot, joint_idx: int, direction: int) -> Result:
         r = self._common(s)

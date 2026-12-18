@@ -25,7 +25,7 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import Callable, List, Optional
 
-from .config import (ACC_RISE_S, GRIPPER_SETTLE_S, GRIPPER_STEP_S, GRIPPER_TOL_PCT, J4_MAX_DEG, J4_MAX_VEL_DEG_S, J4_MIN_DEG,
+from .config import (GRIPPER_SETTLE_S, GRIPPER_STEP_S, GRIPPER_TOL_PCT, J4_MAX_DEG, J4_MAX_VEL_DEG_S, J4_MIN_DEG,
                      J4_SETTLE_S, J4_TOL_DEG, JOINTS, N_JOINTS)
 from .kinematics import atomic_write_text
 
@@ -268,7 +268,7 @@ def estimate_move_time(start, end, speed_pct: int) -> float:
     t = 0.0
     for j, a, b in zip(JOINTS, start, end):
         v, acc = j.max_vel * p, j.max_acc * p
-        t = max(t, abs(b - a) / v + v / acc + ACC_RISE_S)     # S eğrisi: kalkış ve duruşta +T/2
+        t = max(t, abs(b - a) / v + v / acc)
     return t
 
 
