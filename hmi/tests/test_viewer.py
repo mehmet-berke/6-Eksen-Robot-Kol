@@ -164,3 +164,23 @@ def test_viewer_snapshots():
             v.set_ghost([-20.0, 50.0, 60.0])
         v._sharp_next = True
         assert v.grab().save(os.path.join(out, name + ".png"))
+
+
+def test_on_gorunum_gercek_robotun_onu():
+    """"Ön": J2 omzunun delikli kapağı (-Y ucu) ekrana bakar, +X sağda; "Yan" sağdan (+X). Yalnız kamera."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from robot_hmi.ui.viewer3d import Viewer3D
+    v = Viewer3D(show_buttons=False)
+    v.resize(400, 300)
+    v.set_view("Ön")
+    r, u, f = v._basis()
+    assert f @ [0, 1, 0] > 0.99                           # göz -Y'de, +Y'ye bakar
+    assert r @ [1, 0, 0] > 0.99 and u @ [0, 0, 1] > 0.99   # +X sağda, Z yukarı
+    v.set_view("Yan")
+    r, u, f = v._basis()
+    assert f @ [-1, 0, 0] > 0.99 and r @ [0, 1, 0] > 0.99  # sağdan: göz +X'te, +Y sağda
+    v.set_view("Üst")
+    r, u, f = v._basis()
+    assert r @ [1, 0, 0] > 0.99 and u @ [0, 1, 0] > 0.9    # yukarıdan: ön (-Y) ekranın altında
+    v.deleteLater()
