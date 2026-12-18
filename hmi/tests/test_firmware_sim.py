@@ -476,14 +476,14 @@ def sim_akim_all(tmp_path_factory):
 def test_default_firmware_never_releases(sim):
     r = sim(HOMED + "5000 \n")
     assert r.en_pins == [0, 0, 0]                                    # eski davranış aynen: tork hep tutulur
-    assert r.has("BOOT robot-kol fw0.14 NEEDS_HOME")                 # etiket yok
+    assert r.has("BOOT robot-kol fw0.15 NEEDS_HOME")                 # etiket yok
 
 
 def test_idle_release_only_j1(sim_akim):
     r = sim_akim(HOMED + "1900 \n")
     assert r.en_pins == [0, 0, 0]                                    # 2 s dolmadan bırakılmaz
     r = sim_akim(HOMED + "2100 STAT\n2200 \n")
-    assert r.has("BOOT robot-kol fw0.14 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
+    assert r.has("BOOT robot-kol fw0.15 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
     assert r.en_pins == [1, 0, 0]                                    # J1 bırakıldı, J2/J3 tork tutuyor
     assert r.has("STAT READY homed=1 en=1")                          # mantıksal olarak açık, referans korunur
     assert not r.has("WARN HOME_LOST") and r.tlm[-1]["en"] and r.tlm[-1]["homed"]

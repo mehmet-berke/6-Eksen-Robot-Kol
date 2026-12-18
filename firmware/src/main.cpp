@@ -87,7 +87,7 @@ static void gripperSet(float pct, float speed) {
     gripOn = true;
   }
   gripTarget = pct;
-  gripLastMs = millis();
+  gripLastMs = millis() - SERVO_FRAME_MS;  // ilk adım beklemeden: bir sonraki loop'ta yola çıkar
   gripperOut();
 }
 
@@ -101,10 +101,11 @@ static void gripperRelease() {
 
 static void gripperService(uint32_t now) {
   int32_t dt = (int32_t)(now - gripLastMs);
-  if (!GRIPPER_ENABLED || !gripOn || gripPos == gripTarget || dt <= 0) return;
+  if (!GRIPPER_ENABLED || !gripOn || gripPos == gripTarget || dt < (int32_t)SERVO_FRAME_MS) return;
   gripLastMs = now;
   float d = gripTarget - gripPos;
-  float v = (d < 0 && -d <= GRIPPER_SLOW_ZONE_PCT) ? fminf(gripSpeed, GRIPPER_SLOW_PCT_S) : gripSpeed;
+  bool slow = gripSpeed < GRIPPER_SPEED_PCT_S && d < 0 && -d <= GRIPPER_SLOW_ZONE_PCT;   // yalnız yavaş istenen kapanış
+  float v = slow ? fminf(gripSpeed, GRIPPER_SLOW_PCT_S) : gripSpeed;
   float stepPct = v * dt / 1000.0f;
   gripPos = fabsf(d) <= stepPct ? gripTarget : gripPos + (d > 0 ? stepPct : -stepPct);
   gripperOut();
@@ -139,7 +140,7 @@ static void j4Set(float deg, float speed) {
   j4JogVel = 0;
   if (!j4On) { j4Pos = deg; j4On = true; }   // konum bilinmiyor: servo hedefe kendi hızıyla gider
   j4Target = deg;
-  j4LastMs = millis();
+  j4LastMs = millis() - SERVO_FRAME_MS;      // ilk adım beklemeden
   j4Out();
 }
 
@@ -155,9 +156,9 @@ static void j4Service(uint32_t now) {
   if (!J4_ENABLED || !j4On) return;
   if (j4JogVel != 0 && (int32_t)(j4JogEndMs - now) <= 0) j4Hold();          // dead-man: tik gelmedi, dur
   int32_t dt = (int32_t)(now - j4LastMs);
-  if (dt <= 0) return;
+  if (j4Pos == j4Target) { j4LastMs = now; return; }
+  if (dt < (int32_t)SERVO_FRAME_MS) return;                // çerçevede bir güncelleme yeter
   j4LastMs = now;
-  if (j4Pos == j4Target) return;
   float d = j4Target - j4Pos;
   float stepDegs = j4Speed * (speedPct / 100.0f) * dt / 1000.0f;
   j4Pos = fabsf(d) <= stepDegs ? j4Target : j4Pos + (d > 0 ? stepDegs : -stepDegs);
@@ -658,9 +659,11 @@ static void handleLine(char* line) {
     if (!GRIPPER_ENABLED) { reply(false, "NO_GRIPPER"); return; }
     if (n != 2 || arg[0] < GRIPPER_US_MIN || arg[0] > GRIPPER_US_MAX || arg[1] < GRIPPER_US_MIN ||
         arg[1] > GRIPPER_US_MAX || fabsf(arg[0] - arg[1]) < GRIPPER_US_MIN_SPAN) { reply(false, "ARGS"); return; }
-    if (gripOn) { reply(false, "GRIP_ACTIVE"); return; }   // tutarken ayar değişirse servo sıçrardı
+    // fw0.15: tutarken de kabul edilir (eskiden GRIP_ACTIVE ile reddedilip Bırak'a kadar bekliyordu; arayüz
+    // "uygulandı" dediği hâlde servo eski açılarda kalıyordu). Açıklık % aynı kalır, servo yeni darbeye gider.
     gripClosedUs = (uint16_t)lroundf(arg[0]);
     gripOpenUs = (uint16_t)lroundf(arg[1]);
+    if (gripOn) gripperOut();
     reply(true, "GRIPCAL"); return;
   }
 
@@ -785,7 +788,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.14" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.15" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 

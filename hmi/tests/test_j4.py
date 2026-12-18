@@ -117,7 +117,7 @@ def test_default_firmware_rejects_j4_and_keeps_old_jog(exe_plain):
 
 def test_j4_only_build_reports_no_gripper(exe_j4):
     r = _runner(exe_j4)("0 TLM 100\n10 GRIP 50\n250 \n")
-    assert r.has("BOOT robot-kol fw0.14 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
+    assert r.has("BOOT robot-kol fw0.15 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
     t = [ln.partition(" ")[2] for ln in r.lines[:-1] if ln.partition(" ")[2].startswith("T,")]
     assert t and all(x.split(",")[9:] == ["-1", "N", "0.0", "R"] for x in t)
     m = pr.parse_line(t[0]).tlm
@@ -127,27 +127,42 @@ def test_j4_only_build_reports_no_gripper(exe_j4):
 # ------------------------------------------------------------------ J4'lü firmware
 def test_boot_released_until_first_command(jsim):
     r = jsim("0 TLM 100\n5 !LEDC 1\n250 \n")
-    assert r.has("BOOT robot-kol fw0.14 gripper-servo j4-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.15 gripper-servo j4-servo NEEDS_HOME")
     assert ledc1(r) == [(-1, 0)]
     assert all(s == "R" for _, _, s in j4_tlm(r))
 
 
 def test_j4_pwm_and_speed_limit_without_motors(jsim):
-    """Motorlar kapalı, referans yok: J4 yine çalışır (servo ayrı beslenir). 60 °/s sınırı."""
-    r = jsim("0 TLM 100\n10 J4 30\n20 !LEDC 1\n100 J4 -30\n600 !LEDC 1\n1200 !LEDC 1\n1300 \n")
+    """Motorlar kapalı, referans yok: J4 yine çalışır (servo ayrı beslenir). İstenen 60 °/s sınırı."""
+    r = jsim("0 TLM 100\n10 J4 30\n20 !LEDC 1\n100 J4 -30 60\n600 !LEDC 1\n1200 !LEDC 1\n1300 \n")
     assert r.has("OK J4")
     lc = ledc1(r)
     assert lc[0] == (23, duty(us(30)))                     # bırakılmışken ilk komut doğrudan hedefe
     assert lc[1][0] == 23 and duty(us(-30)) < lc[1][1] < duty(us(30))
     assert lc[2] == (23, duty(us(-30)))
     t = dict((ms, (a, s)) for ms, a, s in j4_tlm(r))
-    assert t[100][0] == pytest.approx(30, abs=0.1)
+    assert t[100][0] == pytest.approx(30, abs=1.3)                   # aynı ms'de ilk adım (1.2°) atılmış olabilir
     assert t[600][1] == "M" and t[600][0] == pytest.approx(0, abs=1.5)      # 60 °/s: 0.5 sn'de 30°
     assert t[1200] == (-30.0, "H")
 
 
+def test_j4_default_speed_is_fast(jsim):
+    """fw0.15: hızsız J4 180 °/s (60 °/s'de darbe çerçevede ~13 µs ilerliyor, servo kesik gidiyordu)."""
+    r = jsim("0 TLM 100\n10 J4 -30\n100 J4 30\n500 \n")
+    t = dict((ms, (a, s)) for ms, a, s in j4_tlm(r))
+    assert t[200][1] == "M" and 10 <= t[200][0] + 30 <= 22         # 0.1 sn'de ~18°
+    assert t[500] == (30.0, "H")                                   # 60° ~0.33 sn
+
+
+def test_j4_pwm_updates_once_per_frame(jsim):
+    """Darbe en fazla 20 ms'de bir güncellenir: her adım ~3.6° (180 °/s), servo ölü bandının çok üstünde."""
+    r = jsim("0 J4 -60\n100 J4 60\n130 !LEDC 1\n135 !LEDC 1\n150 !LEDC 1\n400 \n")
+    a, b, c = (d for _, d in ledc1(r))
+    assert a == b and c > b                                        # çerçeve içinde değişmez, sonra ilerler
+
+
 @pytest.mark.parametrize("cmd,err", [("J4 91", "SOFT_LIMIT"), ("J4 -91", "SOFT_LIMIT"), ("J4", "ARGS"),
-                                     ("J4 10 0.5", "ARGS"), ("J4 10 61", "ARGS"), ("J4 1 2 3", "ARGS"),
+                                     ("J4 10 0.5", "ARGS"), ("J4 10 181", "ARGS"), ("J4 1 2 3", "ARGS"),
                                      ("JOG 4 1", "J4_RELEASED")])
 def test_j4_rejects_bad_args(jsim, cmd, err):
     r = jsim(f"0 {cmd}\n50 !LEDC 1\n100 \n")
@@ -157,14 +172,14 @@ def test_j4_rejects_bad_args(jsim, cmd, err):
 def test_j4_jog_is_dead_man(jsim):
     r = jsim("0 TLM 100\n10 J4 0\n100 JOG 4 1 300\n200 JOG 4 1 300\n1000 \n")
     t = dict((ms, (a, s)) for ms, a, s in j4_tlm(r))
-    # son tik 200 ms + 300 ms TTL = 500 ms'de durur: ~24° (60 °/s x 0.4 sn)
-    assert t[1000][1] == "H" and 20 <= t[1000][0] <= 28
+    # son tik 200 ms + 300 ms TTL = 500 ms'de durur: ~72° (180 °/s x 0.4 sn)
+    assert t[1000][1] == "H" and 64 <= t[1000][0] <= 80
     assert t[900] == t[1000]
 
 
 @pytest.mark.parametrize("stop", ["STOP", "ESTOP", "EN 0"])
 def test_any_stop_freezes_j4_and_keeps_holding(jsim, stop):
-    r = jsim("0 TLM 100\n5 EN 1\n10 J4 -60\n100 J4 60\n1000 " + stop + "\n1500 !LEDC 1\n1600 \n")
+    r = jsim("0 TLM 100\n5 EN 1\n10 J4 -60\n100 J4 60 60\n1000 " + stop + "\n1500 !LEDC 1\n1600 \n")
     t = [(a, s) for ms, a, s in j4_tlm(r) if ms >= 1100]
     assert t and len(set(t)) == 1 and t[0][1] == "H" and -10 < t[0][0] < 10     # yolun ortasında durdu
     pin, d = ledc1(r)[0]
@@ -244,7 +259,7 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.14 gripper-servo j4-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.15 gripper-servo j4-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.j4_state == "R" and t.j4 is None and t.grip_state == "R"
 
@@ -446,7 +461,7 @@ def test_program_duration_and_preview_count_j4_steps():
     first = 180 / config.J4_MAX_VEL_DEG_S + config.J4_SETTLE_S      # başta J4 bilinmiyor: en kötü durum
     second = 90 / config.J4_MAX_VEL_DEG_S + config.J4_SETTLE_S
     assert j4_step_time(None, 60.0, 100) == pytest.approx(first)
-    assert j4_step_time(0.0, 30.0, 50) == pytest.approx(1.0 + config.J4_SETTLE_S)   # hız çarpanı
+    assert j4_step_time(0.0, 30.0, 50) == pytest.approx(30 / (config.J4_MAX_VEL_DEG_S * 0.5) + config.J4_SETTLE_S)
     assert program_duration(m, steps, list(HOME), 100) == pytest.approx(first + second + 1.0)
     pv = program_preview(m, steps, list(HOME), 100)
     assert pv.duration == pytest.approx(first + second + 1.0) and not pv.issues

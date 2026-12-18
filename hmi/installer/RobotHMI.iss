@@ -1,13 +1,13 @@
 ; Robot Kol HMI - Windows kurulum paketi (Inno Setup 6)
 ;
 ; Derlemek icin: hmi\build_installer.bat  (testleri kosar, exe uretir, bu betigi derler)
-; Elle: iscc /DAppVersion=1.11.7 installer\RobotHMI.iss   (hmi klasorunden)
+; Elle: iscc /DAppVersion=1.11.8 installer\RobotHMI.iss   (hmi klasorunden)
 ;
 ; Kurulum yoneticilik istemez: uygulama kullanici klasorune kurulur ve
 ; ayarlarini %APPDATA%\RobotHMI altinda tutar.
 
 #ifndef AppVersion
-  #define AppVersion "1.11.7"
+  #define AppVersion "1.11.8"
 #endif
 
 #define AppName "Robot Kol HMI"

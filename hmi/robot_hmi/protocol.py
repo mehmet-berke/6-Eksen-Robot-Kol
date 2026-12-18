@@ -8,6 +8,8 @@ import math
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
+from .config import GRIPPER_SPEED_MIN_PCT_S, GRIPPER_SPEED_PCT_S
+
 # TX öncelikleri (küçük = yüksek öncelik)
 P0, P1, P2, P3 = 0, 1, 2, 3
 
@@ -52,13 +54,13 @@ def traj_run() -> str: return "TRUN"
 
 # Gripper (fw0.11): açıklık yüzdesi, 0 = kapalı, 100 = açık
 def grip(pct: float, speed: Optional[float] = None) -> str:
-    """GRIP p [v]: açıklık %, isteğe bağlı hız %/s (5..100; kapanışın son %20'si yine yavaş)."""
+    """GRIP p [v]: açıklık %, isteğe bağlı hız %/s (5..400). Hızsız: tam hız. Yavaş v'de kapanışın son %20'si 25 %/s."""
     if not (math.isfinite(pct) and 0.0 <= pct <= 100.0):
         raise ValueError("gripper açıklığı 0..100 olmalı")
     if speed is None:
         return f"GRIP {pct:.1f}"
-    if not (math.isfinite(speed) and 5.0 <= speed <= 100.0):
-        raise ValueError("gripper hızı 5..100 %/s olmalı")
+    if not (math.isfinite(speed) and GRIPPER_SPEED_MIN_PCT_S <= speed <= GRIPPER_SPEED_PCT_S):
+        raise ValueError(f"gripper hızı {GRIPPER_SPEED_MIN_PCT_S:g}..{GRIPPER_SPEED_PCT_S:g} %/s olmalı")
     return f"GRIP {pct:.1f} {speed:.0f}"
 
 

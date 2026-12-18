@@ -308,12 +308,13 @@ class SettingsPage(Page):
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.add(p)
 
-        # gripper (fw0.11): servo uç açıları; cihaza µs olarak, gripper serbestken gönderilir
+        # gripper (fw0.11): servo uç açıları; cihaza µs olarak hemen gönderilir (fw0.15: tutarken de)
         gc = Card("Gripper")
         gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO32; firmware'de \"Bilek ve gripper\" "
                                 "profili yüklü olmalı. Açılar Arduino Servo.attach(pin, 500, 2400) ile aynı "
                                 "ölçekte. Kapalı açıyı mekanizmanın dayandığı yerin birkaç derece gerisinde "
-                                "tutun: servo boşuna zorlanmasın.", "faint", wrap=True))
+                                "tutun: servo boşuna zorlanmasın. Aç düğmesi kapatıyorsa iki açı ters girilmiştir "
+                                "(bu gripper'da kapalı açı büyük olandır, ör. kapalı 180, açık 70).", "faint", wrap=True))
         gg = QGridLayout()
         gg.setHorizontalSpacing(14)
         gg.setColumnStretch(2, 1)
@@ -331,8 +332,8 @@ class SettingsPage(Page):
         gg.addWidget(label("Servo darbesi", "dim"), 2, 0)
         gg.addWidget(self.lbl_grip_us, 2, 1)
         gg.addWidget(label("Hız (firmware)", "dim"), 3, 0)
-        gg.addWidget(label(f"tam strok {100.0 / GRIPPER_SPEED_PCT_S:g} sn; kapanışın son %"
-                           f"{GRIPPER_SLOW_ZONE_PCT:g}'si {GRIPPER_SLOW_PCT_S:g} %/s", "mono", wrap=True), 3, 1)
+        gg.addWidget(label(f"Aç/Kapat tam strok {100.0 / GRIPPER_SPEED_PCT_S:g} sn; Tut'ta son %"
+                           f"{GRIPPER_SLOW_ZONE_PCT:g} {GRIPPER_SLOW_PCT_S:g} %/s", "mono", wrap=True), 3, 1)
         gc.body.addLayout(gg)
         b_grip = QPushButton("Uygula")
         b_grip.clicked.connect(self._grip_apply)
@@ -493,8 +494,9 @@ class SettingsPage(Page):
             prefs.setValue("j4/max_deg", mx)
 
     def _grip_us_text(self, *_):
-        self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(self.sp_grip_closed.value())} µs, "
-                                 f"açık {grip_deg_to_us(self.sp_grip_open.value())} µs")
+        c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()
+        warn = "  (kapalı < açık: Aç kapatır, yön ters olabilir)" if c < o else ""
+        self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(c)} µs, açık {grip_deg_to_us(o)} µs{warn}")
 
     def _grip_apply(self):
         c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()

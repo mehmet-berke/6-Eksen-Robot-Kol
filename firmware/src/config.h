@@ -174,12 +174,17 @@ static_assert(GRIPPER_CLOSED_US > GRIPPER_OPEN_US ? GRIPPER_CLOSED_US - GRIPPER_
 constexpr uint32_t GRIPPER_PWM_HZ       = 50;
 constexpr uint8_t  GRIPPER_LEDC_CH      = 0;      // FastAccelStepper LEDC kullanmaz (MCPWM/PCNT + RMT)
 constexpr uint8_t  GRIPPER_LEDC_BITS    = 16;
-// Hız sınırı (%/s). Servo kendi hızında (MG90S ~0.1 s/60°) çarpar; sınırla nesne fırlamaz.
+// Servo darbesi (gripper ve J4) en fazla PWM çerçevesi başına bir kez güncellenir (fw0.15). Eskiden her loop'ta
+// (~1 ms) ledcWrite çağrılıyordu: servo bir çerçevede ancak bir darbe görür, sık güncelleme yalnız yük getirir.
+constexpr uint32_t SERVO_FRAME_MS       = 1000 / GRIPPER_PWM_HZ;   // 20 ms
+// Hız sınırı (%/s). fw0.15: 100 -> 400 (tam strok 0.25 sn, MG90S'nin kendi hızına yakın). Eski 100 %/s'de
+// darbe her 20 ms'de yalnız ~28 µs, son %20'de ~7 µs ilerliyordu: servo ölü bandında takılıp yavaş ve kesik
+// gidiyordu (Berke, 18 Ara: "tak tak" kapanmıyor).
 #ifndef GRIPPER_SPEED_PCT_S
-#define GRIPPER_SPEED_PCT_S 100.0f            // tam açma 1 sn
+#define GRIPPER_SPEED_PCT_S 400.0f            // tam açma/kapama 0.25 sn
 #endif
-// Nesneyi ezmemek için: kapanırken hedefe son GRIPPER_SLOW_ZONE_PCT kala hız GRIPPER_SLOW_PCT_S'ye düşer
-// (temas yavaş olur). GRIP komutundaki isteğe bağlı hız da bu sınırla kısılır.
+// Yavaş temas: GRIP p v ile tam hızdan YAVAŞ bir hız istenince (ör. "Tut"), kapanırken hedefe son
+// GRIPPER_SLOW_ZONE_PCT kala hız GRIPPER_SLOW_PCT_S'ye düşer. Hızsız GRIP p (Aç/Kapat) tam hızda, yavaşlamadan gider.
 constexpr float GRIPPER_SLOW_ZONE_PCT   = 20.0f;
 constexpr float GRIPPER_SLOW_PCT_S      = 25.0f;
 constexpr float GRIPPER_SPEED_MIN_PCT_S = 5.0f;   // GRIP p v: v bu ile GRIPPER_SPEED_PCT_S arası
@@ -218,7 +223,7 @@ static_assert(J4_MIN_DEG < J4_MAX_DEG && J4_MIN_DEG >= -90 && J4_MAX_DEG <= 90, 
 // Hız sınırı (°/s, %100 hızda; SPEED çarpanıyla ölçeklenir). MG996R yüksüz ~0.17 s/60° (350 °/s):
 // sınır olmasa gripper ve tutulan nesne savrulur.
 #ifndef J4_MAX_VEL_DEG_S
-#define J4_MAX_VEL_DEG_S 60.0f
+#define J4_MAX_VEL_DEG_S 180.0f               // fw0.15: 60 -> 180 (60'ta darbe 20 ms'de 13 µs, servo kesik gidiyordu)
 #endif
 constexpr float    J4_VEL_MIN_DEG_S = 1.0f;         // J4 a v: v aralığı 1..J4_MAX_VEL_DEG_S
 constexpr uint8_t  J4_LEDC_CH       = 1;            // kanal 0 gripper'da; ikisi de 50 Hz, 16 bit (aynı zamanlayıcı)
