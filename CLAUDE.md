@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (17 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.5, firmware fw0.12, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO16, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.6, firmware fw0.13, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**17 Aralık 2026: Servo pinleri GPIO23 / GPIO32, joystick kaldırıldı (fw0.13 / HMI v1.11.6)**
+- [x] Kullanıcı: kartında GPIO16 ve GPIO22 yok. J4 bilek servosu **GPIO16 → GPIO23**, gripper servosu **GPIO22 → GPIO32**. E-STOP GPIO4'te kaldı.
+- [x] Joystick donanımdan çıkarıldı (kullanıcı); GPIO32 boşaldı. Firmware'den joystick kodu, `JOY_*` pinleri ve `esp32dev-joystick` / `esp32dev-estop-joystick` profilleri kaldırıldı; homing yalnız `JOG` ile.
+- [x] Arayüz: Ayarlar > Firmware yükleme profil adı "Bilek ve gripper (J4 GPIO23, gripper GPIO32)", F1 pin haritası, J4 ve Gripper kartlarındaki pin notları. Test, pinlerin çakışmadığını ve joystick kalmadığını denetler.
 
 **17 Aralık 2026: 3B ikiz ekran kartıyla akıcı, pencere düğmeleri sağ üstte, Hazırlık sağda (HMI v1.11.5)**
 - [x] Kullanıcı: "dijital ikiz çok yavaş, sanki 15fps". Sebep: ~22 bin üçgen her karede işlemcide (numpy tarayıcı) çiziliyordu; 1270x590'da 6–11 fps. Artık `ui/gl3d.py` (QOpenGLWidget): parça mesh'leri ekran kartına bir kez yüklenir, her karede yalnız eklem dönüşümleri gider; aynı gölgelendirme, 4x kenar yumuşatma. Yazılım GL'de (Mesa llvmpipe) bile 22–37 fps; gerçek ekran kartında ekran tazeleme hızına çıkar. Fare/tekerlek doğrudan yeniden çizim ister, zamanlayıcı hassas.
@@ -341,7 +346,7 @@ flowchart LR
 
 - [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
-- [x] (C) Firmware: J4 servo çıkışı (GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO22) fw0.11'de hazır.
+- [x] (C) Firmware: J4 servo çıkışı (GPIO23, fw0.13'ten önce GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO32, önce GPIO22) fw0.11'de hazır.
 - [ ] (C) Firmware: J5 (GPIO17), eksen sayısı kesinleşirse.
 - [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
@@ -364,7 +369,7 @@ flowchart LR
 - [x] (C) Kalibrasyon sihirbazı (Kalibrasyon sayfası).
 - [x] (C) Sürüm notları ve otomatik derleme (GitHub Actions).
 - [x] (C) Otomatik güncelleme: main'e giren her değişiklik uygulamaya kendiliğinden gelir.
-- [ ] (K) Joystick kullanılacak mı? Takılırsa `pio run -e esp32dev-joystick -t upload`.
+- [x] (K) Joystick kullanılacak mı? Hayır, 17 Ara 2026'da söküldü (fw0.13); GPIO32 gripper'a verildi.
 - [ ] (K) Lisans seç.
 
 ## Mekanik
@@ -394,7 +399,7 @@ flowchart BT
     J2 --> J3["J3 Dirsek<br/>NEMA17"]
     J3 -.-> J4["J4 Bilek 1<br/>MG996R (sonra)"]
     J4 -.-> J5["J5 Bilek 2<br/>MG996R (sonra)"]
-    J5 -.-> G["Gripper<br/>MG90S (GPIO22)"]
+    J5 -.-> G["Gripper<br/>MG90S (GPIO32)"]
 ```
 
 ### Taban dişlisi (geçersiz)
@@ -530,7 +535,7 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | K1 | ESP32 GPIO4 | S1 kontak 2 (NC) |
 | K2 | S1 kontak 2 diğer uç | ESP32 GND |
 | K3 | ESP32 3V3 | R1, R2, R3 (10 kΩ) → EN hatları (GPIO27, GPIO33, GPIO21) |
-| K5 | Joystick VRx / VRy / SW | GPIO34 / GPIO35 / GPIO32 (VCC 3V3, GND) |
+| K5 | J4 servo sinyali / gripper servo sinyali | GPIO23 / GPIO32 (servo beslemesi ayrı 5 V, GND ortak) |
 | K4 | PC | ESP32 USB (veri destekli kablo) |
 
 **Motor kablo boyları (tahmin, montajda ölç):** J1 ~0.5 m, J2 ~0.8 m, J3 ~1.2 m. J1 ±170° döndüğü için tabanda gevşek bir halka bırak.
@@ -545,10 +550,9 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | J2 STEP / DIR / EN | 14 / 13 / 33 |
 | J3 STEP / DIR / EN | 18 / 19 / 21 |
 | Sürücü EN | her sürücüye ayrı, aktif LOW |
-| Joystick X / Y / SW | 34 / 35 / 32 (X henüz kullanılmıyor) |
 | Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
 
-**J4 bilek servosu (MG996R) sinyali = 16** (fw0.12), **gripper servo sinyali = 22** (fw0.11); ikisi de yalnız `esp32dev-gripper` profilinde sürülür. J5 için öneri: 17.
+**J4 bilek servosu (MG996R) sinyali = 23**, **gripper servo sinyali = 32** (fw0.13; kartta GPIO16/22 yok, joystick söküldü); ikisi de yalnız `esp32dev-gripper` profilinde sürülür. J5 için öneri: 17.
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -599,12 +603,10 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 
 | Komut | Ne zaman |
 |---|---|
-| `pio run -t upload` | Varsayılan (`esp32dev`): fiziksel E-STOP butonu ve joystick bağlı değil |
+| `pio run -t upload` | Varsayılan (`esp32dev`): fiziksel E-STOP butonu bağlı değil |
 | `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
-| `pio run -e esp32dev-joystick -t upload` | Joystick GPIO34/35/32'ye bağlandıktan sonra |
-| `pio run -e esp32dev-estop-joystick -t upload` | İkisi birlikte |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
-| `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO16) ve servo gripper (GPIO22) sürülür (aşağıda "Gripper" ve "J4") |
+| `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO23) ve servo gripper (GPIO32) sürülür (aşağıda "Gripper" ve "J4") |
 | `pio device monitor` | Seri ekran, 115200 |
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
@@ -628,7 +630,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 ### Davranış
 
 - Açılışta sürücüler kapalı (EN = HIGH), durum `NEEDS_HOME`. Durumlar: `NEEDS_HOME / READY / MOVING (MOVEJ) / JOGGING / FAULT_COMM / FAULT_DRV / ESTOP`.
-- Enkoder ve limit switch olmadığı için homing elle: `EN 1` → joystick veya `JOG` ile bilinen bir poza getir → `ZERO` (dik poz) veya `ZERO j1 j2 j3` (kol şu an bu açılarda, ör. kayıtlı home). Dişli sistemi elle çevrilemiyor.
+- Enkoder ve limit switch olmadığı için homing elle: `EN 1` → `JOG` ile bilinen bir poza getir → `ZERO` (dik poz) veya `ZERO j1 j2 j3` (kol şu an bu açılarda, ör. kayıtlı home). Dişli sistemi elle çevrilemiyor.
 - `ZERO` öncesi soft limit ve `MOVEJ` devre dışı (konum bilinmiyor). `ZERO` motorlar açık ve kol dururken kabul edilir.
 - **Referans kaybı:** `EN 0` (tork yok, kol kayabilir) ve hareket sırasında `ESTOP` (rampasız duruş, adım kaçabilir) referansı siler: `WARN HOME_LOST <sebep>`, yeniden `ZERO` gerekir. Dururken yazılım `ESTOP`'u referansı korur.
 - **Fiziksel E-STOP (fw0.6):** buton 24 V'u da kestiği için dururken bile sürücüler kapatılır (`EN` = HIGH) ve referans silinir (`WARN HOME_LOST HW_ESTOP`). Buton bırakılınca kendiliğinden enerji gelmez: `CLEAR` → `EN 1` → home. Basılıyken `CLEAR` reddedilir. Kopuk kablo basılı sayılır.
@@ -641,7 +643,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 - **Boşta sürücü bırakma (fw0.10, yalnız Akım test yazılımı `esp32dev-akim-test`; varsayılanda kapalı):** `IDLE_RELEASE_MASK`'taki eklem (varsayılan yalnız J1) `IDLE_RELEASE_MS` (2 s) hareketsiz kalınca `EN`'i bırakılır: akım ve cızırtı kesilir, tutma torku da. Sonraki hareket komutunda sürücü önce açılır (2 ms), sonra adım verilir. Referans ve `en=1` korunur; `EN 1` hepsini açar. J2/J3'ü maskeye eklemeden önce E-STOP'ta kolun kaymadığını doğrula (Aşama 5), yoksa kol düşer ve referans bozulur. `IDLE_RELEASE_MS=0` (varsayılan) özelliği kapatır.
 - Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~0.5° içinde durur. MoveJ hız ve ivmesi çarpanla ölçeklenir.
 - `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
-- Joystick: `JOYSTICK_ENABLED = false` (takılı değilken GPIO35 yüzer ve motoru döndürürdü). Takılınca true: Y ekseni seçili eklemi sürer, buton eklemi seçer.
+- Joystick yok (fw0.13'te kaldırıldı, donanım söküldü).
 - Jog dead-man: her `JOG` bir TTL verir (varsayılan 150 ms, en fazla 300 ms), yenilenmezse durur.
 - Heartbeat: ilk `HB`'den sonra 1500 ms sinyal gelmezse `FAULT_COMM`, kontrollü duruş (tork tutulur). `BYE` ile düzgün ayrılınca watchdog bırakılır. HMI ilk HB'yi BOOT'tan 1.5 sn sonra gönderir (USB hat dengelenme süresi).
 - `ESTOP` anında durdurur, alarm kilitli. `CLEAR` olmadan hareket reddedilir. `EN 0` (güç kesme) alarmda da kabul edilir.
@@ -692,8 +694,8 @@ Parça: **MG90S** servolu kremayer-pinyon gripper. Ölçülen açılar: 40° tam
 
 **Donanım gelince:**
 1. Servo beslemesini **ayrı 5 V regülatörden** ver, ESP32'nin 5 V'undan değil. GND'ler ortak.
-2. Sinyal kablosu **GPIO22**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
-3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Bilek ve gripper". Seri ekranda `BOOT robot-kol fw0.12 gripper-servo j4-servo` görünmeli.
+2. Sinyal kablosu **GPIO32**. Başka pin gerekiyorsa: `-DGRIPPER_PIN=..` (boşta, strapping olmayan bir pin).
+3. `cd firmware && pio run -e esp32dev-gripper -t upload`, ya da Ayarlar > Firmware yükleme > "Bilek ve gripper". Seri ekranda `BOOT robot-kol fw0.13 gripper-servo j4-servo` görünmeli.
 4. Arayüz telemetriden gripper'ı tanır; Kontrol sayfasında **Gripper** kartı çıkar. Açılışta gripper **serbesttir** (darbe yok, servo oynamaz); ilk komutta servo hedefe kendi hızıyla gider.
 5. Ayarlar > **Gripper**: tam kapalı ve tam açık **açı** (varsayılan 175° / 40°); karşılık gelen darbe µs olarak yanında görünür. Uçta servo vınlıyorsa açıyı birkaç derece geri al. Ayar cihaza gripper **Bırak** ile serbestken gönderilir. Kalıcı yapmak için `-DGRIPPER_CLOSED_DEG=.. -DGRIPPER_OPEN_DEG=..`.
 6. Hız (`GRIPPER_SPEED_PCT_S`, 100 %/s), yavaş bölge (%20, 25 %/s) ve açılar derleme sabitidir; arayüzdeki `config.py` ile aynı kalmalı (test denetler).
@@ -712,7 +714,7 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 
 **Donanım gelince:**
 1. Servo beslemesi gripper'la aynı **ayrı 5–6 V regülatörden** (MG996R kalkışta ~2.5 A çekebilir), GND'ler ortak.
-2. Sinyal kablosu **GPIO16**. Başka pin: `-DJ4_PIN=..`.
+2. Sinyal kablosu **GPIO23**. Başka pin: `-DJ4_PIN=..`.
 3. Bilek ve gripper profilini yükle (yukarıda). Açılışta J4 **serbesttir**; ilk `J4` komutunda servo hedefe kendi hızıyla gider, sonra 60 °/s ile sınırlanır.
 4. Kontrol sayfası > **Jog** kartında **J4 Bilek** satırı: ↺/↻ basılı tut ya da adım (0.1°/1°/5°), altında **J4 0°** ve **J4 bırak**. Ayarlar > **J4 · Bilek**: orta darbe ve min/max açı; J4 serbestken cihaza gönderilir, kalıcı yapmak için `-DJ4_MIN_DEG=.. -DJ4_MAX_DEG=..`.
 5. Sıfır: **J4 0°**'ye bas; gripper çeneleri yatay açılmıyorsa Ayarlar'dan orta darbeyi kaydır.
@@ -782,7 +784,7 @@ Sessiz kaldırmada (`/SILENT`) soru sorulamadığı için kullanıcı verisi **k
 
 PlatformIO kurmadan ESP32'ye firmware yazmak için. Yükleme `esptool` ile, **ayrı bir süreçte** yapılır; arayüz donmaz ve **İptal** süreci gerçekten durdurur.
 
-1. Profili seç (`esp32dev` varsayılan; E-STOP ve joystick profilleri ilgili donanım bağlıysa).
+1. Profili seç (`esp32dev` varsayılan; E-STOP profili buton bağlıysa).
 2. Portu seç (**Portları tara** listeyi yeniler), **Yükle**, onay penceresini oku.
 3. İlerleme çubuğu ve esptool çıktısı kartta görünür. Bitince aynı porta bağlıydıysan bağlantı geri açılır; Olaylar > seri konsolda `BOOT robot-kol fw0.6` satırı görünmeli.
 
@@ -830,7 +832,7 @@ Kurallar:
 1. ESP32'de `firmware/` (fw0.11) yüklü olmalı (115200 baud). fw0.5'ten eski firmware'de MoveL ve XYZ jog çalışmaz, arayüz bildirir.
 2. Port listesinden ESP32'nin COM portunu seç, **Bağlan**.
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
-4. Homing: jog ile (veya joystick ile) kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
+4. Homing: jog ile kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
 6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
 
@@ -975,6 +977,10 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.11.6 / fw0.13 — 17 Aralık 2026**
+- Servo pinleri değişti: J4 bilek **GPIO23**, gripper **GPIO32** (kartta GPIO16/22 yok). Bilek ve gripper profilini yeniden yükleyin; kablolar da yeni pinlere.
+- Joystick kaldırıldı (profilleri de); homing `JOG` ile.
 
 **HMI v1.11.5 — 17 Aralık 2026**
 - 3B ikiz ekran kartıyla (OpenGL) çizilir: döndürme, yakınlaştırma ve kol hareketi akıcı (eski yol 6–11 fps). GL yoksa yazılımsal yol; `ROBOT_HMI_3D=software` ile zorlanır.

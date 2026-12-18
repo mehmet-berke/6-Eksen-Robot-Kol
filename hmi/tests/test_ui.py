@@ -918,10 +918,18 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     w = win
     c = w.control
     w.resize(1920, 1010)                                                 # 1920x1080 %100, büyütülmüş
-    pump(app, 0.5)
-    assert c.setup_fit.is_home and c.grip_fit.is_home
     sc = c.setup_fit.scroll
     from robot_hmi.ui.fit import _need
+
+    def settled():
+        return (c.setup_fit.is_home and c.grip_fit.is_home and sc.verticalScrollBar().maximum() == 0
+                and sc.viewport().height() - _need(sc.widget(), sc.viewport().width()) > 40)
+
+    # Düzen pencere boyutlandıktan sonra olay kuyruğunda adım adım oturur; sabit 0.5 sn yüklü CI
+    # makinesinde (ubuntu ve windows) ara durumu yakalıyordu. Son duruma varılmasını bekle, sonra denetle.
+    pump(app, 4.0, until=settled)
+    pump(app, 0.3)
+    assert c.setup_fit.is_home and c.grip_fit.is_home
     room = sc.viewport().height() - _need(sc.widget(), sc.viewport().width())
     def cards():
         out = []
@@ -939,5 +947,9 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     assert c.setup.y() > c.grip_card.y()
     assert c.j4_row.isVisible() and c.grip_card.isVisible() and c.setup.isVisible()
     w.resize(1366, 728)                                                  # kısa ekran: önce Hazırlık sola
-    pump(app, 0.5)
+    # Taşıma pencere yeniden boyutlanınca olay kuyruğundan, düzen oturdukça adım adım yapılır (ara
+    # ölçümde Gripper da bir an taşınıp geri dönebilir). Yüklü Windows makinesinde sabit 0.5 sn
+    # yetmeyebiliyordu: son duruma varılmasını bekle, sonra kısa süre daha işleyip durağan olduğunu gör.
+    pump(app, 4.0, until=lambda: not c.setup_fit.is_home and c.grip_fit.is_home)
+    pump(app, 0.3)
     assert not c.setup_fit.is_home and c.grip_fit.is_home and c.grip_card.isVisible()

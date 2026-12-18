@@ -1,6 +1,6 @@
 """J4 bilek servosu (fw0.12): firmware sürücüsü, protokol, MOCK sözleşmesi, controller ve 3B takım geometrisi.
 
-J4 (MG996R, GPIO16) ön kol ekseni etrafında döner (roll). `-DJ4_SERVO=1` ile açılır; `esp32dev-gripper`
+J4 (MG996R, GPIO23) ön kol ekseni etrafında döner (roll). `-DJ4_SERVO=1` ile açılır; `esp32dev-gripper`
 profili ("Bilek ve gripper") gripper ile birlikte açar. Bkz. CLAUDE.md "J4".
 """
 import json
@@ -89,7 +89,7 @@ def test_hmi_j4_constants_match_firmware_config():
     def const(name):
         return float(re.search(name + r"\s*=\s*(-?[\d.]+)", src).group(1))
 
-    assert define("J4_PIN") == 16
+    assert define("J4_PIN") == 23
     assert define("J4_MIN_DEG") == config.J4_MIN_DEG and define("J4_MAX_DEG") == config.J4_MAX_DEG
     assert define("J4_MAX_VEL_DEG_S") == config.J4_MAX_VEL_DEG_S
     assert const("J4_US_CENTER_DEFAULT") == config.J4_US_CENTER_DEFAULT
@@ -117,7 +117,7 @@ def test_default_firmware_rejects_j4_and_keeps_old_jog(exe_plain):
 
 def test_j4_only_build_reports_no_gripper(exe_j4):
     r = _runner(exe_j4)("0 TLM 100\n10 GRIP 50\n250 \n")
-    assert r.has("BOOT robot-kol fw0.12 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
+    assert r.has("BOOT robot-kol fw0.13 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
     t = [ln.partition(" ")[2] for ln in r.lines[:-1] if ln.partition(" ")[2].startswith("T,")]
     assert t and all(x.split(",")[9:] == ["-1", "N", "0.0", "R"] for x in t)
     m = pr.parse_line(t[0]).tlm
@@ -127,7 +127,7 @@ def test_j4_only_build_reports_no_gripper(exe_j4):
 # ------------------------------------------------------------------ J4'lü firmware
 def test_boot_released_until_first_command(jsim):
     r = jsim("0 TLM 100\n5 !LEDC 1\n250 \n")
-    assert r.has("BOOT robot-kol fw0.12 gripper-servo j4-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.13 gripper-servo j4-servo NEEDS_HOME")
     assert ledc1(r) == [(-1, 0)]
     assert all(s == "R" for _, _, s in j4_tlm(r))
 
@@ -137,9 +137,9 @@ def test_j4_pwm_and_speed_limit_without_motors(jsim):
     r = jsim("0 TLM 100\n10 J4 30\n20 !LEDC 1\n100 J4 -30\n600 !LEDC 1\n1200 !LEDC 1\n1300 \n")
     assert r.has("OK J4")
     lc = ledc1(r)
-    assert lc[0] == (16, duty(us(30)))                     # bırakılmışken ilk komut doğrudan hedefe
-    assert lc[1][0] == 16 and duty(us(-30)) < lc[1][1] < duty(us(30))
-    assert lc[2] == (16, duty(us(-30)))
+    assert lc[0] == (23, duty(us(30)))                     # bırakılmışken ilk komut doğrudan hedefe
+    assert lc[1][0] == 23 and duty(us(-30)) < lc[1][1] < duty(us(30))
+    assert lc[2] == (23, duty(us(-30)))
     t = dict((ms, (a, s)) for ms, a, s in j4_tlm(r))
     assert t[100][0] == pytest.approx(30, abs=0.1)
     assert t[600][1] == "M" and t[600][0] == pytest.approx(0, abs=1.5)      # 60 °/s: 0.5 sn'de 30°
@@ -168,7 +168,7 @@ def test_any_stop_freezes_j4_and_keeps_holding(jsim, stop):
     t = [(a, s) for ms, a, s in j4_tlm(r) if ms >= 1100]
     assert t and len(set(t)) == 1 and t[0][1] == "H" and -10 < t[0][0] < 10     # yolun ortasında durdu
     pin, d = ledc1(r)[0]
-    assert pin == 16 and duty(us(-60)) < d < duty(us(60))  # darbe sürüyor: bilek düşmez
+    assert pin == 23 and duty(us(-60)) < d < duty(us(60))  # darbe sürüyor: bilek düşmez
 
 
 def test_latched_blocks_j4_but_allows_release_and_cal(jsim):
@@ -177,7 +177,7 @@ def test_latched_blocks_j4_but_allows_release_and_cal(jsim):
     got = [m for m in r.msgs() if m.startswith(("OK J4", "ERR"))]
     assert got == ["OK J4", "ERR LATCHED", "ERR LATCHED", "ERR J4_ACTIVE", "OK J4OFF", "OK J4CAL",
                    "ERR SOFT_LIMIT", "OK J4"]
-    assert ledc1(r) == [(-1, 0), (16, duty(us(45, 1550)))]
+    assert ledc1(r) == [(-1, 0), (23, duty(us(45, 1550)))]
 
 
 @pytest.mark.parametrize("args", ["1100 -90 90", "1900 -90 90", "1500 -95 90", "1500 -90 95", "1500 0 5",
@@ -189,7 +189,7 @@ def test_j4cal_validation(jsim, args):
 
 def test_gripper_still_works_next_to_j4(jsim):
     r = jsim("0 TLM 100\n10 GRIP 100\n20 J4 -45\n30 !LEDC 0\n40 !LEDC 1\n300 \n")
-    assert ledc1(r) == [(22, duty(922)), (16, duty(us(-45)))]
+    assert ledc1(r) == [(32, duty(922)), (23, duty(us(-45)))]
 
 
 # ------------------------------------------------------------------ protokol
@@ -244,7 +244,7 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.12 gripper-servo j4-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.13 gripper-servo j4-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.j4_state == "R" and t.j4 is None and t.grip_state == "R"
 

@@ -226,7 +226,7 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return ("BOOT mock fw0.12" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+        return ("BOOT mock fw0.13" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
                 + " NEEDS_HOME")
 
     @property

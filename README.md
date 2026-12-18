@@ -6,8 +6,8 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 | Bölüm | Sürüm / durum |
 |---|---|
-| Windows HMI | v1.11.5: jog, MoveJ, MoveL (S-curve), blendli program, çalışma hacmi, kayıt oynatma ve analiz, çarpışma önizlemesi, kalibrasyon sihirbazı, 3B görünüm, numaralı hata kodları, firmware yükleme, kendini güncelleme (özel depo anahtarı, kapanışta kurulum), **profesyonel tasarım sistemi (WCAG AA)**, J4 bilek ve sade gripper modeli, **gerçek tasarımla, pürüzsüz yüzeyli, ekran kartıyla akıcı 3B ikiz** |
-| Firmware (ESP32) | fw0.12: 3 step eksen, J4 bilek servosu ve gripper (ayrı profil), akım test yazılımı (boşta sürücü bırakma), yörünge yürütme, E-STOP, limit ve sürücü hata izleme, güç kesintisi sonrası son poz; arayüzle uçtan uca test edildi |
+| Windows HMI | v1.11.6: jog, MoveJ, MoveL (S-curve), blendli program, çalışma hacmi, kayıt oynatma ve analiz, çarpışma önizlemesi, kalibrasyon sihirbazı, 3B görünüm, numaralı hata kodları, firmware yükleme, kendini güncelleme (özel depo anahtarı, kapanışta kurulum), **profesyonel tasarım sistemi (WCAG AA)**, J4 bilek ve sade gripper modeli, **gerçek tasarımla, pürüzsüz yüzeyli, ekran kartıyla akıcı 3B ikiz** |
+| Firmware (ESP32) | fw0.13: 3 step eksen, J4 bilek servosu (GPIO23) ve gripper (GPIO32) (ayrı profil), akım test yazılımı (boşta sürücü bırakma), yörünge yürütme, E-STOP, limit ve sürücü hata izleme, güç kesintisi sonrası son poz; arayüzle uçtan uca test edildi |
 | Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır |
 | Mekanik | J1–J3 tasarımı son onay bekliyor; 38.4:1 redüktör |
 
@@ -29,7 +29,7 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 ```bash
 cd firmware
-pio run -t upload                        # varsayılan: E-STOP butonu ve joystick bağlı değil
+pio run -t upload                        # varsayılan: E-STOP butonu bağlı değil
 pio run -e esp32dev-estop -t upload      # fiziksel E-STOP butonu bağlandıktan sonra
 ```
 

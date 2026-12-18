@@ -9,9 +9,6 @@
 constexpr uint8_t STEP_PIN[3]  = {25, 14, 18};   // J1, J2, J3 (GPIO14 açılışta kısa PWM verir: EN pull-up şart)
 constexpr uint8_t DIR_PIN[3]   = {26, 13, 19};
 constexpr uint8_t EN_PIN[3]    = {27, 33, 21};   // her sürücüye ayrı, aktif LOW, 10 kΩ pull-up 3V3'e
-constexpr uint8_t JOY_X        = 34;             // joystick sağ-sol (ADC1); firmware henüz kullanmıyor
-constexpr uint8_t JOY_Y        = 35;             // joystick yukarı-aşağı (ADC1): seçili eklemi sürer
-constexpr uint8_t JOY_SW       = 32;             // motor (eklem) seçim butonu, INPUT_PULLUP
 constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
 
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
@@ -20,11 +17,7 @@ constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLU
 #define HW_ESTOP_ENABLED false
 #endif
 
-// Joystick takılı DEĞİLSE false kalmalı: GPIO35 boşta yüzer, rastgele okuma motoru döndürür.
-// Joystick bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-joystick -t upload`.
-#ifndef JOYSTICK_ENABLED
-#define JOYSTICK_ENABLED false
-#endif
+// Joystick 17 Aralık 2026'da donanımdan çıkarıldı (fw0.13); GPIO32 artık gripper servosunun.
 
 // ---------------------------------------------------------------
 // MEKANİK
@@ -65,8 +58,6 @@ constexpr uint32_t TRAJ_SLICE_MS   = 20;    // motor kuyruğuna verilen dilim
 constexpr uint32_t TRAJ_AHEAD_MS   = 60;    // kuyrukta tutulan ileri plan
 constexpr float    TRAJ_HOLD_RATE  = 2.0f;  // STOP: zaman çarpanı 1→0, 0.5 s (azami ivmeyi aşmaz)
 
-// Joystick
-constexpr int JOY_DEADZONE = 300;           // 12 bit ADC (0..4095)
 
 // ---------------------------------------------------------------
 // LİMİT KORUMASI VE HATA İZLEME (fw0.7)
@@ -145,10 +136,11 @@ static_assert(GRIPPER_TYPE == GRIPPER_NONE || GRIPPER_TYPE == GRIPPER_SERVO,
               "GRIPPER_TYPE: yalnizca NONE (0) ve SERVO (1) yazildi; STEPPER surucusu henuz yok");
 constexpr bool GRIPPER_ENABLED = GRIPPER_TYPE != GRIPPER_NONE;
 
-// Sinyal pini: GPIO22 boşta ve açılış (strapping) pini değil. Servo beslemesi AYRI 5 V regülatörden,
+// Sinyal pini: GPIO32 (joystick sökülünce boşaldı; Berke'nin kartında GPIO16/22 yok, 17 Ara 2026). Açılış
+// (strapping) pini değil, çıkış verebilir (34-39 yalnız giriş). Servo beslemesi AYRI 5 V regülatörden,
 // GND'ler ortak. ESP32'nin 3.3 V sinyali MG90S için yeterli.
 #ifndef GRIPPER_PIN
-#define GRIPPER_PIN 22
+#define GRIPPER_PIN 32
 #endif
 // Servo açısı -> darbe: Arduino Servo.attach(pin, 500, 2400) ile aynı eşleme (0° = 500 µs, 180° = 2400 µs),
 // böylece Leonardo'da bulunan açılar ESP32'de aynen geçerli.
@@ -200,10 +192,10 @@ constexpr float GRIPPER_SPEED_MIN_PCT_S = 5.0f;   // GRIP p v: v bu ile GRIPPER_
 #define J4_SERVO 0                            // 1 = MG996R J4 servosu sürülür
 #endif
 constexpr bool J4_ENABLED = J4_SERVO != 0;
-// Sinyal pini: GPIO16 boşta ve açılış (strapping) pini değil. Servo beslemesi AYRI 5-6 V regülatörden
+// Sinyal pini: GPIO23 (Berke'nin kartında GPIO16 yok, 17 Ara 2026); boşta ve açılış (strapping) pini değil. Servo beslemesi AYRI 5-6 V regülatörden
 // (MG996R kalkışta ~2.5 A çeker; gripper ile aynı hat olabilir), GND'ler ortak.
 #ifndef J4_PIN
-#define J4_PIN 16
+#define J4_PIN 23
 #endif
 #ifndef J4_MIN_DEG
 #define J4_MIN_DEG -90
