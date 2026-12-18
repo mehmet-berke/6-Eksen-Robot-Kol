@@ -4,9 +4,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 > **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
 
-## Kaldığımız yer (17 Aralık 2026)
+## Kaldığımız yer (18 Aralık 2026)
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.6, firmware fw0.13, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.7, firmware fw0.14, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -21,6 +21,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**18 Aralık 2026: Kalkış ve duruşta S eğrili ivme rampası, ivme yarıya indi (fw0.14 / HMI v1.11.7)**
+- [x] Kullanıcı: kalkış ve duruştaki titreşim azalsın. Eklem ivmeleri yarıya indi: J1 60 → **30**, J2 30 → **15**, J3 40 → **20 °/s²**.
+- [x] Firmware her harekette S eğrisi kurar: ivme 0.15 sn içinde 0'dan tam değere çıkar, duruşta aynı sürede 0'a iner (`ACC_RISE_S`, `setLinearAcceleration`). MoveL davranışı aynı (HMI'da zaten S-curve, yeni ivmeyle planlanıyor).
+- [x] Yan etki: bırakınca daha uzun yavaşlar. %25 hızda jog ~0.5° yerine ~1°, %100'de ~7.5° yerine ~15°. XYZ jog'da %100 hızda bırakınca uç duruş yolunda çizgiden ~8 mm sapar (önce ~1 mm); basılı tutarken çizgide kalır. MoveL'de STOP süresi değişmedi (0.5 sn).
+- [x] MOCK ve masaüstü simülasyonu aynı rampayı izler; arayüzün duruş mesafesi ve MoveJ süre tahmini S eğrisini hesaba katar. Testler: kalkışın yumuşaklığı, duruş mesafesinin formülle uyumu, MOCK–firmware eşliği, `ACC_RISE_S` eşliği.
 
 **17 Aralık 2026: Servo pinleri GPIO23 / GPIO32, joystick kaldırıldı (fw0.13 / HMI v1.11.6)**
 - [x] Kullanıcı: kartında GPIO16 ve GPIO22 yok. J4 bilek servosu **GPIO16 → GPIO23**, gripper servosu **GPIO22 → GPIO32**. E-STOP GPIO4'te kaldı.
@@ -641,7 +647,8 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 - **Sürücü DIAG (fw0.7, kapalı):** `DRIVER_DIAG_ENABLED` profili açıkken TMC2209 `DIAG` çıkışı 20 ms HIGH kalırsa `ALARM DRIVER_FAULT Jx` ve sürücüler kapatılır. Pinler bağlanmadı: `config.h` içindeki `DIAG_PINS` yazılmadan profil derlenmez (`static_assert`).
 - **Güç kesintisi sonrası (fw0.7):** referans varken son açılar NVS'e yazılır (en sık 5 sn'de bir, 0.5°'den küçük değişimde yazılmaz); hareket/tork sırasında `clean=0` işaretlenir. Açılışta `LAST <clean> j1 j2 j3 homed=<0/1>` satırı gelir, `LAST` komutuyla da sorulur. **Referans kendiliğinden geri gelmez** (enkoder yok): kol kaymadıysa kullanıcı tek tıkla o pozu referans alır. Referans yokken saklı poz üzerine yazılmaz.
 - **Boşta sürücü bırakma (fw0.10, yalnız Akım test yazılımı `esp32dev-akim-test`; varsayılanda kapalı):** `IDLE_RELEASE_MASK`'taki eklem (varsayılan yalnız J1) `IDLE_RELEASE_MS` (2 s) hareketsiz kalınca `EN`'i bırakılır: akım ve cızırtı kesilir, tutma torku da. Sonraki hareket komutunda sürücü önce açılır (2 ms), sonra adım verilir. Referans ve `en=1` korunur; `EN 1` hepsini açar. J2/J3'ü maskeye eklemeden önce E-STOP'ta kolun kaymadığını doğrula (Aşama 5), yoksa kol düşer ve referans bozulur. `IDLE_RELEASE_MS=0` (varsayılan) özelliği kapatır.
-- Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~0.5° içinde durur. MoveJ hız ve ivmesi çarpanla ölçeklenir.
+- Jog ivmesi hız çarpanıyla küçülmez: %25 hızda bırakınca ~1° içinde durur (fw0.13'te ~0.5°). MoveJ hız ve ivmesi çarpanla ölçeklenir.
+- **Rampa (fw0.14):** yamuk hız profili + kalkışta ve duruşta S eğrisi. İvme `ACC_RISE_S` = 0.15 sn içinde 0'dan tam değere çıkar, duruşta aynı sürede 0'a iner (FastAccelStepper `setLinearAcceleration`, adım sayısı `a·T²/6`). Her harekete (jog, XYZ jog, MoveJ) uygulanır; MoveL zaten HMI'da S-curve planlanıyor. Arayüzün duruş mesafesi hesabı aynı formülü kullanır (`config.ramp_stop_deg`).
 - `MOVEJ` / `JOG` / `ZERO` hareket sürerken `ERR BUSY` döner (önce STOP veya bitmesini bekle).
 - Joystick yok (fw0.13'te kaldırıldı, donanım söküldü).
 - Jog dead-man: her `JOG` bir TTL verir (varsayılan 150 ms, en fazla 300 ms), yenilenmezse durur.
@@ -651,7 +658,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 - **Kütüphane tuzağı:** FastAccelStepper, `forceStop` sonrası rampa çalışana dek `moveTimed` komutlarını sessizce yok sayar. `TRUN` bu durumda önce 1 mikro adım ileri-geri yapar (`needPrime`).
 - XYZ jog (`JOGV`): üç eklem birlikte, ivme hızla orantılı (birlikte durur); biri limitteyse hepsi durur. Referans ister.
 - Sayısal olmayan argümanlar (`1O`, `nan`, `inf`) `ERR ARGS`; 95 karakterden uzun satır tamamen atılır (`ERR LINE_TOO_LONG`).
-- Limitler (öneri): J1 ±170°, J2 ±90°, J3 ±135°. Azami hız 30/15/20 °/s, ivme 60/30/40 °/s². HMI `config.py` ile aynı olmalı (test denetler).
+- Limitler (öneri): J1 ±170°, J2 ±90°, J3 ±135°. Azami hız 30/15/20 °/s, ivme 30/15/20 °/s² (fw0.14; önce 60/30/40). HMI `config.py` ile aynı olmalı (test denetler).
 
 ### Seri komutlar (satır sonu `\n`)
 
@@ -834,7 +841,7 @@ Kurallar:
 3. **Motorları aç** ile sürücüleri aç (kapatmak referansı siler, onay ister).
 4. Homing: jog ile kayıtlı home'a getir, **Kol home'da**. Yeni bir home için istenen poza getir, **Burayı home yap** (referans varken tek tıkla yalnızca kaydeder). Home'u dik duruşa döndürmek: Ayarlar > **Home'u dik duruş yap**. Kontrol sayfasındaki hazırlık rehberi adımları gösterir.
 5. Ayarlar'da link boyları ve yanal ofseti ölçülen değerlerle güncelle.
-6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~0.5°, %100'de ~7.5° yavaşlayarak durur.
+6. **MoveJ** veya Kartezyen hedef ile hareket ver. İlk denemeyi düşük hız çarpanıyla yap (açılışta %25). Jog bırakılınca %25'te ~1°, %100'de ~15° yavaşlayarak durur.
 
 ### Arayüz (v1.8)
 

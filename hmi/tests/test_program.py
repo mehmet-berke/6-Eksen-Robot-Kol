@@ -110,7 +110,7 @@ def test_runner_fails_safe():
 
 
 def test_estimate_move_time():
-    assert estimate_move_time([0, 0, 0], [30, 0, 0], 100) == pytest.approx(1.0 + 0.5)
+    assert estimate_move_time([0, 0, 0], [30, 0, 0], 100) == pytest.approx(1.0 + 1.0 + 0.15)   # fw0.14: ivme 30, S eğrisi 0.15 s
     assert estimate_move_time([0, 0, 0], [30, 0, 0], 50) > estimate_move_time([0, 0, 0], [30, 0, 0], 100)
 
 
