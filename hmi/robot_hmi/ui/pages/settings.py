@@ -313,8 +313,8 @@ class SettingsPage(Page):
         gc.body.addWidget(label("MG90S servo gripper, sinyal GPIO32; firmware'de \"Bilek ve gripper\" "
                                 "profili yüklü olmalı. Açılar Arduino Servo.attach(pin, 500, 2400) ile aynı "
                                 "ölçekte. Kapalı açıyı mekanizmanın dayandığı yerin birkaç derece gerisinde "
-                                "tutun: servo boşuna zorlanmasın. Aç düğmesi kapatıyorsa iki açı ters girilmiştir "
-                                "(bu gripper'da kapalı açı büyük olandır, ör. kapalı 180, açık 70).", "faint", wrap=True))
+                                "tutun: servo boşuna zorlanmasın. Aç düğmesi kapatıyorsa iki açıyı yer değiştirin "
+                                "(mekanizma hangi yöne takıldıysa kapalı açı küçük de olabilir).", "faint", wrap=True))
         gg = QGridLayout()
         gg.setHorizontalSpacing(14)
         gg.setColumnStretch(2, 1)
@@ -495,8 +495,7 @@ class SettingsPage(Page):
 
     def _grip_us_text(self, *_):
         c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()
-        warn = "  (kapalı < açık: Aç kapatır, yön ters olabilir)" if c < o else ""
-        self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(c)} µs, açık {grip_deg_to_us(o)} µs{warn}")
+        self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(c)} µs, açık {grip_deg_to_us(o)} µs")
 
     def _grip_apply(self):
         c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()
