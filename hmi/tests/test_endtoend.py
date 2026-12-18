@@ -218,11 +218,16 @@ def test_xyz_jog_moves_tcp_along_axis(rig, fw_exe):
         r = c.jog_xyz(2, 1)                                  # +Z
         assert r.ok, r.reason
         time.sleep(0.075)
+    pr = c.model.tcp(st.snapshot().angles)
     c.jog_release()
     assert w(lambda: st.snapshot().fsm == "READY", timeout=3)
     p1 = c.model.tcp(st.snapshot().angles)
     assert p1[2] - p0[2] > 5.0, (p0, p1)
-    assert abs(p1[0] - p0[0]) < 6.0 and abs(p1[1] - p0[1]) < 6.0, (p0, p1)
+    # Basılı tutarken uç çizgide kalır.
+    assert abs(pr[0] - p0[0]) < 3.0 and abs(pr[1] - p0[1]) < 3.0, (p0, pr)
+    # Bırakınca eklemler kendi rampalarıyla durur (eklem uzayında düz, Kartezyende hafif yay). fw0.14'te ivme
+    # yarıya indiği için %100 hızda duruş yolu uzar ve sapma ~1 mm'den ~8 mm'ye çıkar (bilinen yan etki).
+    assert abs(p1[0] - p0[0]) < 10.0 and abs(p1[1] - p0[1]) < 10.0, (p0, p1)
     assert "desteklemiyor" not in texts(ev), texts(ev)
 
 

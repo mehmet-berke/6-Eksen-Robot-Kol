@@ -294,10 +294,14 @@ static void idleService(uint32_t now) {
   }
 }
 
+// Rampa: yamuk hız profili + kalkış ve duruşta S eğrisi. İvme ACC_RISE_S içinde 0'dan tam değere çıkar
+// (duruşta tersi). FastAccelStepper bunu adım sayısıyla ister: s_h = a * T^2 / 6 (a adım/s², T = ACC_RISE_S).
 static void applySpeed(int i, float degPerSec, float accDegS2) {
   uint32_t hz = (uint32_t)max(1.0f, degPerSec * stepsPerDeg(i));
+  float acc = max(1.0f, accDegS2 * stepsPerDeg(i));
   st[i]->setSpeedInHz(hz);
-  st[i]->setAcceleration((uint32_t)max(1.0f, accDegS2 * stepsPerDeg(i)));
+  st[i]->setAcceleration((uint32_t)acc);
+  st[i]->setLinearAcceleration((uint32_t)lroundf(acc * ACC_RISE_S * ACC_RISE_S / 6.0f));
 }
 
 static void triggerEstop(const char* why) {
@@ -357,7 +361,7 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
       if (!limitWarned[j]) { limitWarned[j] = true; Serial.printf("WARN LIMIT_NEAR J%d\n", j + 1); }
     } else limitWarned[j] = false;
   }
-  // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~0.5°)
+  // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~1°, fw0.13'te ~0.5°)
   applySpeed(j, fabsf(v) * MAX_VEL_DEG_S[j] * pct * slow, MAX_ACC_DEG_S2[j] * accScale);
   if (homed) st[j]->moveTo(degToSteps(j, v > 0 ? MAX_DEG[j] : MIN_DEG[j]));
   else if (v > 0) st[j]->runForward();
@@ -781,7 +785,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.13" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.14" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 

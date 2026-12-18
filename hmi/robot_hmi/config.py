@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.11.6"
+APP_VERSION = "1.11.7"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -28,9 +28,9 @@ class Joint:
 
 # ÖNERİ değerleri: gerçek mekanik aralıklarla güncellenecek
 JOINTS = (
-    Joint("J1", "Taban", -170.0, 170.0, 30.0, 60.0),
-    Joint("J2", "Omuz", -90.0, 90.0, 15.0, 30.0),
-    Joint("J3", "Dirsek", -135.0, 135.0, 20.0, 40.0),
+    Joint("J1", "Taban", -170.0, 170.0, 30.0, 30.0),
+    Joint("J2", "Omuz", -90.0, 90.0, 15.0, 15.0),
+    Joint("J3", "Dirsek", -135.0, 135.0, 20.0, 20.0),
 )
 N_JOINTS = len(JOINTS)
 
@@ -52,6 +52,21 @@ LINEAR_MAX_MM_S = 100.0      # MoveL TCP hızı, %100 çarpanda
 XYZ_JOG_MAX_MM_S = 60.0      # XYZ jog TCP hızı, %100 çarpanda
 TRAJ_DT_MS = 50              # MoveL nokta aralığı
 ACC_RISE_S = 0.15            # S-curve: ivmenin tam değere çıkma süresi (jerk sınırı = ivme / bu süre)
+
+
+def ramp_stop_deg(v: float, a: float, rise_s: float = ACC_RISE_S) -> float:
+    """Firmware rampasıyla (fw0.14, kalkış/duruşta S eğrisi) v hızından durana dek kat edilen yol.
+
+    Duruşun son rise_s saniyesinde ivme doğrusal sıfıra iner: s_h = a·T²/6, geçiş hızı v_h = a·T/2.
+    """
+    v, a = abs(v), max(a, 1e-9)
+    if rise_s <= 0:
+        return v * v / (2 * a)
+    vh, sh = a * rise_s / 2, a * rise_s ** 2 / 6
+    if v >= vh:
+        return sh + (v * v - vh * vh) / (2 * a)
+    t = (2 * rise_s * v / a) ** 0.5
+    return a * t ** 3 / (6 * rise_s)
 BLEND_MAX_FRAC = 0.45        # köşe yuvarlatma yarıçapı, komşu doğru parçasının en çok bu kadarı
 BLEND_DEFAULT_MM = 0.0       # program adımı varsayılanı (0 = köşede tam dur)
 TRAJ_MAX_POINTS = 1200       # firmware TRAJ_MAX ile aynı

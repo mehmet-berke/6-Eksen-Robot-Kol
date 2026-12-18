@@ -6,7 +6,7 @@ import math
 import time
 from typing import Callable, List, Optional
 
-from .config import (BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT,
+from .config import (ACC_RISE_S, BAUD, GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT,
                      GRIPPER_SPEED_MIN_PCT_S, GRIPPER_SPEED_PCT_S, GRIPPER_US_MAX, GRIPPER_US_MIN,
                      GRIPPER_US_MIN_SPAN, HB_TIMEOUT_S, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG,
                      J4_MAX_VEL_DEG_S, J4_MIN_DEG, J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT, J4_US_PER_DEG,
@@ -123,6 +123,7 @@ class _SimJoint:
         self.target = 0.0
         self.v = 1.0
         self.a = 1.0
+        self.T, self.vh, self.sh = 0.0, 0.0, 0.0
         self.frozen = False      # yalnızca hata enjeksiyonu: motor sıkıştı
 
     @property
@@ -131,6 +132,23 @@ class _SimJoint:
 
     def start(self, mode: str, v: float, a: float, target: float = 0.0, direction: int = 1):
         self.mode, self.v, self.a, self.target, self.dir = mode, max(v, 1e-3), max(a, 1e-3), target, direction
+        # S eğrisi (fw0.14): sıfır hız çevresinde ivme ACC_RISE_S içinde doğrusal değişir (setLinearAcceleration)
+        self.T = ACC_RISE_S
+        self.vh = self.a * self.T / 2
+        self.sh = self.a * self.T ** 2 / 6
+
+    def _ramp_v(self, t: float) -> float:
+        return self.a * t * t / (2 * self.T) if t <= self.T else self.vh + self.a * (t - self.T)
+
+    def _ramp_t(self, v: float) -> float:
+        return math.sqrt(2 * self.T * v / self.a) if v <= self.vh else self.T + (v - self.vh) / self.a
+
+    def _brake_speed(self, rem: float) -> float:
+        if self.T <= 0:
+            return math.sqrt(2 * self.a * rem)
+        if rem <= self.sh:
+            return self._ramp_v((6 * self.T * rem / self.a) ** (1 / 3))
+        return math.sqrt(self.vh ** 2 + 2 * self.a * (rem - self.sh))
 
     def stop(self):
         if self.mode != "idle":
@@ -147,9 +165,21 @@ class _SimJoint:
             vd = self.dir * self.v
         elif self.mode == "target":
             rem = self.target - self.pos
-            vd = math.copysign(min(self.v, math.sqrt(2 * self.a * abs(rem))), rem)
+            vd = math.copysign(min(self.v, self._brake_speed(abs(rem))), rem)
         lim = self.a * dt
-        self.vel += max(-lim, min(lim, vd - self.vel))
+        if self.T <= 0:
+            self.vel += max(-lim, min(lim, vd - self.vel))
+        else:
+            m = abs(self.vel)
+            same = self.vel == 0 or (self.vel > 0) == (vd > 0)
+            if same and abs(vd) > m:
+                sg = math.copysign(1.0, self.vel if self.vel != 0 else vd)
+                self.vel = sg * min(abs(vd), self._ramp_v(self._ramp_t(m) + dt))
+            else:
+                floor = abs(vd) if same else 0.0
+                # target'ta vd duruş eğrisinin kendisi: üstüne binilir (kütüphane rampayı önceden planlar)
+                nm = floor if self.mode == "target" and same else max(floor, self._ramp_v(max(0.0, self._ramp_t(m) - dt)))
+                self.vel = math.copysign(nm, self.vel) if nm > 0 else 0.0
         before = self.target - self.pos
         self.pos += self.vel * dt
         if self.mode == "target" and before * (self.target - self.pos) < 0:     # hedefi geçmez
@@ -226,7 +256,7 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return ("BOOT mock fw0.13" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+        return ("BOOT mock fw0.14" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
                 + " NEEDS_HOME")
 
     @property
