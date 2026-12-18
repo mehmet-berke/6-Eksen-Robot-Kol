@@ -252,3 +252,40 @@ def test_stale_alarm_ignored_before_boot(rig):
     assert not st.snapshot().alarms, "BOOT öncesi gelen eski alarm kilitlememeliydi"
     assert w(lambda: st.snapshot().has_tlm and not st.snapshot().tlm_stale)
     assert not st.snapshot().alarms
+
+
+def test_zero_upright_with_motors_off(rig):
+    """Kolu düz yap: motorlar kapalıyken elle dik getirilen kol için motorları açar ve dik poza referans alır."""
+    c, st, ev, log, w = rig
+    ready(c, st, w)
+    assert c.move_j([10, 8, -6]).ok
+    assert w(lambda: st.snapshot().fsm == "READY" and abs(st.snapshot().angles[1] - 8) < 0.05, 8)
+    c.set_enable(False)
+    assert w(lambda: not st.snapshot().enabled and not st.snapshot().homed)
+    assert not c.zero().ok                                          # eski yol motorlar kapalıyken çalışmaz
+    assert c.zero_upright().ok
+    assert w(lambda: st.snapshot().enabled and st.snapshot().homed
+             and all(abs(a) < 0.01 for a in st.snapshot().angles))
+    assert abs(c.model.to_model(st.snapshot().angles)).max() < 1e-9     # ikiz dimdik
+
+
+def test_zero_upright_follows_joint_offsets(rig):
+    """Dik duruş modelde 0'dır: ofset varsa referans o motor açısına alınır."""
+    from dataclasses import replace
+    from robot_hmi.kinematics import JointMap
+    c, st, ev, log, w = rig
+    ready(c, st, w)
+    c.set_model(replace(c.model, maps=(JointMap(), JointMap(offset_deg=3.0), JointMap())))
+    assert c.upright_pose() == (0.0, 3.0, 0.0)
+    assert c.zero_upright().ok
+    assert w(lambda: abs(st.snapshot().angles[1] - 3.0) < 0.01)
+    assert abs(c.model.to_model(st.snapshot().angles)).max() < 1e-9
+
+
+def test_zero_upright_refused_while_moving_or_disconnected(rig):
+    c, st, ev, log, w = rig
+    assert not c.zero_upright().ok                                  # bağlı değil
+    ready(c, st, w, speed=10)
+    assert c.move_j([30, 0, 0]).ok
+    assert w(lambda: st.snapshot().moving)
+    assert not c.zero_upright().ok

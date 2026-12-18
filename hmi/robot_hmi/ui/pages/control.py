@@ -166,6 +166,11 @@ class ControlPage(Page):
         self.btn_zero = QPushButton("Burayı home yap")
         self.btn_zero.setIcon(icons.icon("home", theme.TEXT_DIM))
         self.btn_zero.clicked.connect(self._set_home)
+        self.btn_upright = QPushButton("Kolu düz yap")
+        self.btn_upright.setIcon(icons.icon("home", theme.TEXT_DIM))
+        self.btn_upright.setToolTip("Kolu elle dimdik getirdin: ekran dik gösterir, referans buradan alınır. "
+                                    "Motorlar kapalıysa açılır (kol yerinde tutulur, hareket etmez).")
+        self.btn_upright.clicked.connect(self._upright)
         self.btn_home = QPushButton("Home'a git")
         self.btn_home.setIcon(icons.icon("play", theme.TEXT_DIM))
         self.btn_home.clicked.connect(self._go_home)
@@ -182,6 +187,7 @@ class ControlPage(Page):
         row1.setSpacing(theme.SPACE_2)
         row1.addWidget(self.btn_enable, 1)
         row1.addWidget(self.btn_zero, 1)
+        row1.addWidget(self.btn_upright, 1)
         row2 = QHBoxLayout()
         row2.setSpacing(theme.SPACE_2)
         row2.addWidget(self.btn_home, 1)
@@ -704,6 +710,13 @@ class ControlPage(Page):
             self.ctx.notify("error", f"Home dosyaya kaydedilemedi, yalnızca bu oturumda geçerli: {e}")
         self.model_changed.emit(model)
 
+    def _upright(self):
+        """Kolu düz yap: kol elle dik getirildi; ekran koşulsuz dik çizer, referans buradan alınır."""
+        ctl = self.ctx.ctl
+        pose = ctl.upright_pose()
+        if self.ctx.report(ctl.zero_upright(), "Kol dik kabul edildi, referans alındı"):
+            self._set_targets(pose)
+
     def _zero_last(self):
         """Cihazda saklı son poza referans al: kol enerji kesilirken neredeyse oradaydı."""
         pose = self.ctx.store.snapshot().last_pose
@@ -838,6 +851,7 @@ class ControlPage(Page):
         set_role(self.btn_enable, "" if s.enabled else "primary")
         self.btn_enable.setEnabled(v.check_enable(s, not s.enabled).ok and not busy)
         self.btn_zero.setEnabled(s.homed and zero_ok and not busy)      # referans yokken rehberdeki düğmeler kullanılır
+        self.btn_upright.setEnabled(v._link(s).ok and not s.moving and not busy)   # motorlar kapalıyken de
         home = self.ctx.ctl.model.home
         at_home = s.homed and all(abs(a - b) <= ARRIVE_TOL_DEG for a, b in zip(s.angles, home))
         self.btn_home.setEnabled(not busy and not at_home and v.check_move(s, home).ok)

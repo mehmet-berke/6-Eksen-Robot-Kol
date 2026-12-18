@@ -954,3 +954,39 @@ def test_setup_card_in_right_column_below_gripper(app, win):
     pump(app, 4.0, until=lambda: not c.setup_fit.is_home and c.grip_fit.is_home)
     pump(app, 0.3)
     assert not c.setup_fit.is_home and c.grip_fit.is_home and c.grip_card.isVisible()
+
+
+def test_upright_button_takes_reference_with_motors_off(app, win):
+    """Kolu düz yap: motorlar kapalıyken elle dik getirilen kol, ekranda koşulsuz dik görünür."""
+    w = win
+    s = w.store.snapshot
+    w.port_combo.setCurrentIndex(w.port_combo.findData("MOCK"))
+    QTest.mouseClick(w.btn_connect, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().has_tlm and not s().tlm_stale)
+    w.speed.setValue(100)
+    w.ctl.set_enable(True)
+    assert pump(app, 2, lambda: s().enabled and s().device_speed == 100)
+    w.ctl.zero()
+    assert pump(app, 2, lambda: s().homed)
+    w.ctl.move_j([10, 8, -6])                                            # sayaç eğik pozda
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[1] - 8) < 0.05)
+    w.ctl.set_enable(False)                                             # motorlar kapalı, kol elle dik getirildi
+    assert pump(app, 2, lambda: not s().enabled and not s().homed)
+    pump(app, 0.2)
+    assert w.control.btn_upright.isEnabled()
+    QTest.mouseClick(w.control.btn_upright, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().enabled and s().homed and all(abs(a) < 0.01 for a in s().angles))
+    assert abs(w.ctl.model.to_model(s().angles)).max() < 1e-6             # ikiz dimdik
+    tcp = w.ctl.model.tcp(s().angles)
+    assert abs(tcp[0]) < 0.5 and tcp[2] > 740
+    pump(app, 0.2)
+    QTest.mouseClick(w.control.btn_zero, Qt.LeftButton)                 # Burayı home yap: dik poz kaydedilir
+    assert all(abs(a) < 0.01 for a in load_model().home)
+
+    # Referans varken de koşulsuz: eğik sayaç dik kabul edilir
+    w.ctl.move_j([0, 6, 0])
+    assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[1] - 6) < 0.05)
+    pump(app, 0.2)
+    QTest.mouseClick(w.control.btn_upright, Qt.LeftButton)
+    assert pump(app, 2, lambda: abs(s().angles[1]) < 0.01)
+    w.settings._reset_home()

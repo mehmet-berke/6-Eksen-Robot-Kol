@@ -9,6 +9,7 @@ import threading
 import time
 from collections import deque
 from typing import Optional, Sequence
+from dataclasses import replace
 
 import numpy as np
 
@@ -22,7 +23,7 @@ from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, 
 from .kinematics import KinematicModel
 from .program import ProgramRunner
 from .recorder import CsvRecorder
-from .safety import Result, SafetyValidator
+from .safety import OK, Result, SafetyValidator
 from .store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from .transport import ITransport, TransportError
 
@@ -493,6 +494,32 @@ class RobotController:
             self._zero_pose = tuple(pose) if pose is not None else (0.0,) * N_JOINTS
             self._queue(pr.zero(pose))
         return r
+
+    def upright_pose(self) -> tuple:
+        """Dik duruşun motor açıları: modelde her eklem 0 (deg_model = sign*(deg_motor - offset))."""
+        return tuple(float(m.offset_deg) for m in self.model.maps)
+
+    def zero_upright(self) -> Result:
+        """Kolu düz yap: kol elle dimdik getirildi, referansı buradan al.
+
+        Enkoder yok: kolun nerede olduğunu kullanıcı söyler. Motorlar kapalıysa önce açılır (step
+        motorlar enerjilenince yerinde tutar, hareket etmez), sonra ZERO ile dik poza eşitlenir.
+        """
+        s = self.store.snapshot()
+        r = self.validator._link(s)
+        if not r.ok:
+            return r
+        if s.moving:
+            return Result(False, "Hareket sürüyor")
+        pose = self.upright_pose()
+        r = self.validator.check_zero(replace(s, enabled=True), pose)
+        if not r.ok:
+            return r
+        if not s.enabled:
+            self._queue(pr.enable(True))            # aynı öncelik: ZERO'dan önce gider
+        self._zero_pose = pose
+        self._queue(pr.zero(pose))
+        return OK
 
     def clear_fault(self) -> Result:
         if not self.store.snapshot().connected:
