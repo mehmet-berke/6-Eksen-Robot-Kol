@@ -28,6 +28,7 @@ class FastAccelStepper {
   void setDirectionPin(uint8_t, bool = true) {}
   void setAutoEnable(bool) {}
   int8_t setSpeedInHz(uint32_t hz) { pendV_ = hz; return 0; }
+  int8_t setSpeedInMilliHz(uint32_t mhz) { pendV_ = mhz / 1000.0; return 0; }
   int8_t setAcceleration(int32_t a) { pendA_ = a; return 0; }
   void setLinearAcceleration(uint32_t steps) { pendS_ = steps; }
   int32_t getCurrentPosition() { return (int32_t)std::lround(pos_); }
@@ -132,7 +133,7 @@ class FastAccelStepper {
   }
   Mode mode_ = IDLE;
   double pos_ = 0, vel_ = 0, v_ = 1, a_ = 1, s_ = 0, T_ = 0, vh_ = 0;
-  uint32_t pendV_ = 1; int32_t pendA_ = 1; uint32_t pendS_ = 0;
+  double pendV_ = 1; int32_t pendA_ = 1; uint32_t pendS_ = 0;
   int dir_ = 1;
   int32_t target_ = 0;
 };

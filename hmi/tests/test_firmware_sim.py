@@ -107,6 +107,19 @@ def test_movej_simultaneous_arrival(sim):
     assert max(arrive) - min(arrive) <= 150
 
 
+def test_movej_small_joint_not_late(sim):
+    """J1 160° giderken J3 yalnız 0.1° gider: J3'ün hızı ~2 adım/s. Hız tam Hz'e kesilince (1.9 -> 1) J3 yarı
+    hızda gidip hareketi ~2 kat uzatıyordu (%30'da 18 s yerine 34 s)."""
+    r = sim(HOMED + "15 SPEED 30\n20 MOVEJ 160 0 0.1\n" + "45000 \n")
+    assert all(abs(a - b) < 0.01 for a, b in zip(r.deg, [160, 0, 0.1]))
+    t_max = 160 / (30 * 0.3) * 1000                       # yavaş eksenin süresi (ms)
+    done = next(t["ms"] for t in r.tlm if t["ms"] > 100 and t["state"] == "READY")
+    assert done - 20 < t_max + 2500
+    j1 = next(t["ms"] for t in r.tlm if abs(t["a"][0] - 160) < 0.01)
+    j3 = next(t["ms"] for t in r.tlm if abs(t["a"][2] - 0.1) < 0.005)
+    assert abs(j3 - j1) <= 2000                           # eskiden ~16 s
+
+
 def test_jog_never_exceeds_soft_limit(sim):
     s = HOMED + "20 MOVEJ 160 0 0\n"
     s += "".join(f"{t} JOG 1 1 150\n" for t in range(6000, 9000, 75))
