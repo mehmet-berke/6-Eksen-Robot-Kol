@@ -161,10 +161,8 @@ class ControlPage(Page):
         act = self.act_card = Card("Sürücü")
         act.add_header_widget(self.ready_line)           # hazır özeti başlıkta: ayrı satır kaplamaz
         self.btn_enable = QPushButton("Motorları aç")
-        self.btn_enable.setIcon(icons.icon("power", theme.TEXT_DIM))
         self.btn_enable.clicked.connect(lambda: self._set_enable(not ctx.store.snapshot().enabled))
         self.btn_zero = QPushButton("Burayı home yap")
-        self.btn_zero.setIcon(icons.icon("home", theme.TEXT_DIM))
         self.btn_zero.clicked.connect(self._set_home)
         self.btn_upright = QPushButton("Kolu düz yap")
         self.btn_upright.setToolTip("Kolu elle dimdik getirdin: ekran dik gösterir, referans buradan alınır. "
