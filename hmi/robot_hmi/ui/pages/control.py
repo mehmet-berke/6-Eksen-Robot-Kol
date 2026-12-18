@@ -167,7 +167,6 @@ class ControlPage(Page):
         self.btn_zero.setIcon(icons.icon("home", theme.TEXT_DIM))
         self.btn_zero.clicked.connect(self._set_home)
         self.btn_upright = QPushButton("Kolu düz yap")
-        self.btn_upright.setIcon(icons.icon("home", theme.TEXT_DIM))
         self.btn_upright.setToolTip("Kolu elle dimdik getirdin: ekran dik gösterir, referans buradan alınır. "
                                     "Motorlar kapalıysa açılır (kol yerinde tutulur, hareket etmez).")
         self.btn_upright.clicked.connect(self._upright)
