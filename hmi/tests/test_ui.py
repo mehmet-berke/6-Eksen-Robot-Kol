@@ -115,9 +115,9 @@ def test_full_workflow_jog_estop_clear(app, win):
     a = s().angles[0]
     assert a > 0.5
     pump(app, 0.6)
-    # %25 hızda duruş kısadır (%100'de ~7.5°). Pay, yüklü CI makinesinde bırakma komutunun
-    # geç ulaşmasını kapsar: ölçülen 0.82° ile 0.8° sınırı Windows runner'da kırılmıştı.
-    assert abs(s().angles[0] - a) < 1.5 and s().fsm == "READY"
+    # %25 hızda duruş kısadır: fw0.14 ivmesiyle ~1° (%100'de ~15°). Pay, yüklü CI makinesinde bırakma
+    # komutunun geç ulaşmasını kapsar (fw0.13'te ölçülen 0.82° ile 0.8° sınırı Windows runner'da kırılmıştı).
+    assert abs(s().angles[0] - a) < 2.0 and s().fsm == "READY"
 
     # Esc: global E-STOP, alarm bandı, hareket kilitli
     key(w, Qt.Key_Escape)
