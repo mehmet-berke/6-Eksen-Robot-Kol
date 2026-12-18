@@ -250,7 +250,8 @@ def test_home_at_jogged_pose_is_kept(app, win):
     QTest.mousePress(btn, Qt.LeftButton)
     pump(app, 1.5)
     QTest.mouseRelease(btn, Qt.LeftButton)
-    pump(app, 0.8)
+    # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
+    pump(app, 1.8)
     pose = s().angles
     assert pose[1] > 5
     tcp = w.ctl.model.tcp(pose)
