@@ -381,8 +381,11 @@ class JogButton(QPushButton):
             return
         self._holding = True
         self._set_driving(True)
-        self.tick.emit()
+        # Zamanlayıcı ilk tikten ÖNCE başlar: ilk tik reddedilip force_release çağrılırsa
+        # zamanlayıcıyı da durdurur. Ters sırada tik reddedilince zamanlayıcı yine başlıyor,
+        # düğme bırakıldıktan sonra da JOG göndermeye devam ediyordu.
         self._timer.start()
+        self.tick.emit()
 
     def force_release(self):
         if not self._holding:
