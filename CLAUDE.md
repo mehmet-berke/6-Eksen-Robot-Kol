@@ -24,6 +24,16 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
+**22 Aralık 2026: iPhone web kontrolü (esp32dev-wifi profili)**
+- [x] ESP32 Wi-Fi ile telefon (iPhone/Android) kontrolü: AP modu (varsayılan, `RobotKol` ağı) veya STA modu (ev Wi-Fi'ı). Erişim: `http://robotkol.local` (mDNS, her iki modda aynı). Safari'de "Ana Ekrana Ekle" ile PWA olarak çalışır.
+- [x] WebSocket (port 81) ile gerçek zamanlı haberleşme: mevcut ASCII protokol, heartbeat (200 ms), dead-man jog (touchend → STOP). Telefondan: Jog (J1–J4), MoveJ, hız, gripper, E-STOP. MoveL ve program yürütme yalnızca PC.
+- [x] Tek kontrolcü: seri (PC HMI) bağlıyken telefon salt izleme; E-STOP her zaman çalışır. Bağlantı kopmasında otomatik yeniden bağlanma.
+- [x] Web arayüzü: 3B dijital ikiz (WebGL, kütüphanesiz, 4.4 KB gzip), partikül efektleri, animasyonlu butonlar. Toplam ~71 KB / 448 KB LittleFS. Mesh: `Montaj1.STEP`'ten 4800 yüze indirildi (59 KB gzip).
+- [x] Firmware: `output.h` (Serial + WebSocket dual çıkış), `wifi_config.h`, `wifi_transport.h`. `main.cpp`'de tüm `Serial.printf` → `outPrintf` dönüştürüldü.
+- [x] `esp32dev-wifi` profili: `pio run -e esp32dev-wifi -t uploadfs && pio run -e esp32dev-wifi -t upload`. J4 ve gripper dahil.
+- [x] 108 WiFi testi (kaynak tutarlılığı, güvenlik, PWA, mesh ikili, bütçe); mevcut 623 test etkilenmedi (731 geçti).
+- Not: gerçek ESP32'de denenmedi; testler kaynak kodu analizi ve dosya doğrulaması ile koşuyor.
+
 **22 Aralık 2026: Kontrol kartı PCB v0.3**
 - [x] v0.2'nin yerine geçti. 100 × 100 mm (önce 150 × 100), pinler firmware'e uyduruldu, E-STOP klemensi ve algılaması eklendi. 74AHCT125, VL53L0X soketi ve ek konnektör kaldırıldı (kullanıcı). ERC ve DRC temiz, üretilmedi. Ayrıntı "Kontrol kartı PCB v0.3" bölümünde.
 
@@ -283,7 +293,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
 | `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları), `robot-kart/` (kontrol kartı PCB'si, KiCad 10). BOM ve bağlantı tablosu bu dosyada |
 | `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi + `latest.json`; main'de `dev` ön-sürümü, etiketle kararlı yayın), `firmware.yml` (ESP32 `.bin` imajları) |
-| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`), masaüstü simülasyon (`test/host/`) ve birleşik imaj üreteci (`tools/merge_bin.py`) |
+| `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`), masaüstü simülasyon (`test/host/`), birleşik imaj üreteci (`tools/merge_bin.py`), Wi-Fi web arayüzü (`data/`, LittleFS) ve mesh dönüştürücü (`tools/mesh_to_web.py`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
 
 ## Yol haritası
@@ -672,6 +682,7 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
 | `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO23) ve servo gripper (GPIO32) sürülür (aşağıda "Gripper" ve "J4") |
+| `pio run -e esp32dev-wifi -t uploadfs && pio run -e esp32dev-wifi -t upload` | **Wi-Fi + telefon kontrolü:** gripper profili + Wi-Fi AP/STA + WebSocket + LittleFS web sunucu. İlk komut web dosyalarını, ikinci komut firmware'i yükler (aşağıda "Wi-Fi telefon kontrolü") |
 | `pio device monitor` | Seri ekran, 115200 |
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
@@ -792,6 +803,43 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 **Program:** `J4` adımı (Program > **Bilek J4**: bileğin şu anki açısını kaydeder) hedef açıyı gönderir, J4 varıp tutana kadar (± 1°) ve 0.3 s oturma süresi bekler; süre aşılırsa ya da açı Ayarlar'daki sınırın dışındaysa program durur. J4 adımı olan dosya `schema_version` 4 yazılır (eski arayüz reddeder, sessizce atlamaz). J4'süz cihazda program başlamaz.
 
 **3B görünüm:** J4 yuvası silindir, gripper **sade model** (taban 50×32×42 mm, iki çene 35×15×5 mm, en geniş açıklık ~40 mm tahmini); J4 açısıyla döner, açıklık gripper telemetrisinden. Gerçek gripper modeli (MakerWorld) lisans gereği repoya konmadı.
+
+### Wi-Fi telefon kontrolü (esp32dev-wifi profili; varsayılan derlemede kapalı)
+
+ESP32'nin Wi-Fi özelliğiyle iPhone veya Android telefondan robot kontrolü. Web arayüzü ESP32'nin flash'ında (LittleFS) tutulur; telefon Safari/Chrome ile bağlanır, uygulama indirmek gerekmez.
+
+**Modlar:**
+- **AP modu (varsayılan):** ESP32 kendi ağını açar (`RobotKol`, şifre `robotkol123`, kanal 6). Telefon bu ağa bağlanıp `http://robotkol.local` veya `http://192.168.4.1` ile girer. İnternet gerektirmez.
+- **STA modu:** ESP32 ev Wi-Fi'ına bağlanır. Telefon aynı ağdayken `http://robotkol.local` ile girer (mDNS). Ayar: `WIFISET STA <ssid> <password>` seri komutu veya web arayüzünden.
+- Mod NVS'e kaydedilir, yeniden başlamada korunur.
+
+**Güvenlik:**
+- **Tek kontrolcü:** PC HMI (seri) bağlıyken telefon **salt izleme** moduna düşer: telemetri ve 3B ikiz görünür, hareket komutları reddedilir. E-STOP her zaman çalışır.
+- **Heartbeat:** telefon 200 ms'de bir `HB` gönderir; 1500 ms gelmezse firmware `FAULT_COMM_TIMEOUT`.
+- **Dead-man jog:** parmak butondan kalktığında (`touchend`) otomatik `STOP`.
+- **PC-only komutlar:** `ZERO`, `TRAJ`, `TP`, `TRUN` telefondan reddedilir.
+- **Varsayılan şifre tahmin edilebilir:** ilk kullanımda `WIFIAP <yeni-şifre>` ile değiştirin.
+
+**Telefondan yapılabilenler:** Eklem jog (J1–J4), MoveJ, hız çarpanı, gripper (Aç/Tut/Kapat/Bırak), E-STOP. MoveL, program yürütme, referans alma ve yörünge yükleme yalnızca PC HMI'dan.
+
+**Yükleme:**
+1. `pio run -e esp32dev-wifi -t uploadfs` — web dosyalarını LittleFS'e yazar
+2. `pio run -e esp32dev-wifi -t upload` — firmware'i yazar
+3. Seri ekranda `BOOT robot-kol fw0.15 gripper-servo j4-servo wifi` görünmeli.
+4. Telefondan Wi-Fi ağına bağlan → Safari'de `http://robotkol.local` → "Paylaş > Ana Ekrana Ekle" (PWA).
+
+**Flash bütçesi:** 448 KB LittleFS, kullanılan ~71 KB (%16). Dosyalar gzip'li sunulur.
+
+**Web arayüzü dosyaları** (`firmware/data/`): `index.html`, `style.css`, `app.js` (WebSocket, heartbeat, jog), `gl3d.js` (WebGL 3B ikiz), `robot.mesh` (ikili mesh, 4800 yüz), `manifest.json`, `sw.js` (PWA). `firmware/tools/mesh_to_web.py` mesh'i `robot_meshes.npz`'den üretir.
+
+**Seri komutlar (ek):**
+
+| Komut | Açıklama |
+|---|---|
+| `WIFISTAT` | Wi-Fi durumu: mod, IP, bağlı istemci, aktif kontrolcü |
+| `WIFISET STA <ssid> <pw>` | STA moduna geç ve yeniden başla |
+| `WIFISET AP` | AP moduna dön |
+| `WIFIAP <pw>` | AP şifresini değiştir (en az 8 karakter) |
 
 ### Kullanım akışı
 
