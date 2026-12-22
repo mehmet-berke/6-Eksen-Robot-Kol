@@ -80,6 +80,13 @@ class TxQueue:
 
 OLD_FW = "Cihaz yazılımı MoveL / XYZ jog desteklemiyor: fw0.6 yükleyin"
 
+# Çalışma modu (rapor 14.2 #1): Manuel = jog, elle hareket ve program düzenleme; Otomatik = yalnız program
+# çalıştırma (jog ve elle hareket kilitli). Açılışta her zaman Manuel. "Home'a git" iki modda da serbest.
+MANUAL, AUTO = "MANUAL", "AUTO"
+MODE_TEXT = {MANUAL: "MANUEL", AUTO: "OTOMATİK"}
+AUTO_LOCKED = "Otomatik modda elle kumanda kapalı (üst bardan Manuel'e geçin)"
+
+
 def alarm_text(code: str, detail: str = "") -> str:
     """Kullanıcıya gösterilen alarm metni: kod kataloğundan (faults.py)."""
     return faults.describe(code, detail)
@@ -93,6 +100,7 @@ class RobotController:
         self.validator = SafetyValidator(model)
         self.recorder = CsvRecorder()
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
+        self.op_mode = MANUAL              # Manuel / Otomatik (set_op_mode)
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
                                     gripper=lambda pct: self._gripper_internal(pct, GRIPPER_PROGRAM_PCT_S), j4=self._j4_internal)
@@ -245,9 +253,42 @@ class RobotController:
         self.runner.abort("STOP")
         self._stop_motion()
 
+    # ---- çalışma modu ----
+    def set_op_mode(self, mode: str) -> Result:
+        """Manuel ↔ Otomatik. Program çalışırken veya kol hareket ederken değişmez."""
+        if mode not in MODE_TEXT:
+            return Result(False, f"Bilinmeyen mod: {mode}")
+        if mode == self.op_mode:
+            return OK
+        if self.runner.active:
+            return Result(False, "Program çalışırken mod değişmez: önce programı durdurun")
+        s = self.store.snapshot()
+        if s.connected and s.moving:
+            return Result(False, "Kol hareket ediyor: durmasını bekleyin")
+        self.op_mode = mode
+        self.events.add("info", f"Çalışma modu: {MODE_TEXT[mode]}" +
+                        (" (jog ve elle hareket kilitli; yalnız program)" if mode == AUTO else ""))
+        return OK
+
+    @property
+    def auto(self) -> bool:
+        return self.op_mode == AUTO
+
+    def _manual_only(self) -> Optional[Result]:
+        """Elle kumanda: Otomatik modda reddedilir (None = serbest)."""
+        return Result(False, AUTO_LOCKED) if self.op_mode == AUTO else None
+
+    def go_home(self) -> Result:
+        """Home pozuna MoveJ: güvenli konuma dönüş, iki modda da serbest."""
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        return self._move_j_internal(list(self.model.home))
+
     def jog(self, joint_idx: int, direction: int) -> Result:
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         r = self.validator.check_jog(self.store.snapshot(), joint_idx, direction)
         if r.ok:
             self._tx.put(pr.P2, pr.jog(joint_idx, float(direction), JOG_TTL_MS))
@@ -257,6 +298,8 @@ class RobotController:
         """Dead-man XYZ jog tick'i (axis 0..2). Çizgi ilk tick'teki konumdan geçer."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         if self._old_fw:
             return Result(False, OLD_FW)
         s = self.store.snapshot()
@@ -280,6 +323,8 @@ class RobotController:
         Program koşarken elle komut yok."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         return self._gripper_internal(pct, speed)
 
     def _gripper_internal(self, pct: float, speed: Optional[float] = None) -> Result:
@@ -297,6 +342,8 @@ class RobotController:
 
         Dead-man: hedef her tikte yalnız GRIPPER_TOUCH_LEAD_PCT öne alınır; tik gelmezse gripper kendiliğinden
         durur, tam kapanıp nesneyi ezmez. Konum bilinmeden (gripper serbest) kullanılamaz."""
+        if (lock := self._manual_only()) is not None:
+            return lock
         s = self.store.snapshot()
         if s.connected and s.has_gripper and s.gripper is None:
             return Result(False, "Gripper serbest: önce Aç ile konumlandırın")
@@ -346,6 +393,8 @@ class RobotController:
         """J4'ü açıya götür (°, 0 = servo ortası). speed °/s (yoksa firmware en yüksek hızı, SPEED çarpanıyla)."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         return self._j4_internal(deg, speed)
 
     def _j4_internal(self, deg: float, speed: Optional[float] = None) -> Result:
@@ -363,6 +412,8 @@ class RobotController:
         """Dead-man J4 jog tick'i (basılı tutulan buton). Konum bilinmeden (serbest) kullanılamaz."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         s = self.store.snapshot()
         r = self.validator.check_j4(s)
         if not r.ok:
@@ -491,6 +542,8 @@ class RobotController:
     def move_j(self, targets: Sequence[float]) -> Result:
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         return self._move_j_internal(targets)
 
     def _move_j_internal(self, targets: Sequence[float]) -> Result:
@@ -513,6 +566,8 @@ class RobotController:
         """TCP'yi düz çizgide xyz'ye (mm) götür."""
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         return self._start_linear(self.validator.check_move_l(self.store.snapshot(), xyz))
 
     def _move_l_to_pose(self, angles: Sequence[float]):
@@ -572,6 +627,8 @@ class RobotController:
 
     def zero(self, pose: Optional[Sequence[float]] = None) -> Result:
         """Referans al: kol şu an 'pose' açılarında (verilmezse dik sıfır pozunda)."""
+        if (lock := self._manual_only()) is not None:
+            return lock
         r = self.validator.check_zero(self.store.snapshot(), pose)
         if r.ok:
             self._zero_pose = tuple(pose) if pose is not None else (0.0,) * N_JOINTS
@@ -588,6 +645,8 @@ class RobotController:
         Enkoder yok: kolun nerede olduğunu kullanıcı söyler. Motorlar kapalıysa önce açılır (step
         motorlar enerjilenince yerinde tutar, hareket etmez), sonra ZERO ile dik poza eşitlenir.
         """
+        if (lock := self._manual_only()) is not None:
+            return lock
         s = self.store.snapshot()
         r = self.validator._link(s)
         if not r.ok:

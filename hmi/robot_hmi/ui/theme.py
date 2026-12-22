@@ -100,6 +100,10 @@ DANGER_SOLID = "#d70015"   # E-STOP zemini; beyaz yazıyla 5.4:1
 DANGER_SOLID_HI = "#ea1b2c"
 DANGER_SOLID_DOWN = "#a8000f"
 IDLE_LED = "#5a5b63"
+# Simülasyon (MOCK) işareti: alarm/uyarı/tamam renklerinden ayrı, mor (IEC 60073'te anlamı yok)
+SIM = "#bf5af2"            # pencere çerçevesi
+SIM_DK = "#2e1440"         # rozet zemini
+SIM_TEXT = "#ecd5fb"       # rozet yazısı
 
 # Pencere düğmeleri (macOS tarzı kapat / küçült / büyüt)
 WIN_CLOSE = "#ff5f57"
@@ -205,6 +209,18 @@ QLabel#badge_ok {{ background: {OK_DK}; color: {OK_LED}; border-radius: {RADIUS_
     padding: 2px 8px; {_t('xs')} }}
 QLabel#badge_warn {{ background: {WARN_DK}; color: {WARN}; border-radius: {RADIUS_SM}px;
     padding: 2px 8px; {_t('xs')} }}
+
+/* Çalışma modu ve simülasyon rozetleri (üst bar) */
+QPushButton#mode_manual {{ background: {WARN_DK}; border: 1px solid {WARN}; color: {WARN_TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 2px 10px; min-height: 20px; }}
+QPushButton#mode_manual:hover {{ border-color: {WARN_TEXT}; }}
+QPushButton#mode_auto {{ background: {ACCENT_DK}; border: 1px solid {ACCENT_HI}; color: {TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 2px 10px; min-height: 20px; }}
+QPushButton#mode_auto:hover {{ border-color: {TEXT}; }}
+QLabel#sim_badge {{ background: {SIM_DK}; color: {SIM_TEXT}; border: 1px solid {SIM}; border-radius: {RADIUS_SM}px;
+    padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
+QLabel#real_badge {{ background: {GLASS_BTN}; color: {TEXT}; border-radius: {RADIUS_SM}px;
+    padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
 
 /* Alarm bandı (görünürlük korunur) */
 QFrame#alarmbar {{ background: {ALARM_DK}; border: none; border-bottom: 1px solid {ALARM}; }}

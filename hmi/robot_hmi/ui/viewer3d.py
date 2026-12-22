@@ -95,6 +95,7 @@ class Viewer3D(QWidget):
         self._j5 = 0.0                                     # bilek modülü J5 / J6 (°): bilinmiyorsa 0
         self._j6 = 0.0
         self._grip = 50.0                                  # gripper açıklığı %: bilinmiyorsa yarı açık
+        self._wps: Optional[dict] = None                   # programın numaralı noktaları ve aradaki yol
         self._connected = False
         self._homed = False
         self._dirty = True
@@ -306,6 +307,31 @@ class Viewer3D(QWidget):
     def preview_progress(self) -> float:
         p = self._preview
         return 0.0 if not p else p["i"] / max(1, len(p["points"]) - 1)
+
+    def set_waypoints(self, points, labels, segments, kinds=None):
+        """Programdaki tüm hareket noktaları (N,3 mm), numaralı ve sıraya göre renkli. segments[k]: önceki
+        noktadan k'ya giden yol (M,3 mm; MoveJ eğri, MoveL düz) ya da None. Boş liste: kaldır."""
+        if points is None or not len(points):
+            if self._wps is not None:
+                self._wps = None
+                self._dirty = True
+            return
+        pts = np.asarray(points, float).reshape(-1, 3)
+        segs = [None if g is None else np.asarray(g, float).reshape(-1, 3) for g in segments]
+        active = self._wps.get("active") if self._wps else None
+        self._wps = dict(points=pts, labels=list(labels), segs=segs,
+                         kinds=list(kinds) if kinds is not None else [""] * len(pts), active=active)
+        self._dirty = True
+
+    def set_active_waypoint(self, label: Optional[str]):
+        """Çalışan adımın noktasını vurgula (etiketiyle, ör. '3'); None: vurgu yok."""
+        if self._wps is not None and self._wps.get("active") != label:
+            self._wps["active"] = label
+            self._dirty = True
+
+    @property
+    def waypoints(self) -> Optional[dict]:
+        return self._wps
 
     def clear_trail(self):
         self._trail.clear()
@@ -614,6 +640,7 @@ class Viewer3D(QWidget):
         self._draw_objects(qp)
         self._draw_path(qp)
         self._draw_trail(qp)
+        self._draw_waypoints(qp)
         self._draw_point(qp)
         self._draw_triad(qp, fk)
         self._draw_gizmo(qp)
@@ -829,6 +856,61 @@ class Viewer3D(QWidget):
                 c.setAlpha(int(40 + 200 * k / n))
                 qp.setPen(QPen(c, 2))
                 qp.drawLine(QPointF(*scr[k]), QPointF(*scr[k + 1]))
+
+    def _wp_color(self, k: int, n: int) -> QColor:
+        """Sıra gradyanı: ilk nokta açık, son nokta koyu mavi (renk körü için numara da var)."""
+        a, b = QColor(theme.TEXT_DIM), QColor(theme.ACCENT)
+        t = k / max(1, n - 1)
+        return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
+                      int(a.blue() + (b.blue() - a.blue()) * t))
+
+    def _draw_waypoints(self, qp):
+        """Programın tam yolu: noktalar numaralı daire, aradaki yol MoveJ'de kesikli eğri, MoveL'de düz çizgi;
+        çalışan adım turuncu halkayla."""
+        w = self._wps
+        if w is None:
+            return
+        pts, n = w["points"], len(w["points"])
+        for k, g in enumerate(w["segs"]):
+            if g is None or len(g) < 2:
+                continue
+            scr, cz = self._project(g)
+            c = self._wp_color(k, n)
+            c.setAlpha(200)
+            dash = Qt.DashLine if w["kinds"][k] == "MOVE_J" else Qt.SolidLine
+            qp.setPen(QPen(c, 2.0, dash, Qt.RoundCap, Qt.RoundJoin))
+            qp.setBrush(Qt.NoBrush)
+            path = None
+            for i in range(len(scr)):
+                if cz[i] <= 1:
+                    if path is not None:
+                        qp.drawPath(path)
+                    path = None
+                    continue
+                if path is None:
+                    path = QPainterPath(QPointF(*scr[i]))
+                else:
+                    path.lineTo(QPointF(*scr[i]))
+            if path is not None:
+                qp.drawPath(path)
+        scr, cz = self._project(pts)
+        qp.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        r = 9.0
+        for k in range(n):
+            if cz[k] <= 1:
+                continue
+            p = QPointF(*scr[k])
+            lbl = w["labels"][k]
+            if w.get("active") == lbl:
+                qp.setPen(QPen(QColor(theme.WARN), 2.5))
+                qp.setBrush(Qt.NoBrush)
+                qp.drawEllipse(p, r + 4, r + 4)
+            c = self._wp_color(k, n)
+            qp.setPen(QPen(QColor(theme.SUNKEN), 1.2))
+            qp.setBrush(c)
+            qp.drawEllipse(p, r, r)
+            qp.setPen(QColor(theme.SUNKEN) if k < n / 2 else QColor(theme.TEXT_ON_ACCENT))
+            qp.drawText(QRectF(p.x() - r, p.y() - r, 2 * r, 2 * r), Qt.AlignCenter, lbl)
 
     def _draw_triad(self, qp, fk):
         T = fk.tcp

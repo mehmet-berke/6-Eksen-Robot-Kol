@@ -25,6 +25,7 @@ from .base import Ctx, Page
 STEP_SIZES = (None, 0.1, 1.0, 5.0)           # derece
 GRIP_BTN_H = 48                              # gripper düğmeleri: dördü aynı boy
 XYZ_STEPS = (None, 1.0, 5.0, 20.0)           # mm
+AUTO_HINT = "Otomatik mod: jog ve elle hareket kapalı. Home'a git serbest; elle sürmek için üst bardan Manuel'e geçin."
 
 
 class SetupStep(QWidget):
@@ -844,7 +845,24 @@ class ControlPage(Page):
             sp.setValue(a)
 
     def _go_home(self):
-        self._go(list(self.ctx.ctl.model.home))
+        """Güvenli konuma dönüş: Otomatik modda da serbest (elle hareketin tek istisnası)."""
+        home = list(self.ctx.ctl.model.home)
+        if self.ctx.report(self.ctx.ctl.go_home(), "Home'a gidiliyor"):
+            self._track_goal(home)
+
+    def _lock_manual(self, s):
+        """Otomatik mod: J4 ve gripper elle sürülmez (bırakma düğmeleri serbest kalır)."""
+        for b in (self.j4_row.minus, self.j4_row.plus, self.btn_j4_zero):
+            b.setEnabled(False)
+        for b in self.grip_buttons:
+            if b is not getattr(self, "btn_grip_off", None):
+                b.setEnabled(False)
+        if self.j4_row.isVisible() and s.connected and s.has_j4:
+            self.j4_state.setToolTip(AUTO_HINT)
+            self._set_note(self.j4_state, "Otomatik mod: J4 elle sürülmez.")
+        if s.connected and s.has_gripper:
+            self.grip_hint.setToolTip(AUTO_HINT)
+            self._set_note(self.grip_hint, "Otomatik mod: gripper programdan sürülür.")
 
     # ------------------------------------------------------------ yenileme
     def on_shown(self, visible: bool):
@@ -899,6 +917,8 @@ class ControlPage(Page):
     def refresh(self, s):
         v = self.ctx.ctl.validator
         busy = self.ctx.ctl.runner.active
+        auto = self.ctx.ctl.auto                 # Otomatik mod: elle kumanda kilitli, Home'a git serbest
+        lock = busy or auto
         # rehber
         done = [s.connected, s.connected and s.enabled, s.connected and s.homed]
         cur = next((i for i, d in enumerate(done) if not d), None)
@@ -917,7 +937,7 @@ class ControlPage(Page):
             self.setup_progress.setText(f"adım {cur + 1}/{len(self.steps)}")
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
-        zero_ok = v.check_zero(s).ok
+        zero_ok = v.check_zero(s).ok and not auto
         self.steps[2].btn.setEnabled(zero_ok)
         self.steps[2].btn2.setEnabled(zero_ok)
         upright = all(abs(a) < 0.05 for a in self.ctx.ctl.model.home)
@@ -929,7 +949,7 @@ class ControlPage(Page):
         for i, row in enumerate(self.rows):
             row.set_angle(s.angles[i] if s.connected else None, s.homed,
                           self._ghost_goal[i] if self._ghost_goal else None)
-            if busy:
+            if lock:
                 okm = okp = False
             elif hold:
                 okm, okp = v.check_jog(s, i, -1).ok, v.check_jog(s, i, +1).ok
@@ -942,7 +962,7 @@ class ControlPage(Page):
         sing = self.ctx.ctl.model.singularity(s.angles) if s.homed else ""
         if xyz:
             ready = s.fsm != "MOVING" and not s.loading if hold else not s.moving
-            ok = (not busy and s.connected and s.homed and s.enabled and not s.latched and not s.tlm_stale
+            ok = (not lock and s.connected and s.homed and s.enabled and not s.latched and not s.tlm_stale
                   and ready and not sing)
             tcp = self.ctx.ctl.model.tcp(s.angles) if s.connected else (None,) * 3
             for row, val in zip(self.cart_rows, tcp):
@@ -951,6 +971,8 @@ class ControlPage(Page):
                 row.plus.setEnabled(ok)
         if busy:
             hint = "Program çalışıyor: manuel hareket kapalı."
+        elif auto:
+            hint = AUTO_HINT
         elif not s.connected:
             hint = "Bağlantı yok."
         elif not s.enabled:
@@ -970,25 +992,25 @@ class ControlPage(Page):
         self.btn_enable.setText("Motorları kapat" if s.enabled else "Motorları aç")
         set_role(self.btn_enable, "" if s.enabled else "primary")
         self.btn_enable.setEnabled(v.check_enable(s, not s.enabled).ok and not busy)
-        self.btn_zero.setEnabled(s.homed and zero_ok and not busy)      # referans yokken rehberdeki düğmeler kullanılır
-        self.btn_upright.setEnabled(v._link(s).ok and not s.moving and not busy)   # motorlar kapalıyken de
+        self.btn_zero.setEnabled(s.homed and zero_ok and not lock)      # referans yokken rehberdeki düğmeler kullanılır
+        self.btn_upright.setEnabled(v._link(s).ok and not s.moving and not lock)   # motorlar kapalıyken de
         home = self.ctx.ctl.model.home
         at_home = s.homed and all(abs(a - b) <= ARRIVE_TOL_DEG for a, b in zip(s.angles, home))
         self.btn_home.setEnabled(not busy and not at_home and v.check_move(s, home).ok)
         self.btn_home.setText("Home'da" if at_home else "Home'a git")
         self.btn_home.setToolTip(f"Kayıtlı home: {self._pose_text(home)}")
-        self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale and not busy)
+        self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale and not lock)
         show_last = bool(s.last_pose) and not s.homed and s.connected
         self.btn_last.setVisible(show_last)
         if show_last:
-            self.btn_last.setEnabled(zero_ok and not busy)
+            self.btn_last.setEnabled(zero_ok and not lock)
             warn = "" if s.last_clean else "  (enerji hareket sırasında kesilmiş: kol kaymış olabilir)"
             self.btn_last.setToolTip(f"Cihazdaki son poz: {self._pose_text(s.last_pose)}{warn}")
             self.btn_last.setText(f"Son poza referans al:  {self._pose_text(s.last_pose)}")
 
         # hedef
         chk = v.check_move(s, [sp.value() for sp in self.spins])
-        self.btn_go.setEnabled(chk.ok and not busy)
+        self.btn_go.setEnabled(chk.ok and not lock)
         warn = getattr(self, "_path_warn", "")
         if not chk.ok:
             self._set_note(self.lbl_move, f"⚠ {chk.reason}", warn=True)
@@ -997,7 +1019,7 @@ class ControlPage(Page):
         else:
             self._set_note(self.lbl_move, "")
         base = v.check_move(s, s.angles)
-        self.btn_ik.setEnabled(base.ok and not busy)
+        self.btn_ik.setEnabled(base.ok and not lock)
 
         if self._ghost_goal is not None:
             if s.fsm == "MOVING":
@@ -1013,6 +1035,8 @@ class ControlPage(Page):
         self._refresh_j4(s, busy)
         self._refresh_wrist56(s, busy)
         self._refresh_gripper(s, busy)
+        if auto and not busy:
+            self._lock_manual(s)
         self._schedule_fit()
         self.viewer.set_tool(s.j4, s.gripper, s.j5, s.j6)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
