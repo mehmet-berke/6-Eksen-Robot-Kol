@@ -49,7 +49,8 @@ def test_limit_bar_glides_but_value_is_immediate(app):
     assert bar.shown() == (0.0, None)
     bar.set(60.0, target=80.0)
     assert bar.value == 60.0 and bar.target == 80.0        # gerçek değer hemen
-    assert wait(lambda: 0.0 < bar.shown()[0] < 60.0, 1.0)     # çizim yolda
+    assert bar.shown()[0] == 0.0                           # çizim atlamaz: kayarak gidecek
+    assert bar._anim.state() == bar._anim.State.Running
     assert wait(lambda: abs(bar.shown()[0] - 60.0) < 1e-6, LimitBar.GLIDE_MS / 1000 + 1.0)
     assert bar.shown()[1] == pytest.approx(80.0)
     host.close()
