@@ -41,8 +41,11 @@ def test_settings_content_never_wider_than_view(app, size):
         pump(app, 0.6)
         sa = next(s for s in w.settings.findChildren(QScrollArea) if s.widget() is not None and s.isVisible())
         assert sa.widget().width() <= sa.viewport().width(), "Ayarlar kartları sağdan kesiliyor"
-        if sa.viewport().width() >= 3 * 430 + 2 * theme.SPACE_2:
-            assert w.settings.masonry._n >= 2
+        m = w.settings.masonry
+        need = max([m.COL_MIN] + [c.minimumSizeHint().width() for c in m.cards])
+        sp = m.row.spacing()
+        if sa.viewport().width() >= 2 * need + sp:      # iki sütun sığıyorsa tek sütuna düşmemeli
+            assert m._n >= 2
     finally:
         w.close()
         ctl.shutdown()
