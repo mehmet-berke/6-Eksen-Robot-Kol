@@ -461,7 +461,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 ### Kontrol kartı PCB v0.3
 
-`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`). 100 × 100 mm, 2 katman, elle lehim (0805, SMB, THT), 4 × M3 delik (92 × 92 mm). ERC ve DRC temiz; **üretilmedi, denenmedi**.
+`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`, üretim dosyası `robot-kart-gerber-v0.3.zip`). 100 × 100 mm, 2 katman, elle lehim (0805, SMB, THT), 4 × M3 delik (92 × 92 mm). ERC ve DRC temiz; **üretilmedi, denenmedi**.
 
 ![Kontrol kartı](electronics/robot-kart/robot-kart-ust.png)
 
