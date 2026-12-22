@@ -8,7 +8,7 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 |---|---|
 | Windows HMI | v1.11.9: jog, MoveJ, MoveL (S-curve), blendli program, çalışma hacmi, kayıt oynatma ve analiz, çarpışma önizlemesi, kalibrasyon sihirbazı, 3B görünüm, numaralı hata kodları, firmware yükleme, kendini güncelleme (özel depo anahtarı, kapanışta kurulum), **profesyonel tasarım sistemi (WCAG AA)**, J4 bilek ve sade gripper modeli, **gerçek tasarımla, pürüzsüz yüzeyli, ekran kartıyla akıcı 3B ikiz** |
 | Firmware (ESP32) | fw0.15: 3 step eksen, kalkış/duruşta S eğrili rampa, J4 bilek servosu (GPIO23) ve gripper (GPIO32) (ayrı profil), akım test yazılımı (boşta sürücü bırakma), yörünge yürütme, E-STOP, limit ve sürücü hata izleme, güç kesintisi sonrası son poz; arayüzle uçtan uca test edildi |
-| Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır. [Kontrol kartı PCB'si](CLAUDE.md#kontrol-kartı-pcb-v02) v0.2 çizildi (KiCad 10): üretilmedi, **pinleri mevcut firmware ile uyuşmuyor** |
+| Elektronik | Blok diyagramı, malzeme listesi ve bağlantı tablosu hazır. [Kontrol kartı PCB'si](CLAUDE.md#kontrol-kartı-pcb-v03) v0.3 çizildi (KiCad 10): üretilmedi, **firmware'e TMC2209 UART kodu eklenmeli** |
 | Mekanik | J1–J3 tasarımı son onay bekliyor; 38.4:1 redüktör |
 
 ## Bağlantı

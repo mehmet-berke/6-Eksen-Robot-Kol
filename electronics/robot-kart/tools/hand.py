@@ -1,14 +1,24 @@
-# 3V3 for the drivers runs on the back at y=12, clear of the 24 V strip and of the ground under it
-for x in (79.24,108.74): trk("+3V3",.6,(x,17),(x,12),(x+29.5,12),layer=BoardLayer.BL_B_Cu)
-trk("+3V3",.6,(138.24,17),(138.24,12),(142.6,12),layer=BoardLayer.BL_B_Cu); via("+3V3",142.6,12); trk("+3V3",.6,(142.6,12),(142.6,41.6),(145,44))
-S=netof("J2",2)
-trk(S,2,(41,92.04),(64.5,92.04))                                   # servo 5 V bus through the three headers
-for i,x in enumerate((43,52,61)): trk("GND",1,(x,94.58),(x+3.5,94.34))
-trk("+24V",2,(45,16.54),(45,20.5))
-for r,n,x,y in(("C2",2,52.7,35),("D3",1,57.4,38),("C6",2,52.3,54),("D5",1,26,96),("R15",1,76.7,36.3),("R16",1,106.2,36.3),("R17",1,135.7,36.3),("D7",1,55.9,61.6),("C22",2,111.8,80.4),("C23",2,122.8,80.4),("C24",2,133.8,80.4),("C12",2,134.2,44),("C11",2,65.46,49)):
-    p=pad(r,n)[0].at; trk("GND",.6,(p[0]-O,p[1]-O),(x,y)); via("GND",x,y)
-trk("GND",.8,(67.62,64.16),(65.08,61.62),(60,61.62))
-trk("GND",.8,(145,46.5),(147.6,46.5)); via("GND",147.6,46.5)
-trk("GND",.8,(145,66),(142.4,66)); via("GND",142.4,66)
-trk("GND",.8,(101.4,48.28),(104.4,47.4)); via("GND",104.4,47.4)
-trk("GND",.8,(104.4,47.4),(104.4,45.8)); via("GND",104.4,45.8)
+# hand-drawn links; run inside route.py's edit block. MX/MY/EX/EY as in make_pcb.py
+MX=(36.9,58.4,79.9); MY=12.6; EX,EY=64.3,50
+BL=BoardLayer.BL_B_Cu
+at=lambda r,n:tuple(v-O for v in pad(r,n)[0].at)
+for x in MX:
+    trk("+24V_MOT",1.2,(x,MY),(x,MY-2.6))                                # VM pin to its ceramic
+    trk("GND",.8,(x+2.04,MY-2.6),(x+2.04,MY-.5),(x+2.54,MY))
+    trk("+3V3",.6,(x+15.24,MY),(x+15.24,MY-2.6)); trk("GND",.8,(x+17.54,MY-2.6),(x+17.78,MY))
+    trk("+3V3",.5,(x+15.24,MY),(x+13.97,MY+1.27),(x+13.97,27.6),layer=BL)  # 3V3 feed: one narrow crossing under the 24 V strip
+for i in(1,2):                                                          # bulk capacitor to VM
+    cx,cy=at(f"C{14+3*i}",1); x=MX[i]; trk("+24V_MOT",1.5,(cx,cy),(x-1.75,cy+(x-1.75-cx)),(x-1.75,MY-1.75-1.2),(x,MY-1.2))
+for x,y in((23.4,36.4),(24.7,36.4),(23.4,35),(24.7,37.2),(26,37.2)): via("+24V",x,y,1.0,.5)
+trk("+24V",2,at("Q1",3),(27,20.2))
+def gnd(r,n,*pts,w=.8):                                                 # ground pad straight to the plane
+    trk("GND",w,at(r,n),*pts); via("GND",*pts[-1])
+gnd("R1",2,(30.9,28.6),w=.5); gnd("D2",2,(34.8,38.1)); gnd("D3",1,(34.9,39.8),w=.6); gnd("D6",2,(33,52.5)); gnd("D9",2,(50,35)); gnd("D9",2,(50,36.4)); gnd("D2",2,(34.8,34.6))
+gnd("D4",2,(40.4,86.4)); gnd("D10",1,(51,39),w=.6)
+for r in("C22","C23","C24"): p=at(r,2); gnd(r,2,(p[0],87.1),w=.6)
+trk("GND",.6,at("C11",2),at("C12",2)); gnd("C11",2,(57.4,48.4),w=.6); gnd("C25",2,(95.8,74.8),w=.6)
+# ESP32 5 V passes under the motor supply on the back
+for x in(27.9,29.6,43,44.6): via("+5V",x,50.8,1.0,.5)
+trk("+5V",1.5,(27.9,50.8),(44.6,50.8),layer=BL); trk("+5V",1.5,(43,50.8),(44.6,50.8),(49.34,55.54),(49.34,78.5))
+gnd("R5",2,(93.4,57.6),w=.6); gnd("R7",2,(95.8,57.6),w=.6)
+gnd("R6",2,(58.8,63.8),w=.6); gnd("A1",26,(84.6,65.24),w=.6)

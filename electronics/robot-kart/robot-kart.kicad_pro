@@ -472,6 +472,10 @@
       },
       {
         "netclass": "Guc",
+        "pattern": "+24V_MOT"
+      },
+      {
+        "netclass": "Guc",
         "pattern": "+5V"
       },
       {
@@ -488,19 +492,19 @@
       },
       {
         "netclass": "Guc",
-        "pattern": "Net-(J13-Pin_1)"
+        "pattern": "Net-(J3-Pin_1)"
       },
       {
         "netclass": "Guc",
-        "pattern": "Net-(J14-Pin_1)"
+        "pattern": "Net-(J3-Pin_4)"
       },
       {
         "netclass": "Guc",
-        "pattern": "Net-(J15-Pin_1)"
+        "pattern": "Net-(J2-Pin_1)"
       },
       {
         "netclass": "Guc",
-        "pattern": "Net-(J16-Pin_1)"
+        "pattern": "Net-(J2-Pin_4)"
       },
       {
         "netclass": "Guc",

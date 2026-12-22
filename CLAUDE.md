@@ -6,7 +6,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (22 Aralık 2026)
 
-**Kontrol kartı PCB v0.2 çizildi (`electronics/robot-kart/`), üretime hazır değil:** pinleri fw0.15 ile uyuşmuyor ve E-STOP girişi yok.
+**Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
 **Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
@@ -24,8 +24,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
+**22 Aralık 2026: Kontrol kartı PCB v0.3**
+- [x] v0.2'nin yerine geçti. 100 × 100 mm (önce 150 × 100), pinler firmware'e uyduruldu, E-STOP klemensi ve algılaması eklendi. 74AHCT125, VL53L0X soketi ve ek konnektör kaldırıldı (kullanıcı). ERC ve DRC temiz, üretilmedi. Ayrıntı "Kontrol kartı PCB v0.3" bölümünde.
+
 **22 Aralık 2026: Kontrol kartı PCB v0.2**
-- [x] ESP32 + 3 × TMC2209 kontrol kartının şeması ve PCB'si `electronics/robot-kart/` altına eklendi. ERC ve DRC temiz, üretilmedi. Pinleri fw0.15 ile uyuşmuyor; ayrıntı "Kontrol kartı PCB v0.2" bölümünde.
+- [x] ESP32 + 3 × TMC2209 kontrol kartının şeması ve PCB'si `electronics/robot-kart/` altına eklendi. ERC ve DRC temiz, üretilmedi. Pinleri fw0.15 ile uyuşmuyor; yerini v0.3 aldı.
 
 **18 Aralık 2026: Servolar hızlı ve kesiksiz, gripper ayarı tutarken de geçer (fw0.15 / HMI v1.11.9)**
 - [x] Kullanıcı: J4 ve gripper takılarak, ara ara yavaşlayarak gidiyor; servo tek başına "tak tak" giderken bu yazılımla %100'de bile değil, özellikle gripper kapanışı. Sebep: firmware hedefe yavaş rampa çiziyordu. Gripper 100 %/s ve kapanışın son %20'si 25 %/s (tam kapanış 1.6 sn); darbe her 20 ms'de ~28 µs, sonda ~7 µs ilerliyordu, MG90S ölü bandında takılıp kesik gidiyordu. J4'te 60 °/s, çerçevede ~13 µs.
@@ -456,35 +459,43 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
 - Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
 
-### Kontrol kartı PCB v0.2
+### Kontrol kartı PCB v0.3
 
-`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`). 150 × 100 mm, 2 katman, elle lehim (0805, THT, DIP). ERC ve DRC temiz; **üretilmedi, denenmedi**.
+`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`). 100 × 100 mm, 2 katman, elle lehim (0805, SMB, THT), 4 × M3 delik (92 × 92 mm). ERC ve DRC temiz; **üretilmedi, denenmedi**.
 
 ![Kontrol kartı](electronics/robot-kart/robot-kart-ust.png)
 
-- ESP32 38 pin (sıra aralığı 22,86 veya 25,4 mm) ve 3 × TMC2209 dişi header üzerinde; TMC'ler tek UART hattında (adres 0, 1, 2).
-- 3 servo (74AHCT125 ile 5 V sinyal), 3 limit switch, VL53L0X, ek konnektör (GPIO4, GPIO36).
-- 24 V tek giriş (F1 5 A). XL4016 (servo 5 V) ve LM2596 (mantık 5 V) kart dışında, klemensle bağlı.
-- İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken iki buck'ı 5,0 V'a ayarla.
-- `tools/` betikleri şemayı ve kartı üretir; yeniden çalıştırılırsa KiCad'de elle yapılan değişiklikleri siler.
+- ESP32 38 pin WROOM-32 (sıra aralığı 22,86 veya 25,4 mm; WROVER olmaz) ve 3 × TMC2209 dişi header üzerinde; TMC'ler tek UART hattında (adres 0, 1, 2).
+- 24 V girişte sigorta (F1 5 A), ters bağlantı ve ani gerilim koruması. E-STOP'un 1. kontağı motorların ve XL4016'nın 24 V'unu keser, ESP32 açık kalır.
+- XL4016 (servo) ve LM2596 (ESP32) kart dışında, klemensle bağlı. JP1 yalnız ESP32'nin 5 V'unu keser; USB takılıyken çıkarılır.
+- Servo sinyali 3,3 V: 330 Ω seri, 10k pull-down. Limit ve E-STOP girişleri: 4k7 pull-up, 1k + 100 nF filtre.
+- `tools/` betikleri şemayı ve kartı üretir; yeniden çalıştırılırsa KiCad'de elle yapılan değişiklikleri siler. `tools/power.py` besleme yollarının gerilim kaybını hesaplar.
 
-**Mevcut firmware bu karta yüklenmemeli: pinler farklı.**
+| Klemens | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| J1 | 24 V + | GND | E-STOP 1. NC kontak | E-STOP 1. NC kontak |
+| J2 LM2596 | IN+ | IN- | OUT- | OUT+ |
+| J3 XL4016 | IN+ | IN- | OUT- | OUT+ |
 
-| Sinyal | Kart v0.2 | Firmware fw0.15 |
+E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının tamamını taşır: en az 24 V DC 5 A (DC-13), değilse araya röle.
+
+| Sinyal | Kart v0.3 | Firmware fw0.15 |
 |---|---|---|
-| STEP 1 / 2 / 3 | 26 / 25 / 32 | 25 / 14 / 18 |
-| DIR 1 / 2 / 3 | 27 / 33 / 14 | 26 / 13 / 19 |
-| EN | 13 (ortak) | 27 / 33 / 21 (ayrı) |
-| Servo 1 / 2 / 3 | 18 / 19 / 23 | J4 23, gripper 32 |
-| TMC UART TX / RX | 17 / 16 | yok (PDN 3V3'te) |
-| Limit 1 / 2 / 3 | 34 / 35 / 39 | yok |
-| I2C SDA / SCL | 21 / 22 | yok |
+| STEP 1 / 2 / 3 | 25 / 14 / 18 | aynı |
+| DIR 1 / 2 / 3 | 26 / 13 / 19 | aynı |
+| EN 1 / 2 / 3 | 27 / 33 / 21 | aynı |
+| J4 servo / gripper | 23 / 32 | aynı |
+| J5 servo | 17 | kod yok |
+| E-STOP | 4 | aynı (`esp32dev-estop`) |
+| TMC UART TX / RX | 16 / 22 | kod yok |
+| Limit 1 / 2 / 3 | 34 / 35 / 39 | kod yok |
 
-Üretimden önce:
+İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken LM2596'yı 5,0 V'a, XL4016'yı 5,0-5,5 V'a ayarla.
 
-- [ ] Kart pinlerini firmware'e uydur ya da firmware'e kart için ayrı profil ekle.
-- [ ] E-STOP: kartta motor 24 V'unu kesen ayrı giriş yok; kablolama kuralı buton kontağı istiyor. GPIO4 yalnız ek konnektörde.
-- [ ] TMC2209 modelini ve pin sırasını, alınacak ESP32'nin pin sırasını doğrula.
+Kalanlar:
+
+- [ ] Firmware: TMC2209 UART kodu. `MS1`/`MS2` bu kartta UART adresidir; UART'sız sürücüler 1/8, 1/32 ve 1/64 mikroadımda çalışır, firmware ise 1/16 bekler (yanlış mesafe). E-STOP VM'yi kestiği için ayar, buton bırakılınca yeniden yazılmalı.
+- [ ] Üretimden önce TMC2209 modelini ve pin sırasını, alınacak ESP32'nin pin sırasını doğrula.
 
 ### Malzeme listesi (BOM, prototip 1, öneri)
 

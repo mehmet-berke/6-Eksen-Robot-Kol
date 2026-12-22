@@ -21,25 +21,20 @@ with kicad_pcb.edit(B) as b:
     if not b.get_tracks():
         for n in range(20,39):
             p,q=pad("A1",n); trk(p.net,.5,(p.at[0]-O,p.at[1]-O),(q.at[0]-O,q.at[1]-O))
-        for i,x in enumerate((64,93.5,123)):
-            trk("+24V",1.2,(x,17),(x,13.8))                       # VM pin to its ceramic
-            trk("GND",.8,(x+2.04,13.8),(x+2.04,16.4),(x+2.54,17))
-            trk("+3V3",.6,(x+15.24,17),(x+15.24,13.8)); trk("GND",.8,(x+17.54,13.8),(x+17.78,17))
         exec(open("tools/hand.py").read())
         b.create_items(items)
     plan=[]
     for i in range(3):
         for a,j in((6,1),(5,2),(4,3),(3,4)): plan.append({"net":netof(f"A{4+i}",a),"layers":K,"vias":0})
         plan+=[{"net":netof(f"A{4+i}",14),"layers":K},{"net":netof(f"A{4+i}",13),"layers":K},(f"A{4+i}.12",f"JP{2+i}.1")]
-    plan+=[{"net":netof("Q1",1),"layers":K,"width":.5}]
-    plan+=[netof("D3",2),netof("D5",2),netof("D7",2)]
+    plan+=[{"net":netof("Q1",1),"layers":K,"width":.5}]+[{"net":netof(d,2),"layers":K} for d in("D3","D5","D7","D10")]
     plan+=[{"net":netof("A1",19),"width":1.2}]
-    plan+=[{"net":netof(f"R{8+i}",2),"layers":K} for i in range(3)]+[{"net":netof(f"R{8+i}",1),"layers":{"B.Cu":1,"F.Cu":4}} for i in range(3)]
-    plan+=[netof(f"J{10+i}",1) for i in range(3)]
-    plan+=["/TMC_TX",("U1.1","U1.4")] if 0 else ["/TMC_TX"]
-    plan+=["/STEP1","/DIR1","/STEP2","/DIR2","/STEP3","/DIR3","/TMC_EN","/TMC_UART"]
-    plan+=["/SERVO1","/SERVO2","/SERVO3","/SCL","/SDA","/LIMIT1","/LIMIT2","/LIMIT3","/IO4","/IO36"]
-    plan+=[{"net":"+5V","width":1.0},{"net":"+3V3","width":.5}]
+    plan+=[netof(f"J{k}",1) for k in(10,11,12,13)]
+    plan+=["/IO25","/IO14","/IO18","/TMC_TX"]
+    plan+=["/LIMIT1","/LIMIT2","/LIMIT3","/ESTOP"]
+    plan+=["/STEP1","/DIR1","/EN1","/STEP2","/DIR2","/EN2","/STEP3","/DIR3","/EN3","/TMC_UART"]
+    plan+=["/SERVO1","/SERVO2","/SERVO3"]+[{"net":netof(f"R{8+i}",2),"layers":{"B.Cu":1,"F.Cu":3}} for i in range(3)]
+    plan+=[{"net":"+5V","width":1.2},{"net":"+3V3","width":.5}]
     b.refill_zones()
     r=route(b,plan,layers=F,via_cost=3); b.refill_zones()
 print("\n".join(l for l in r.human_lines() if "NOT" in l or "warning" in l)); print(len(r.failed),"failed")
