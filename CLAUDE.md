@@ -24,6 +24,14 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
+**22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, dal `claude/nesne-al-dijital-ikiz`, birleştirilmedi)**
+- [x] Kontrol > Hedefe git > **Nesne al** sekmesi: nesnenin yeri (X, Y, alt yüz Z) ve ölçüsü (genişlik, derinlik, yükseklik, dönme) girilir; nesne 3B ikizde kutu olarak çizilir, erişilemiyorsa kırmızı kutu + kırmızı çarpı + sebep.
+- [x] Plan `grasp.py` (saf numpy): yaklaşma (üst yüzün 60 mm üstü), tutma ve kaldırma (80 mm) noktaları, iki dirsek duruşundan takımı en dik olanı, ters kinematik, gripper açıklığı (dar kenar + 8 mm aç, − 1 mm tut), J4 ile çeneleri dar kenara hizalama. Plan sıradan bir program olur: Aç → Bileği çevir → Yaklaş (MoveJ) → İn (MoveL) → Tut → Kaldır (MoveL).
+- [x] **Önizle** yalnız 3B ikizde oynatır (gripper açılıp kapanır, J4 döner, tutulan kutu uçla taşınır). **Onayla ve al** yalnız mevcut pozdan önizlenmiş planda açılır; onaydan sonra `ProgramRunner` yürütür, her adım Safety Gate'ten geçer.
+- [x] Denetimler: gripper'a sığma (açıklık tahmini 40 mm), zemin payı, eklem limitleri, düz çizgi ve tekillik (`check_program`), gripper tabanının üst yüze değmemesi (eğik takımda iniş kısalır), ön kolun nesneye değmemesi, yaklaşırken kolun nesneyi süpürmemesi, mevcut yasak bölgeler.
+- [x] Kinematik tek yerden: yalnız `ctl.model` (`robot_config.json`) ve `config.py` gripper ölçüleri. Yeni bilek (J5) gelince model `tool_axis(deg)` sunarsa planlayıcı onu kullanır (test var). 3R kolda gripper dik inemez: eğim raporlanır.
+- [x] Testler: `tests/test_grasp.py` (planlayıcı), `tests/test_pick_ui.py` (sekme, önizleme, onay, STOP). Kamera ile nesne bulma sonraki aşama.
+
 **22 Aralık 2026: Kontrol kartı PCB v0.3**
 - [x] v0.2'nin yerine geçti. 100 × 100 mm (önce 150 × 100), pinler firmware'e uyduruldu, E-STOP klemensi ve algılaması eklendi. 74AHCT125, VL53L0X soketi ve ek konnektör kaldırıldı (kullanıcı). ERC ve DRC temiz, üretilmedi. Ayrıntı "Kontrol kartı PCB v0.3" bölümünde.
 
@@ -912,7 +920,7 @@ Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..7` sayfa, `Ctrl+Z` / `
 |---|---|
 | Üst bar | Port (açıklamalı) + Bağlan, FSM durum hapı, Motor/Referans/Telemetri LED'leri, hız çarpanı (açılışta **%25**, cihaz onayı gösterilir), **STOP**, **E-STOP** |
 | Alarm bandı | Kilitli alarm varken kırmızı şerit + **CLEAR FAULT** |
-| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm, **Hacim** = çalışma hacmi kesiti; erişilemeyen hedef kırmızı çarpı; hedef seçilince planlanan yol şeridi), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle, **güç kesintisi sonrası son poza referans al**), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme) |
+| Kontrol | 3B ikiz (3B/Ön/Yan/Üst görünüm, **Hacim** = çalışma hacmi kesiti; erişilemeyen hedef kırmızı çarpı; hedef seçilince planlanan yol şeridi), hazırlık rehberi (Bağlan → Motorları aç → Home), jog (Eklem: basılı tut veya 0.1/1/5°; XYZ: basılı tut veya 1/5/20 mm), sürücü (motor, burayı home yap, home'a git, programa ekle, **güç kesintisi sonrası son poza referans al**), hedefe git (MoveJ; Kartezyen hedefe MoveJ veya MoveL, canlı ghost önizleme; **Nesne al**: ölçüsü ve yeri girilen kutuyu önizle, onayla, otomatik al) |
 | Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; adım başına **köşe geçişi (blend)**; **Denetle** (kuru planlama: erişim, limit, tekillik, zemin, süre); **Önizle** (kuru koşu: yol 3B'de oynar, çarpışmalar işaretlenir); geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
 | Kayıt | Oturum kaydını aç ve oynat (0.25x–8x, sürükleme), açı / hız / ivme / tork grafiği, kayıttan sürülen 3B ikiz, kayıt özeti (en zorlanan eklem, alarm aralıkları) |
@@ -1018,6 +1026,7 @@ hmi/robot_hmi/
   controller.py   I/O worker, öncelikli TX kuyruğu, heartbeat, alarm, hız eşitleme, MoveL yükleme
   program.py      Görev şeması (MOVE_J, MOVE_L, WAIT, adım başına blend), ProgramRunner (blendli zincir),
                   EditHistory (geri al/yinele)
+  grasp.py        Nesneyi otomatik alma planı (bitirme fikir 3): erişim, tutma noktası, J4, gripper açıklığı, önizleme izleri
   calibration.py  Kalibrasyon matematiği: oran, limit, l3/ofset, Gauss-Newton uyumu (saf numpy)
   report.py       Markdown rapor: durum, model, kalibrasyon, olay geçmişi
   flasher.py      ESP32 firmware yükleme (esptool ayrı süreçte), birleşik imaj ve manifest denetimi
