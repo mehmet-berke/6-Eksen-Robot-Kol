@@ -17,6 +17,7 @@ from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
 from .. import addons, icons, motion, theme
 from ..fit import ColumnFit
+from ..pick_tab import PickTab
 from ..viewer3d import Viewer3D
 from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, label, set_css, set_role
 from .base import Ctx, Page
@@ -315,6 +316,8 @@ class ControlPage(Page):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_joint_tab(), "Eklem hedefi")
         self.tabs.addTab(self._build_cart_tab(), "Kartezyen hedef")
+        self.pick = PickTab(ctx, self.viewer)                       # bitirme fikir 3: nesneyi otomatik al
+        self.pick_index = self.tabs.addTab(self.pick, "Nesne al")
         self.tabs.currentChanged.connect(lambda _: self._update_preview())
         mv.body.addWidget(self.tabs)
         # Etkisi soldaki 3B kartında olduğu için onay kutusu oraya taşındı.
@@ -428,6 +431,13 @@ class ControlPage(Page):
     def _update_preview(self):
         if self._ghost_goal is not None:
             return                                  # hareket sürüyor: hedef ghost'u korunur
+        on_pick = self.tabs.currentIndex() == self.pick_index
+        if on_pick != self.pick._active:
+            if not on_pick:
+                self.viewer.set_target_point(None)
+            self.pick.set_active(on_pick)
+        if on_pick:
+            return                                  # nesne, hedef ve gölgeyi Nesne al sekmesi çizer
         ghost = None
         point = None
         path = None                                 # planlanan yol (eklem açıları)
@@ -782,10 +792,15 @@ class ControlPage(Page):
         self.viewer.set_active(visible)
         if not visible:
             self.release_all()
+            self.pick.set_active(False)
+        else:
+            self._update_preview()
 
     def set_model(self, model):
         self.viewer.set_model(model)
         self._update_preview()
+        if self.pick._active:
+            self.pick.replan()                      # yeni boylar/limitlerle yeniden planla
 
     # ------------------------------------------------------------ yoğunluk
     COMPACT_BELOW = 860        # sayfa yüksekliği (px): altında sıkı düzen
@@ -948,6 +963,7 @@ class ControlPage(Page):
         elif self.alarm_glow.pulsing:
             self.alarm_glow.stop()
 
+        self.pick.refresh(s)
         self._refresh_j4(s, busy)
         self._refresh_gripper(s, busy)
         self._schedule_fit()

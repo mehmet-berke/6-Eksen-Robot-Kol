@@ -88,6 +88,8 @@ class Viewer3D(QWidget):
         self._path: Optional[np.ndarray] = None            # planlanan yol (N,3 mm): şerit
         self._path_hits: Optional[np.ndarray] = None       # yol üzerinde çarpışan noktalar (M,3 mm)
         self._preview: Optional[dict] = None               # kuru koşu oynatması
+        self._objects: list = []                           # [(köşeler (8,3) mm, erişilebilir mi)]: alınacak nesneler
+        self._carry: Optional[np.ndarray] = None            # önizlemede gripper'daki nesnenin kayması (mm)
         self._trail: list[np.ndarray] = []
         self._j4 = 0.0                                     # bilek açısı (°): bilinmiyorsa 0 çizilir
         self._grip = 50.0                                  # gripper açıklığı %: bilinmiyorsa yarı açık
@@ -203,10 +205,22 @@ class Viewer3D(QWidget):
 
     def set_tool(self, j4_deg: Optional[float], grip_pct: Optional[float]):
         """J4 bilek açısı (°) ve gripper açıklığı (%). None: bilinmiyor (0° / yarı açık çizilir)."""
+        if self._preview is not None and self._preview.get("tracks") is not None:
+            return                                         # önizleme kendi gripper/J4 izini oynatıyor
         j4 = 0.0 if j4_deg is None else float(j4_deg)
         g = 50.0 if grip_pct is None else max(0.0, min(100.0, float(grip_pct)))
         if j4 != self._j4 or g != self._grip:
             self._j4, self._grip = j4, g
+            self._dirty = True
+
+    def set_objects(self, objects):
+        """Alınacak nesneleri kutu olarak çiz: [(nesne, erişilebilir mi)]; nesne `corners()` (8,3) verir.
+        Erişilemeyen nesne kırmızı çizilir. Boş liste: kaldır."""
+        new = [(np.asarray(o.corners(), float), bool(ok)) for o, ok in objects]
+        same = len(new) == len(self._objects) and all(
+            a[1] == b[1] and np.array_equal(a[0], b[0]) for a, b in zip(new, self._objects))
+        if not same:
+            self._objects = new
             self._dirty = True
 
     def set_ghost(self, deg):
@@ -230,14 +244,26 @@ class Viewer3D(QWidget):
         self._dirty = True
 
     def start_preview(self, points_deg, dt_ms: int = 50, tcp=None, hits=None, loop: bool = True,
-                      rate: float = 1.0):
-        """Kuru koşu: yolu verilen adım süresiyle oynat. Telemetri bu sırada ikizi sürmez."""
+                      rate: float = 1.0, tracks: Optional[dict] = None):
+        """Kuru koşu: yolu verilen adım süresiyle oynat. Telemetri bu sırada ikizi sürmez.
+
+        tracks (isteğe bağlı, her biri N uzunlukta): 'grip' açıklık %, 'j4' bilek °, 'attached' nesne
+        gripper'da mı (True iken ilk nesne uçla birlikte taşınır)."""
         pts = np.asarray(points_deg, float).reshape(-1, 3)
         if len(pts) < 2:
             return False
-        self.set_path(tcp if tcp is not None else self.model.fk_many(pts)[1], hits)
+        tcp_arr = np.asarray(tcp, float) if tcp is not None else self.model.fk_many(pts)[1]
+        self.set_path(tcp_arr, hits)
+        tr = None
+        if tracks:
+            tr = {k: np.asarray(v) for k, v in tracks.items() if v is not None and len(v) == len(pts)}
+            if "attached" in tr:
+                att = np.flatnonzero(tr["attached"])
+                tr["grab_tcp"] = tcp_arr[att[0]] if len(att) else None
+            tr["tcp"] = tcp_arr
         self._preview = dict(points=pts, dt=max(1, int(dt_ms)) / 1000.0, t0=None, loop=bool(loop),
-                             rate=max(0.1, float(rate)), i=0)
+                             rate=max(0.1, float(rate)), i=0, tracks=tr)
+        self._carry = None
         self._ghost = None
         self._trail.clear()
         self._dirty = True
@@ -245,6 +271,7 @@ class Viewer3D(QWidget):
 
     def stop_preview(self, clear_path: bool = False):
         self._preview = None
+        self._carry = None
         if clear_path:
             self.set_path(None)
         self._dirty = True
@@ -345,6 +372,7 @@ class Viewer3D(QWidget):
         if k >= n:
             if not p["loop"]:
                 self._preview = None
+                self._carry = None
                 self._dirty = True
                 self._request()
                 return
@@ -353,6 +381,14 @@ class Viewer3D(QWidget):
         if k == p["i"] and not self._dirty:
             return                                   # aynı örnek: yeniden çizmeye değmez
         p["i"] = k
+        tr = p.get("tracks")
+        if tr is not None:
+            if "grip" in tr:
+                self._grip = float(max(0.0, min(100.0, tr["grip"][k])))
+            if "j4" in tr:
+                self._j4 = float(tr["j4"][k])
+            grab = tr.get("grab_tcp")
+            self._carry = (tr["tcp"][k] - grab) if (grab is not None and bool(tr["attached"][k])) else None
         self._disp = p["points"][k].copy()
         self._target = self._disp.copy()
         self._connected, self._homed = True, True
@@ -552,6 +588,7 @@ class Viewer3D(QWidget):
         self._draw_overlays(qp, fk)
 
     def _draw_overlays(self, qp, fk):
+        self._draw_objects(qp)
         self._draw_path(qp)
         self._draw_trail(qp)
         self._draw_point(qp)
@@ -663,6 +700,31 @@ class Viewer3D(QWidget):
             for k in range(0, len(scr), 4):
                 if np.all(cz[k:k + 4] > 1):
                     qp.drawPolygon(QPolygonF([QPointF(*scr[k + i]) for i in range(4)]))
+
+    _BOX_FACES = ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+    _BOX_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7))
+
+    def _draw_objects(self, qp):
+        """Alınacak nesneler: yarı saydam kutu + kenarlar (erişilemiyorsa kırmızı). Önizlemede tutulan
+        nesne uçla birlikte taşınır."""
+        for n, (P, ok) in enumerate(self._objects):
+            if n == 0 and self._carry is not None:
+                P = P + self._carry
+            scr, cz = self._project(P)
+            if np.any(cz <= 1):
+                continue
+            base = QColor(theme.ALARM) if not ok else QColor(theme.ACCENT)
+            fill = QColor(base)
+            fill.setAlpha(55)
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(fill)
+            for face in sorted(self._BOX_FACES, key=lambda f: -float(np.mean(cz[list(f)]))):
+                qp.drawPolygon(QPolygonF([QPointF(*scr[i]) for i in face]))
+            edge = QColor(base)
+            edge.setAlpha(220)
+            qp.setPen(QPen(edge, 1.6))
+            for a, b in self._BOX_EDGES:
+                qp.drawLine(QPointF(*scr[a]), QPointF(*scr[b]))
 
     def _draw_path(self, qp):
         """Planlanan yol şeridi; çarpışan noktalar kırmızı."""
