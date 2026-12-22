@@ -732,6 +732,7 @@ class MainWindow(QMainWindow):
         self._show_msg("warn", f"Kartta {board}, bu sürümle {new} geliyor. Ayarlar > Firmware yükleme'den "
                                f"yükleyin (önce motorları kapatın).", secs=15.0)
         self.settings.fw_card.suggest(s.port, board, new)
+        self.settings.set_category("system")       # Ayarlar açılınca öneri görünsün
 
     def refresh(self):
         s = self.store.snapshot()

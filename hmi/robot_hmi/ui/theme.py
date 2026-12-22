@@ -210,6 +210,13 @@ QLabel#badge_ok {{ background: {OK_DK}; color: {OK_LED}; border-radius: {RADIUS_
 QLabel#badge_warn {{ background: {WARN_DK}; color: {WARN}; border-radius: {RADIUS_SM}px;
     padding: 2px 8px; {_t('xs')} }}
 
+/* Ayarlar kategorileri (sol menü) */
+QPushButton#catbtn {{ background: transparent; border: 1px solid transparent; border-radius: {RADIUS_MD}px;
+    color: {TEXT_DIM}; text-align: left; padding: 8px 12px; {_t('md')} font-weight: 600; }}
+QPushButton#catbtn:hover {{ background: {GLASS_BTN}; color: {TEXT}; }}
+QPushButton#catbtn:checked {{ background: {ACCENT_TINT}; border-color: {ACCENT_HI}; color: {TEXT}; }}
+QPushButton#catbtn:focus {{ border-color: {ACCENT_HI}; }}
+
 /* Çalışma modu ve simülasyon rozetleri (üst bar) */
 QPushButton#mode_manual {{ background: {WARN_DK}; border: 1px solid {WARN}; color: {WARN_TEXT};
     {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 2px 10px; min-height: 20px; }}

@@ -155,3 +155,26 @@ def test_program_path_has_numbered_waypoints(app, win):
     p._refresh_table()
     assert p.viewer.waypoints is None
     p.dirty = False
+
+
+def test_settings_split_into_categories(app, win):
+    w = win
+    st = w.settings
+    assert st.categories == ["robot", "tool", "motion", "system", "files"]
+    assert st.category == "robot"
+    where = {}
+    for key, m in st.masonries.items():
+        for c in m.cards:
+            where[c] = key
+    assert where[st.kin_card] == "robot" and where[st.fw_card] == "system"
+    assert len(where) == 8                                                   # hiçbir kart düşmedi
+    w._goto(w.index_of("settings"))
+    pump(app, 0.3)
+    QTest.mouseClick(st.cat_buttons["system"], Qt.LeftButton)
+    pump(app, 0.2)
+    assert st.category == "system" and st.fw_card.isVisible() and not st.kin_card.isVisible()
+    st.f["l3"].setValue(st.f["l3"].value() + 1)                              # kaydedilmemiş değişiklik
+    assert "•" in st.cat_buttons["robot"].text()
+    st._load(w.ctl.model)
+    assert "•" not in st.cat_buttons["robot"].text()
+    st.set_category("robot")
