@@ -1,0 +1,145 @@
+## 1366x768 (ölçek %100, pencere 1366x698)
+[kurulum rehberi] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[control] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[monitor] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[record] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[events] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[calib] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[settings] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/tool] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/motion] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/system] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/files] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[otomatik kontrol] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[otomatik program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+[acil durum] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 122x33 < 142x33
+
+## 1920x1080 (ölçek %100, pencere 1920x1010)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1824x885
+[events] sorun yok
+[calib] sorun yok
+[settings] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/tool] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/motion] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/system] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/files] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
+[acil durum] sorun yok
+
+## 1920x1080-125 (ölçek %125, pencere 1536x794)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/tool] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/motion] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/system] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/files] 2 sorun
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[otomatik kontrol] sorun yok
+[otomatik program] sorun yok
+[acil durum] sorun yok
+
+## 1920x1080-150 (ölçek %150, pencere 1280x650)
+[kurulum rehberi] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[control] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[monitor] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[record] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[events] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[calib] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[settings] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 463 px (+15)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/tool] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/motion] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/system] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 476 px (+28)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings/files] 3 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
+  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[otomatik kontrol] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[otomatik program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
+[acil durum] 1 sorun
+  - sığmıyor: QPushButton 'Bağlantıyı kes' 124x33 < 142x33
