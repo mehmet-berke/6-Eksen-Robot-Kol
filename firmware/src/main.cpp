@@ -6,8 +6,12 @@
 #include <FastAccelStepper.h>
 #include <Preferences.h>
 #include "config.h"
+#include "output.h"
 #include "gripper.h"
 #include "j4.h"
+#if WIFI_ENABLED
+#include "wifi_transport.h"
+#endif
 
 // MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
 enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_FAULT_DRV, ST_ESTOP };
@@ -232,7 +236,7 @@ static void stopAll(bool hard) {
 static void loseReference(const char* why) {
   if (!homed) return;
   homed = false;
-  Serial.printf("WARN HOME_LOST %s\n", why);
+  outPrintf("WARN HOME_LOST %s\n", why);
 }
 
 // ---------------- Güç kesintisi sonrası güvenli başlatma ----------------
@@ -312,7 +316,7 @@ static void triggerEstop(const char* why) {
   stopAll(true);                 // P0: anında dur (tork tutulur)
   state = ST_ESTOP;
   if (homed) savePose(false);            // rampasız duruş: saklı poz güvenilmez
-  Serial.printf("ALARM ESTOP %s\n", why);
+  outPrintf("ALARM ESTOP %s\n", why);
   if (wasRunning) loseReference("ESTOP");   // rampasız duruşta adım kaçabilir
 }
 
@@ -323,20 +327,20 @@ static void triggerHwEstop() {
   loseReference("HW_ESTOP");
   setEnable(false);
   state = ST_ESTOP;
-  Serial.println("ALARM ESTOP HW");
+  outPrintln("ALARM ESTOP HW");
 }
 
 static void triggerCommFault() {
   stopAll(false);                // kontrollü duruş, tork tutulur
   state = ST_FAULT_COMM;
-  Serial.println("ALARM FAULT_COMM_TIMEOUT");
+  outPrintln("ALARM FAULT_COMM_TIMEOUT");
 }
 
 // Sürücü/motor arızası ve adım kaybı: kontrollü duruş, kilitli alarm, referans silinir.
 static void triggerFault(const char* code, int joint) {
   stopAll(false);
   state = ST_FAULT_DRV;
-  Serial.printf("ALARM %s J%d\n", code, joint + 1);
+  outPrintf("ALARM %s J%d\n", code, joint + 1);
   loseReference(code);
 }
 
@@ -361,7 +365,7 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
     float rem = v > 0 ? MAX_DEG[j] - stepDeg(j) : stepDeg(j) - MIN_DEG[j];
     if (rem < LIMIT_SLOW_DEG[j]) {
       slow = max(LIMIT_SLOW_MIN, rem / LIMIT_SLOW_DEG[j]);
-      if (!limitWarned[j]) { limitWarned[j] = true; Serial.printf("WARN LIMIT_NEAR J%d\n", j + 1); }
+      if (!limitWarned[j]) { limitWarned[j] = true; outPrintf("WARN LIMIT_NEAR J%d\n", j + 1); }
     } else limitWarned[j] = false;
   }
   // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~1°, fw0.13'te ~0.5°)
@@ -428,7 +432,7 @@ static void diagService(uint32_t now) {
     diagSeen[i] = false;
     setEnable(false);                                 // sürücü arızası: enerjiyi kes
     state = ST_FAULT_DRV;
-    Serial.printf("ALARM DRIVER_FAULT J%d\n", i + 1);
+    outPrintf("ALARM DRIVER_FAULT J%d\n", i + 1);
     return;
   }
 }
@@ -444,8 +448,8 @@ static void poseService(uint32_t now) {
 }
 
 static void reportLast() {
-  Serial.printf("LAST %d %.2f %.2f %.2f homed=%d\n", lastClean ? 1 : 0,
-                lastPose[0], lastPose[1], lastPose[2], lastHomed);
+  outPrintf("LAST %d %.2f %.2f %.2f homed=%d\n", lastClean ? 1 : 0,
+            lastPose[0], lastPose[1], lastPose[2], lastHomed);
 }
 
 // ---------------- Komutlar ----------------
