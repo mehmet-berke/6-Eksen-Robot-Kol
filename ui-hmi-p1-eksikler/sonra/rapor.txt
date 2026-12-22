@@ -22,7 +22,8 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1824x885
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -31,7 +32,8 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
