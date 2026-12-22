@@ -8,6 +8,7 @@ from robot_hmi.kinematics import JointMap, KinematicModel
 from robot_hmi.program import Program, Step
 from robot_hmi.trajectory import AMAX, HI, LO, VMAX, plan_cartesian, plan_joint, plan_linear
 from robot_hmi.workspace import check_program, program_duration, reachable, section
+from tests.kin3r import KM
 
 START = (0.0, 20.0, 60.0)
 
@@ -22,7 +23,7 @@ def deriv(pts, dt_ms):
 
 # ---------------------------------------------------------------- S-curve
 def test_scurve_limits_jerk_and_keeps_limits():
-    m = KinematicModel()
+    m = KM()
     p0 = m.tcp(START)
     pl = plan_linear(m, START, p0 + np.array([0.0, 120.0, -40.0]), 100)
     assert pl.ok, pl.reason
@@ -38,7 +39,7 @@ def test_scurve_limits_jerk_and_keeps_limits():
 
 
 def test_scurve_keeps_straight_line_and_endpoint():
-    m = KinematicModel(lateral=40.0)
+    m = KM(lateral=40.0)
     p0 = m.tcp(START)
     p1 = p0 + np.array([30.0, -60.0, 20.0])
     pl = plan_linear(m, START, p1, 60)
@@ -51,7 +52,7 @@ def test_scurve_keeps_straight_line_and_endpoint():
 
 
 def test_smooth_movej_profile_is_jerk_limited():
-    m = KinematicModel()
+    m = KM()
     pj = plan_joint(m, START, [[40.0, 35.0, 70.0]], 100)
     assert pj.ok and pj.kind == "J"
     v, a, j = deriv(pj.points, pj.dt_ms)
@@ -69,7 +70,7 @@ def _corner_speed(m, plan, corner_xyz):
 
 
 def test_blend_does_not_stop_at_corner_and_is_faster():
-    m = KinematicModel(l3=190)                         # köşe START etrafında sabit sayılarla seçildi
+    m = KM(l3=190)                         # köşe START etrafında sabit sayılarla seçildi
     p0 = m.tcp(START)
     c = p0 + np.array([0.0, 90.0, 0.0])
     t2 = c + np.array([0.0, 0.0, -90.0])
@@ -85,7 +86,7 @@ def test_blend_does_not_stop_at_corner_and_is_faster():
 
 
 def test_blend_is_clamped_to_segment_and_respects_limits():
-    m = KinematicModel()
+    m = KM()
     p0 = m.tcp(START)
     c = p0 + np.array([0.0, 60.0, 0.0])
     t2 = c + np.array([0.0, 0.0, -60.0])
@@ -97,7 +98,7 @@ def test_blend_is_clamped_to_segment_and_respects_limits():
 
 
 def test_joint_blend_rounds_corner():
-    m = KinematicModel()
+    m = KM()
     a, b = [40.0, 20.0, 60.0], [40.0, 50.0, 60.0]
     sharp = plan_joint(m, START, [a, b], 100, [0.0, 0.0])
     soft = plan_joint(m, START, [a, b], 100, [12.0, 0.0])
@@ -109,7 +110,7 @@ def test_joint_blend_rounds_corner():
 
 # ---------------------------------------------------------------- çalışma hacmi
 def test_section_matches_ik_reachability():
-    m = KinematicModel(lateral=30.0, a1=8.0, maps=(JointMap(-1, 4), JointMap(1, 0), JointMap(-1, -3)))
+    m = KM(lateral=30.0, a1=8.0, maps=(JointMap(-1, 4), JointMap(1, 0), JointMap(-1, -3)))
     sec = section(m, step=10.0)
     assert sec.reach.any() and sec.safe.sum() <= sec.reach.sum()
     rng = np.random.default_rng(7)
@@ -129,25 +130,25 @@ def test_section_matches_ik_reachability():
 
 
 def test_section_respects_floor_and_reach():
-    m = KinematicModel(clearance=60.0)
+    m = KM(clearance=60.0)
     sec = section(m, step=8.0)
     R, Z = np.meshgrid(sec.r, sec.z, indexing="ij")
     assert not sec.reach[Z < m.floor_z + m.clearance - sec.step].any()         # zemin payı altı yok
     d = np.hypot(R - m.a1, Z - m.h1)
     assert not sec.reach[d > m.l2 + m.l3 + sec.step].any()                     # erişim dışı yok
     assert not sec.reach[d < abs(m.l2 - m.l3) - sec.step].any()                # iç delik
-    assert sec.reach.sum() < section(KinematicModel(clearance=0.0), step=8.0).reach.sum()
+    assert sec.reach.sum() < section(KM(clearance=0.0), step=8.0).reach.sum()
 
 
 def test_section_is_fast_enough_for_ui():
-    m = KinematicModel()
+    m = KM()
     t0 = time.perf_counter()
     section(m)
     assert time.perf_counter() - t0 < 0.5
 
 
 def test_reachable_reports_reason():
-    m = KinematicModel()
+    m = KM()
     ok, why = reachable(m, [2000.0, 0.0, 300.0], m.home)
     assert not ok and "Erişim dışı" in why
     ok, why = reachable(m, [300.0, 0.0, 200.0], m.home)
@@ -160,7 +161,7 @@ def _p(*steps):
 
 
 def test_check_program_clean():
-    m = KinematicModel()
+    m = KM()
     p = _p(Step("MOVE_J", "P1", [10.0, 20.0, 60.0]), Step("WAIT", "w", seconds=0.5),
            Step("MOVE_L", "P2", [10.0, 25.0, 55.0], blend=8.0), Step("MOVE_L", "P3", [10.0, 30.0, 50.0]))
     assert check_program(m, p.steps, START) == []
@@ -168,7 +169,7 @@ def test_check_program_clean():
 
 
 def test_check_program_finds_unreachable_line_and_singularity():
-    m = KinematicModel()
+    m = KM()
     far = _p(Step("MOVE_L", "P1", [0.0, 89.0, 1.0]))        # kol neredeyse düz: tekillik/erişim sınırı
     issues = check_program(m, far.steps, START)
     assert issues and issues[0].level == "error"
@@ -178,13 +179,13 @@ def test_check_program_finds_unreachable_line_and_singularity():
 
 
 def test_check_program_finds_bad_blend_and_invalid_step():
-    m = KinematicModel()
+    m = KM()
     bad = Step("MOVE_J", "P1", [0.0, 20.0, 60.0])
     bad.angles = [0.0, 200.0, 60.0]                         # limit dışı (doğrulama yakalamalı)
     issues = check_program(m, [bad], START)
     assert issues and issues[0].level == "error" and "limit" in issues[0].text
     floor = _p(Step("MOVE_J", "P1", [0.0, 89.0, 89.0]))     # uç zemine iner
-    assert any(it.level == "error" for it in check_program(KinematicModel(clearance=120.0), floor.steps, START))
+    assert any(it.level == "error" for it in check_program(KM(clearance=120.0), floor.steps, START))
 
 
 # ---------------------------------------------------------------- MOCK ile uçtan uca blendli program
@@ -193,7 +194,7 @@ def test_blended_program_runs_as_single_trajectory_on_mock(waiter):
     from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
     from robot_hmi.transport import MockRobotTransport
     st, ev, log = RobotStateStore(), EventBuffer(), LogBuffer()
-    c = RobotController(st, RingBuffer(), log, ev, model=KinematicModel())
+    c = RobotController(st, RingBuffer(), log, ev, model=KM())
     c.set_speed(100)
     c.connect(MockRobotTransport())
     assert waiter(lambda: st.snapshot().has_tlm)

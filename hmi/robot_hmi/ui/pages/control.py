@@ -243,6 +243,37 @@ class ControlPage(Page):
             b.setMinimumWidth(88)
             jb.addWidget(b)
         jog.body.addWidget(self.j4_bar)
+        # Bilek modülü J5 (eğilme) ve J6 (dönme), fw0.16: J4 gibi satırlar. Yalnız cihaz J5/J6 bildirince
+        # görünür (eski profillerde düzen değişmez). Her ikisi de uç noktasını (TCP) hareket ettirir.
+        self.wr_rows = {}
+        self._wr_last_step = {5: None, 6: None}
+        for jn, name in ((5, "Bilek eğ."), (6, "Bilek dön.")):
+            mn, mx = ctx.ctl.wrist_limits(jn)
+            row = JointRow(Joint(f"J{jn}", name, float(mn), float(mx), 60.0, 120.0))
+            for btn, d in ((row.minus, -1), (row.plus, +1)):
+                btn.tick.connect(lambda jn=jn, d=d, b=btn: self._wr_tick(jn, d, b))
+                btn.released_hold.connect(lambda jn=jn: ctx.ctl.wrist_jog_release(jn))
+                btn.step.connect(lambda jn=jn, d=d: self._wr_step(jn, d))
+            row.setVisible(False)
+            self.wr_rows[jn] = row
+            jog.body.addWidget(row)
+        self.wr_bar = QWidget()
+        wb = QHBoxLayout(self.wr_bar)
+        wb.setContentsMargins(0, 0, 0, 0)
+        wb.setSpacing(theme.SPACE_2)
+        self.wr_state = label("", "dim", wrap=True)
+        wb.addWidget(self.wr_state, 1)
+        self.btn_wr_zero = QPushButton("J5 J6 0°")
+        self.btn_wr_zero.setToolTip("Bilek modülünü düz konuma (J5 = J6 = 0°) getirir")
+        self.btn_wr_zero.clicked.connect(self._wr_zero)
+        self.btn_wr_off = QPushButton("J5 J6 bırak")
+        self.btn_wr_off.setToolTip("J5 ve J6 servolarına darbe kesilir: tork vermez, elle çevrilebilir")
+        self.btn_wr_off.clicked.connect(self._wr_off)
+        for b in (self.btn_wr_zero, self.btn_wr_off):
+            b.setMinimumWidth(88)
+            wb.addWidget(b)
+        self.wr_bar.setVisible(False)
+        jog.body.addWidget(self.wr_bar)
         self.cart_rows = []
         for i, (k, n) in enumerate((("X", "İleri"), ("Y", "Sol"), ("Z", "Yukarı"))):
             row = CartRow(k, n)
@@ -567,6 +598,76 @@ class ControlPage(Page):
             return
         self.ctx.report(self.ctx.ctl.j4_release(), "J4 bırakıldı")
 
+    # ------------------------------------------------------------ J5 / J6 (bilek modülü)
+    def _wr_tick(self, jn: int, d: int, btn):
+        r = self.ctx.ctl.wrist_jog(jn, d)
+        if not r.ok:
+            self.ctx.notify("warn", f"J{jn} jog engellendi: {r.reason}")
+            btn.force_release()
+
+    def _wr_step(self, jn: int, d: int):
+        s = self.ctx.store.snapshot()
+        if s.wrist_angle(jn) is None:
+            self.ctx.notify("warn", f"J{jn} serbest: önce bir açıya gönderin (ör. J5 J6 0°)")
+            return
+        mn, mx = self.ctx.ctl.wrist_limits(jn)
+        step = STEP_SIZES[self.jog_mode.index()] or 0.0
+        now = time.monotonic()
+        last = self._wr_last_step[jn]
+        base = last[0] if last is not None and now - last[1] < 1.0 else s.wrist_angle(jn)
+        goal = round(max(mn, min(mx, base + d * step)), 1)
+        self._wr_last_step[jn] = (goal, now)
+        self.ctx.report(self.ctx.ctl.wrist_move(jn, goal))
+
+    def _wr_zero(self):
+        self._wr_last_step = {5: None, 6: None}
+        for jn in (5, 6):
+            r = self.ctx.ctl.wrist_move(jn, 0.0)
+            if not r.ok:
+                return self.ctx.report(r)
+
+    def _wr_off(self):
+        self._wr_last_step = {5: None, 6: None}
+        if not self.ctx.confirm("J5 ve J6 bırakılsın mı?", "Servolara darbe kesilir. Bilek gripper'ın "
+                                "ağırlığıyla eğilebilir.", "Bırak"):
+            return
+        for jn in (5, 6):
+            r = self.ctx.ctl.wrist_release(jn)
+            if not r.ok:
+                return self.ctx.report(r)
+        self.ctx.notify("ok", "J5 ve J6 bırakıldı")
+
+    def _refresh_wrist56(self, s, busy: bool):
+        show = self.jog_frame.index() == 0 and s.connected and s.has_j56
+        for row in self.wr_rows.values():
+            row.setVisible(show)
+        self.wr_bar.setVisible(show)
+        if not show:
+            return
+        ok_any = False
+        for jn, row in self.wr_rows.items():
+            mn, mx = self.ctx.ctl.wrist_limits(jn)
+            row.set_range(float(mn), float(mx))
+            a = s.wrist_angle(jn)
+            text = {"R": "serbest", "M": "dönüyor", "H": "tutuyor"}.get(s.wrist_state(jn), "")
+            row.set_angle(a, a is not None, note="" if a is not None else text)
+            ok = self.ctx.ctl.validator.check_wrist(s, jn).ok and not busy
+            ok_any |= ok
+            for b in (row.minus, row.plus):
+                b.setEnabled(ok and a is not None)
+        self.btn_wr_zero.setEnabled(ok_any)
+        self.btn_wr_off.setEnabled(not busy and any(s.wrist_state(j) in ("H", "M") for j in (5, 6)))
+        if busy:
+            state = "Program çalışıyor."
+        elif s.latched:
+            state = "Kilitli alarm: J5/J6 bulundukları açıda tutuyor."
+        elif "R" in (s.j5_state, s.j6_state):
+            state = "Serbest: önce J5 J6 0° ile açı verin."
+        else:
+            state = "J5 ve J6 ucu (TCP) hareket ettirir; zemin payı denetlenir."
+        self.wr_state.setToolTip(state)
+        self._set_note(self.wr_state, state, warn=bool(s.latched))
+
     def _refresh_j4(self, s, busy: bool):
         joint = self.jog_frame.index() == 0                 # XYZ çerçevesinde J4 satırı yok
         self.j4_row.setVisible(joint)
@@ -632,7 +733,7 @@ class ControlPage(Page):
         self.ctx.report(self.ctx.ctl.gripper_release(), "Gripper bırakıldı")
 
     def _jog_mode_changed(self, idx: int):
-        for r in self.rows + self.cart_rows + [self.j4_row]:
+        for r in self.rows + self.cart_rows + [self.j4_row, *self.wr_rows.values()]:
             r.set_hold_mode(STEP_SIZES[idx] is None)
 
     def _jog_frame_changed(self, idx: int):
@@ -675,11 +776,11 @@ class ControlPage(Page):
     @property
     def driving(self) -> bool:
         """Herhangi bir jog düğmesi basılı mı (dead-man akıyor mu)."""
-        return any(r.driving for r in self.rows + self.cart_rows + [self.j4_row])
+        return any(r.driving for r in self.rows + self.cart_rows + [self.j4_row, *self.wr_rows.values()])
 
     def release_all(self):
         self.btn_grip_touch.force_release()
-        for r in self.rows + self.cart_rows + [self.j4_row]:
+        for r in self.rows + self.cart_rows + [self.j4_row, *self.wr_rows.values()]:
             r.minus.force_release()
             r.plus.force_release()
 
@@ -769,7 +870,7 @@ class ControlPage(Page):
             return
         self._density = mode
         compact = mode == "compact"
-        for row in (*self.rows, self.j4_row, *self.cart_rows):
+        for row in (*self.rows, self.j4_row, *self.wr_rows.values(), *self.cart_rows):
             row.set_compact(compact)
         for w in (self.jog_hint, self.grip_hint, self.viewer_hint):
             w.setProperty("compact_hidden", compact)
@@ -781,7 +882,8 @@ class ControlPage(Page):
 
     def _schedule_fit(self):
         sig = (self.setup.isVisibleTo(self), self.j4_row.isVisibleTo(self), self.grip_card.isVisibleTo(self),
-               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self._density,
+               self.jog_hint.isVisibleTo(self), self.j4_bar.isVisibleTo(self), self.wr_bar.isVisibleTo(self),
+               self._density,
                tuple(st.isVisibleTo(self) for st in self.steps), self.mv_card.isVisibleTo(self))
         if sig != self._fit_sig:
             self._fit_sig = sig
@@ -903,9 +1005,10 @@ class ControlPage(Page):
 
         self.pick.refresh(s)
         self._refresh_j4(s, busy)
+        self._refresh_wrist56(s, busy)
         self._refresh_gripper(s, busy)
         self._schedule_fit()
-        self.viewer.set_tool(s.j4, s.gripper)
+        self.viewer.set_tool(s.j4, s.gripper, s.j5, s.j6)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def _refresh_gripper(self, s, busy: bool):

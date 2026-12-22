@@ -227,3 +227,43 @@ static_assert(J4_MIN_DEG < J4_MAX_DEG && J4_MIN_DEG >= -90 && J4_MAX_DEG <= 90, 
 #endif
 constexpr float    J4_VEL_MIN_DEG_S = 1.0f;         // J4 a v: v aralığı 1..J4_MAX_VEL_DEG_S
 constexpr uint8_t  J4_LEDC_CH       = 1;            // kanal 0 gripper'da; ikisi de 50 Hz, 16 bit (aynı zamanlayıcı)
+
+// ---------------------------------------------------------------
+// J5 / J6 BİLEK SERVOLARI (fw0.16) - bilek modülü v3.1, `esp32dev-6eksen` profilinde açık
+// ---------------------------------------------------------------
+// Bilek modülü v3.1 (Berke, 22 Ara 2026; robot-kol/bilek-modulu/v3.1): J4 kornasına bağlı J5 gövdesinde J5
+// (eğilme) MG996R'si, J5 kornasına bağlı J6 gövdesinde J6 (dönme) MG996R'si. J5 ekseni J4 servo üstünden
+// 41 mm yukarıda J4 eksenini keser; J6 ekseni J5 ekseni boyunca 66.25 mm kaçık, J5'i keser. Kinematik HMI'de
+// (hmi/robot_hmi/kinematics.py); firmware yalnız açıları sürer. Açı, darbe, hız, CAL ve güvenlik J4 ile aynı.
+// J5 ±180° mekanik olarak çarpmıyor; sınır servonun 180°'si. J56_SERVO için J4_SERVO de açık olmalı.
+#ifndef J56_SERVO
+#define J56_SERVO 0                           // 1 = J5 ve J6 servoları da sürülür
+#endif
+static_assert(!(J56_SERVO && !J4_SERVO), "J56_SERVO=1 icin J4_SERVO=1 gerekir");
+constexpr bool J56_ENABLED = J56_SERVO != 0;
+// J5: kontrol kartı v0.3'teki J5 servo başlığı (GPIO17). J6: ÖNERİ GPIO5 (kart v0.3'te J6 başlığı yok; GPIO5
+// açılışta kısa süre PWM verebilen bir strapping pinidir, servo sinyali için sorun değil). Başka pin: -DJ6_PIN=..
+#ifndef J5_PIN
+#define J5_PIN 17
+#endif
+#ifndef J6_PIN
+#define J6_PIN 5
+#endif
+#ifndef J5_MIN_DEG
+#define J5_MIN_DEG -90
+#endif
+#ifndef J5_MAX_DEG
+#define J5_MAX_DEG 90
+#endif
+#ifndef J6_MIN_DEG
+#define J6_MIN_DEG -90
+#endif
+#ifndef J6_MAX_DEG
+#define J6_MAX_DEG 90
+#endif
+static_assert(J5_MIN_DEG < J5_MAX_DEG && J5_MIN_DEG >= -90 && J5_MAX_DEG <= 90, "J5_MIN_DEG/J5_MAX_DEG -90..90");
+static_assert(J6_MIN_DEG < J6_MAX_DEG && J6_MIN_DEG >= -90 && J6_MAX_DEG <= 90, "J6_MIN_DEG/J6_MAX_DEG -90..90");
+constexpr uint8_t J5_LEDC_CH = 2;             // kanal 2-3 ikinci LEDC zamanlayıcısı; yine 50 Hz, 16 bit
+constexpr uint8_t J6_LEDC_CH = 3;
+// Sürülen bilek servosu sayısı: 0 (yok), 1 (J4), 3 (J4, J5, J6). Dizilerde sıra J4, J5, J6.
+constexpr int WRIST_SERVOS = J56_ENABLED ? 3 : (J4_ENABLED ? 1 : 0);

@@ -734,7 +734,7 @@ class MainWindow(QMainWindow):
         cur = self.stack.currentWidget()
         cur.refresh(s)
         if cur is not self.control:
-            self.control.viewer.set_tool(s.j4, s.gripper)
+            self.control.viewer.set_tool(s.j4, s.gripper, s.j5, s.j6)
             self.control.viewer.set_angles(s.angles, s.connected, s.homed)
 
     def closeEvent(self, ev):

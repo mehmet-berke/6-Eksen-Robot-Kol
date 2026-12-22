@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.11.9"
+APP_VERSION = "1.12.0"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -133,6 +133,18 @@ GRIPPER_JAW_MM = (5.0, 15.0, 35.0)    # kalınlık (çene yönü), en, boy
 GRIPPER_MAX_GAP_MM = 40.0             # tam açıkta çeneler arası (tahmin: taban - 2 çene)
 TOOL_LEN_MM = GRIPPER_BASE_MM[2] + GRIPPER_JAW_MM[2]   # J4 mil ucundan çene uçlarına (TCP) 77 mm
 J4_TOL_DEG = 1.0                 # program adımı: telemetri hedefe bu kadar yakınsa varıldı
+
+# Bilek modülü v3.1 (22 Ara 2026, /robot-kol/bilek-modulu/v3.1): J5 (eğilme) ve J6 (dönme) MG996R servoları.
+# Ölçüler J4 servo çerçevesinde (orijin J4 mili ekseninde, J4 servo gövde üstünde; z ön kol boyunca dışarı;
+# x servo uzun ekseni = kol düzlemine dik, y = z × x). Firmware: J5_*/J6_* (firmware/src/config.h), tests/test_wrist.py.
+J4_TOP_FROM_J3_MM = 251.1             # J3 ekseninden J4 servo gövde üstüne, ön kol boyunca (Montaj1.STEP 22 Ara: 251.06)
+J4_HORN_FROM_TOP_MM = round(J4_FLANGE_FROM_J3_MM - J4_TOP_FROM_J3_MM, 2)   # 5.4: bileksiz kolda gripper J4 korna yüzünde
+WRIST_J5_HEIGHT_MM = 41.0             # J5 ekseni J4 servo üstünden (J5 ekseni J4 eksenini keser)
+WRIST_J6_OFFSET_MM = 66.25            # J6 ekseni J5 ekseni boyunca J4 ekseninden yana kaçık (J6 J5'i keser)
+WRIST_FLANGE_MM = 80.75               # flanş yüzü J4 servo üstünden (v3.1, rulmansız; v4 rulmanlı 85.75)
+WRIST_FLANGE_V4_MM = 85.75
+J5_MIN_DEG, J5_MAX_DEG = -90.0, 90.0  # bilek modülü J5'te ±180° çarpmıyor; sınır servonun 180°'si
+J6_MIN_DEG, J6_MAX_DEG = -90.0, 90.0
 J4_SETTLE_S = 0.3
 
 LATCHED_STATES = ("ESTOP", "FAULT_COMM", "FAULT_DRV")

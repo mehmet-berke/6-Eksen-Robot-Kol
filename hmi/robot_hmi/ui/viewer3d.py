@@ -90,6 +90,8 @@ class Viewer3D(QWidget):
         self._carry: Optional[np.ndarray] = None            # önizlemede gripper'daki nesnenin kayması (mm)
         self._trail: list[np.ndarray] = []
         self._j4 = 0.0                                     # bilek açısı (°): bilinmiyorsa 0 çizilir
+        self._j5 = 0.0                                     # bilek modülü J5 / J6 (°): bilinmiyorsa 0
+        self._j6 = 0.0
         self._grip = 50.0                                  # gripper açıklığı %: bilinmiyorsa yarı açık
         self._connected = False
         self._homed = False
@@ -200,14 +202,15 @@ class Viewer3D(QWidget):
             self._disp = t.copy()
             self._dirty = True
 
-    def set_tool(self, j4_deg: Optional[float], grip_pct: Optional[float]):
-        """J4 bilek açısı (°) ve gripper açıklığı (%). None: bilinmiyor (0° / yarı açık çizilir)."""
+    def set_tool(self, j4_deg: Optional[float], grip_pct: Optional[float],
+                 j5_deg: Optional[float] = None, j6_deg: Optional[float] = None):
+        """J4/J5/J6 bilek açıları (°) ve gripper açıklığı (%). None: bilinmiyor (0° / yarı açık çizilir)."""
         if self._preview is not None and self._preview.get("tracks") is not None:
             return                                         # önizleme kendi gripper/J4 izini oynatıyor
-        j4 = 0.0 if j4_deg is None else float(j4_deg)
+        j4, j5, j6 = (0.0 if a is None else float(a) for a in (j4_deg, j5_deg, j6_deg))
         g = 50.0 if grip_pct is None else max(0.0, min(100.0, float(grip_pct)))
-        if j4 != self._j4 or g != self._grip:
-            self._j4, self._grip = j4, g
+        if (j4, j5, j6, g) != (self._j4, self._j5, self._j6, self._grip):
+            self._j4, self._j5, self._j6, self._grip = j4, j5, j6, g
             self._dirty = True
 
     def set_objects(self, objects):
@@ -219,6 +222,13 @@ class Viewer3D(QWidget):
         if not same:
             self._objects = new
             self._dirty = True
+
+    @property
+    def wrist_deg(self) -> tuple:
+        return (self._j4, self._j5, self._j6)
+
+    def _wrist_on(self) -> bool:
+        return bool(self.model.wrist.enabled)
 
     def set_ghost(self, deg):
         g = None if deg is None else np.asarray(deg, float)
@@ -440,51 +450,79 @@ class Viewer3D(QWidget):
         s.cylinder(S + m * lo, S + m * hi, 38, jc, seg=seg)               # J2 aktüatörü
         s.cylinder(S + lat, E, 22, l1, seg=seg)                                 # üst kol
         s.cylinder(E - m * 34, E + m * 24, 30, jc, seg=seg)               # J3 aktüatörü
-        ext = (T - E) / max(1e-6, np.linalg.norm(T - E))
+        f6 = self.model.fk6(list(deg[:3]) + list(self.wrist_deg))
+        ext = (f6.j4 - E) / max(1e-6, np.linalg.norm(f6.j4 - E))         # ön kol ekseni
         F = E + ext * J4_FLANGE_FROM_J3_MM                                # J4 mil ucu (flanş): tasarım ölçüsü, l3'ten
         hd, hl = J4_HOUSING_MM                                            # bağımsız (eski ayarda l3 190 kısaltıyordu)
         h0 = F - ext * min(hl, max(0.0, float((F - E) @ ext)))
         s.cylinder(E, h0, 17, l2, seg=seg)                                # ön kol
         s.cylinder(h0, F, hd / 2, jc, seg=seg)                            # J4 yuvası (MG996R)
-        self._build_gripper(s, F, ext, m, cols)
+        if self._wrist_on():                                              # bilek modülü: sade silindirler
+            s.cylinder(F, f6.j5, 21, l2, seg=seg)                         # J4 -> J5 (Ø42 boru)
+            y5 = (f6.j6 - f6.j5) / max(1e-6, np.linalg.norm(f6.j6 - f6.j5))
+            s.cylinder(f6.j5 - y5 * 30, f6.j6 + y5 * 10, 32.5, jc, seg=seg)   # J5 eklemi ve J6 gövdesi
+            s.cylinder(f6.j6, f6.flange, 21, l2, seg=seg)                 # J6 -> flanş
+            self._build_gripper(s, f6.flange, f6.R, cols)
+        else:
+            self._build_gripper(s, F, self._j4_frame(ext, m), cols)
         return s, fk
 
     def _mesh_pose(self, deg):
-        """Gerçek tasarımın parça dönüşümleri ve gripper'ın oturduğu J4 korna yüzü."""
+        """Gerçek tasarımın parça dönüşümleri, gripper'ın oturduğu yüz ve takım çerçevesi (sütunlar: çene yönü,
+        y, takım ekseni). Bilek modülü açıksa gripper uç flanşında, kapalıysa J4 korna yüzünde."""
         fk = self.model.fk(deg)
-        poses = self.meshes.poses(*self.model.to_model(deg))
+        wrist = self._wrist_on() and self.meshes.has_wrist
+        q = list(self.model.to_model(deg[:3])) + ([math.radians(a) for a in self.wrist_deg] if wrist else [])
+        poses = self.meshes.poses(*q)
+        if not wrist:
+            for k in RobotMeshes.WRIST_LINKS:
+                poses.pop(k, None)
         R3, t3 = poses["link3"]
-        flange = R3 @ self.meshes.flange + t3
-        ext = R3 @ np.array([0.0, 0.0, 1.0])
-        m = np.cross(fk.u, np.array([0.0, 0.0, 1.0]))
-        return fk, poses, flange, ext, m
+        if wrist:
+            o, x, y, z = self.meshes.wrist
+            h5, j6, fl = self.meshes.wrist_dims
+            R6, t6 = poses["link6"]
+            flange = R6 @ (o + j6 * y + fl * z) + t6
+            tool = R6 @ np.stack([x, y, z], axis=1)
+        else:
+            flange = R3 @ self.meshes.flange + t3
+            ext = R3 @ np.array([0.0, 0.0, 1.0])
+            tool = self._j4_frame(ext, np.cross(fk.u, np.array([0.0, 0.0, 1.0])))
+        return fk, poses, flange, tool
 
     @staticmethod
     def _mesh_palette(link, cols):
         base_c, l1, l2, jc = cols
         ghost = len(set(cols)) == 1
-        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2}
+        body = {"base": base_c, "link1": l1, "link2": l1, "link3": l2, "wrist0": l2, "link4": l2, "link5": l2,
+                "link6": l2}
         return np.array([body[link], jc, jc if ghost else C_MOTOR], float)
 
     def _build_mesh(self, deg, cols):
         """Gerçek tasarım: dört parça mesh'i eklem açılarıyla döndürülür; gripper J4 korna yüzüne sade çizilir."""
         s = TriSink()
-        fk, poses, flange, ext, m = self._mesh_pose(deg)
+        fk, poses, flange, tool = self._mesh_pose(deg)
         for link, (V, F, M) in self.meshes.parts.items():
+            if link not in poses:
+                continue
             R, t = poses[link]
             N = self.meshes.normals.get(link)
             s.add_arrays(V @ R.T + t, F, self._mesh_palette(link, cols)[M], None if N is None else N @ R.T)
-        self._build_gripper(s, flange, ext, m, cols)
+        self._build_gripper(s, flange, tool, cols)
         return s, fk
 
-    def _build_gripper(self, s: TriSink, F, ext, m, cols):
-        """Sade gripper: taban kutusu + açıklığa göre kayan iki çene; J4 açısıyla ön kol ekseni etrafında döner.
-        J4 = 0°: çeneler yatay (kol düzlemine dik) açılır."""
+    def _j4_frame(self, ext, m):
+        """Bileksiz kol: J4 açısıyla ön kol ekseni etrafında dönen takım çerçevesi (J4 = 0°: çeneler m yönünde,
+        kol düzlemine dik)."""
         a = math.radians(self._j4)
         y0 = np.cross(ext, m)
         xj = math.cos(a) * m + math.sin(a) * y0                         # çene açılma yönü
-        yj = np.cross(ext, xj)
-        R = np.stack([xj, yj, ext], axis=1)
+        return np.stack([xj, np.cross(ext, xj), ext], axis=1)
+
+    def _build_gripper(self, s: TriSink, F, R, cols):
+        """Sade gripper: taban kutusu + açıklığa göre kayan iki çene. R: takım çerçevesi (sütunlar: çene açılma
+        yönü, y, takım ekseni); bilekli kolda J6 ile döner, J6 = 0°: çeneler J4 servo x'i (kol düzlemine dik)."""
+        xj, ext = R[:, 0], R[:, 2]
         bw, bt, bl = GRIPPER_BASE_MM
         jt, jw, jl = GRIPPER_JAW_MM
         grip_c, jaw_c = (cols[1], cols[3]) if len(set(cols)) == 1 else (C_GRIP, C_JAW)
@@ -575,12 +613,12 @@ class Viewer3D(QWidget):
             for link, (V, F, M) in self.meshes.parts.items():
                 pal = self._mesh_palette(link, (C_BASE, C_LINK1, C_LINK2, C_JOINT))
                 cv.links[link] = gl3d.Mesh(gl3d.interleave(V, F, pal[M], self.meshes.normals.get(link)))
-        _, poses, flange, ext, m = self._mesh_pose(deg)
+        _, poses, flange, tool = self._mesh_pose(deg)
         s = TriSink()
-        self._build_gripper(s, flange, ext, m, cols)
+        self._build_gripper(s, flange, tool, cols)
         V, F, C = s.arrays()
         dyn.set(gl3d.interleave(V, F, C, s.normals()))
-        items = [(cv.links[link], gl3d.mat4(*poses[link])) for link in self.meshes.parts]
+        items = [(cv.links[link], gl3d.mat4(*poses[link])) for link in self.meshes.parts if link in poses]
         return items + [(dyn, gl3d.mat4())]
 
     def _gl_workspace(self, cv, f, fk):

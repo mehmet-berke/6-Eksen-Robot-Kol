@@ -11,7 +11,7 @@ from typing import NamedTuple, Optional, Sequence
 import numpy as np
 
 from .config import J4_MAX_DEG, J4_MIN_DEG, JOG_PERIOD_S, JOG_TTL_MS, JOINTS, N_JOINTS, ramp_stop_deg
-from .kinematics import KinematicModel
+from .kinematics import WRIST_LIMITS, KinematicModel
 from .trajectory import JogPlan, LinearPlan, plan_cartesian, plan_joint, plan_linear, plan_xyz_jog
 from .store import RobotSnapshot
 
@@ -67,6 +67,30 @@ class SafetyValidator:
             mn, mx = limits or (J4_MIN_DEG, J4_MAX_DEG)
             if not (math.isfinite(deg) and mn <= deg <= mx):
                 return Result(False, f"J4 açısı {mn:.0f}..{mx:.0f}° olmalı")
+        return OK
+
+    def check_wrist(self, s: RobotSnapshot, joint: int, deg: Optional[float] = None,
+                    limits: Optional[tuple] = None) -> Result:
+        """Bilek modülü J5/J6 (J4 için check_j4). Önkoşullar J4 ile aynı; ayrıca yeni açıda flanş ve TCP
+        zemin payının altına inmemeli (bilek ucu J1–J3'ten bağımsız hareket ettirir)."""
+        if joint == 4:
+            r = self.check_j4(s, deg, limits)
+        else:
+            r = self._link(s)
+            if r.ok and not s.has_j56:
+                r = Result(False, f"Cihazda J{joint} yok (6 eksen bilek profilini yükleyin)")
+            if r.ok and deg is not None:
+                mn, mx = limits or WRIST_LIMITS[joint - 4]
+                if not (math.isfinite(deg) and mn <= deg <= mx):
+                    r = Result(False, f"J{joint} açısı {mn:.0f}..{mx:.0f}° olmalı")
+        if not r.ok or deg is None or not self.model.wrist.enabled or not s.homed:
+            return r
+        w = [0.0 if a is None else float(a) for a in (s.j4, s.j5, s.j6)]
+        w[joint - 4] = float(deg)
+        f = self.model.fk6(list(s.angles[:3]) + w)
+        if min(f.flange[2], f.tcp[2]) < self.model.floor_z + self.model.clearance:
+            return Result(False, f"Bu J{joint} açısında uç zemine çok yakın "
+                                 f"(en az {self.model.floor_z + self.model.clearance:.0f} mm)")
         return OK
 
     def check_gripper(self, s: RobotSnapshot, pct: Optional[float] = None) -> Result:

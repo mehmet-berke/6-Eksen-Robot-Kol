@@ -803,5 +803,5 @@ class ProgramPage(Page):
                     it.setBackground(bg if here else QColor(0, 0, 0, 0))
                     if c == 0:
                         it.setText(("▶ " if here else "") + str(row + 1))
-        self.viewer.set_tool(s.j4, s.gripper)
+        self.viewer.set_tool(s.j4, s.gripper, s.j5, s.j6)
         self.viewer.set_angles(s.angles, s.connected, s.homed)

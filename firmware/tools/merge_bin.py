@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 
-ENVS = ("esp32dev", "esp32dev-estop", "esp32dev-akim-test", "esp32dev-gripper")
+ENVS = ("esp32dev", "esp32dev-estop", "esp32dev-akim-test", "esp32dev-gripper", "esp32dev-6eksen")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIRMWARE = os.path.dirname(HERE)
 OFFSETS = (("0x1000", "bootloader.bin"), ("0x8000", "partitions.bin"),
