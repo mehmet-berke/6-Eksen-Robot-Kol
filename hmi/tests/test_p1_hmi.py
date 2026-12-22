@@ -92,7 +92,7 @@ def test_sim_badge_frame_and_mode_button(app, win):
     assert w.btn_mode.text() == "MANUEL" and w.btn_mode.objectName() == "mode_manual"
     bring_up(app, w)
     pump(app, 0.2)
-    assert w.sim_badge.isVisible() and w.sim_badge.text() == "SİMÜLASYON"
+    assert w.sim_badge.isVisible() and w.sim_badge.text().startswith("SİMÜLASYON")
     assert w.sim_frame.isVisible() and w.sim_frame.geometry() == w.rect()
     QTest.mouseClick(w.btn_mode, Qt.LeftButton)                               # onay (fikstürde evet)
     assert pump(app, 0.5, lambda: w.btn_mode.text() == "OTOMATİK")

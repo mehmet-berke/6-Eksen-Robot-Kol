@@ -25,11 +25,11 @@ from ..widgets import Card, label, set_role
 from .base import Ctx, Page
 
 # Kategoriler (rapor 14.2 #6): anahtar, menü adı, alt yazı. Kartlar kategorisinin sayfasında, içerik boyunda.
-CATEGORIES = (("robot", "Robot", "Kinematik model, tahrik"),
+CATEGORIES = (("robot", "Robot", "Kinematik, tahrik"),
               ("tool", "Takım / Gripper", "Gripper, J4 bilek"),
-              ("motion", "Hareket ve limitler", "Yumuşak MoveJ, S-curve, blend"),
-              ("system", "Sistem", "Firmware, güncellemeler"),
-              ("files", "Dosyalar", "Ayar, program, kayıt klasörleri"))
+              ("motion", "Hareket ve limitler", "MoveJ, S-curve, blend"),
+              ("system", "Sistem", "Firmware, güncelleme"),
+              ("files", "Dosyalar", "Klasörler"))
 
 FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("a1", "Omuz yatay ofseti", -1000, 1000),

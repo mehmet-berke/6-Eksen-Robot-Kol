@@ -368,22 +368,13 @@ class MainWindow(QMainWindow):
 
         self.pill = StatePill()
         h.addWidget(self.pill)
-        # Çalışma modu (Manuel / Otomatik) ve simülasyon / gerçek robot rozeti: alt alta, dar
-        mode = QVBoxLayout()
-        mode.setSpacing(2)
+        # Çalışma modu (Manuel / Otomatik): durum hapının yanında, tıklayınca onaylı geçiş
         self.btn_mode = QPushButton(MODE_TEXT[MANUAL])
         self.btn_mode.setObjectName("mode_manual")
         self.btn_mode.setFocusPolicy(Qt.TabFocus)
         self.btn_mode.setAccessibleName("Çalışma modu")
         self.btn_mode.clicked.connect(self._toggle_mode)
-        mode.addWidget(self.btn_mode)
-        self.sim_badge = QLabel("SİMÜLASYON")         # rol: sim_badge / real_badge (theme.STYLESHEET)
-        self.sim_badge.setObjectName("sim_badge")
-        self.sim_badge.setAlignment(Qt.AlignCenter)
-        self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor")
-        self.sim_badge.hide()
-        mode.addWidget(self.sim_badge)
-        h.addLayout(mode)
+        h.addWidget(self.btn_mode, 0, Qt.AlignVCenter)
         self._mode_key = None
         leds = QVBoxLayout()
         leds.setSpacing(1)
@@ -413,7 +404,7 @@ class MainWindow(QMainWindow):
         self.speed.setSingleStep(5)
         self.speed.setPageStep(10)
         self.speed.setValue(self.store.snapshot().speed_pct)
-        self.speed.setMinimumWidth(200)
+        self.speed.setMinimumWidth(170)
         self.speed.setMaximumWidth(320)
         self.speed.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.speed.setAccessibleName("Hız çarpanı")
@@ -467,7 +458,7 @@ class MainWindow(QMainWindow):
         # Üst barda E-STOP ve STOP hiçbir genişlikte kırpılmamalı: dar pencerede önce
         # marka bloğu, sonra hız çarpanı etiketi küçülür.
         super().resizeEvent(ev)
-        wide = self.width() >= 1320
+        wide = self.width() >= 1460            # mod düğmesi de üst barda: marka bloğu daha erken gizlenir
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
         if hasattr(self, "sim_frame"):
@@ -560,6 +551,13 @@ class MainWindow(QMainWindow):
         h.addWidget(self.msg_icon)
         h.addWidget(self.msg_text, 1)
         sb.addWidget(w, 1)
+        # Simülasyon / gerçek robot rozeti: durum çubuğunun sağında (simülasyonda pencere de mor çerçeveli)
+        self.sim_badge = QLabel("SİMÜLASYON")         # rol: sim_badge / real_badge (theme.STYLESHEET)
+        self.sim_badge.setObjectName("sim_badge")
+        self.sim_badge.setAlignment(Qt.AlignCenter)
+        self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor")
+        self.sim_badge.hide()
+        sb.addPermanentWidget(self.sim_badge)
         self.sb_right = label("", "faint")
         sb.addPermanentWidget(self.sb_right)
 
@@ -637,7 +635,7 @@ class MainWindow(QMainWindow):
             if auto else
             "MANUEL: jog, elle hareket ve program düzenleme açık. Tıklayın: Otomatik'e geç (onay ister)")
         self.sim_badge.setVisible(s.connected)
-        self.sim_badge.setText("SİMÜLASYON" if sim else "GERÇEK ROBOT")
+        self.sim_badge.setText("SİMÜLASYON · komutlar robota gitmiyor" if sim else "GERÇEK ROBOT")
         set_role(self.sim_badge, "sim_badge" if sim else "real_badge")
         self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor" if sim else
                                   f"{s.port} üzerinden gerçek robota bağlı: komutlar kolu hareket ettirir")
