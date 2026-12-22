@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 import numpy as np
@@ -15,7 +15,7 @@ from ...collision import check_path
 from ...config import JOINTS, N_JOINTS, Joint, grip_us_to_deg
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
-from .. import icons, theme
+from .. import addons, icons, theme
 from ..fit import ColumnFit
 from ..viewer3d import Viewer3D
 from ..widgets import Card, CartRow, JogButton, JointRow, Segmented, label, set_css, set_role
@@ -99,7 +99,7 @@ class ControlPage(Page):
 
         # ---- 3B
         vcard = Card("3B dijital ikiz")
-        self.chk_ghost = QCheckBox("Hedefi önizle")
+        self.chk_ghost = addons.ToggleSwitch("Hedefi önizle")
         self.chk_ghost.setChecked(True)
         self.chk_ghost.setToolTip("Hedef poz ve planlanan yol 3B görünümde gösterilir")
         vcard.add_header_widget(self.chk_ghost)
@@ -262,6 +262,12 @@ class ControlPage(Page):
         self.grip_card = Card("Gripper")
         self.grip_state = label("", "dim")
         self.grip_card.add_header_widget(self.grip_state)
+        # açıklık halkası (v1.12): yay yeni açıklığa akarak döner; tutarken yeşil
+        self.grip_ring = addons.ProgressRing(size=20, stroke=3)
+        self.grip_ring.setRange(0, 100)
+        self.grip_ring.setToolTip("Gripper açıklığı (%0 kapalı, %100 açık)")
+        self.grip_ring.setAccessibleName("Gripper açıklığı")
+        self.grip_card.add_header_widget(self.grip_ring)
         self.btn_grip_open = QPushButton("Aç")
         self.btn_grip_open.setToolTip("Tam açar")
         self.btn_grip_open.clicked.connect(lambda: self._grip(100))
@@ -892,6 +898,16 @@ class ControlPage(Page):
         self.viewer.set_tool(s.j4, s.gripper)
         self.viewer.set_angles(s.angles, s.connected, s.homed)
 
+    def _set_ring(self, pos, state: str):
+        ring = self.grip_ring
+        on = pos is not None
+        if ring.isEnabled() != on:
+            ring.setEnabled(on)
+        val = int(round(pos)) if on else 0
+        if ring.value() != val:
+            ring.setValue(val)
+        ring.set_holding(state == "H")
+
     def _refresh_gripper(self, s, busy: bool):
         if not (s.connected and s.has_gripper):
             for b in self.grip_buttons:
@@ -905,6 +921,7 @@ class ControlPage(Page):
             self.grip_hint.setToolTip("" if not s.connected else
                                       "Ayarlar > Firmware yükleme'den \"Bilek ve gripper\" profilini yükleyin.")
             self._set_note(self.grip_hint, hint)
+            self._set_ring(None, "")
             return
         self.grip_hint.setToolTip("")
         ok = self.ctx.ctl.validator.check_gripper(s).ok and not busy
@@ -915,6 +932,7 @@ class ControlPage(Page):
         pos = s.gripper
         text = {"R": "serbest", "M": "hareket ediyor", "H": "tutuyor"}.get(s.grip_state, "")
         self.grip_state.setText(f"%{pos:.0f} · {self._grip_deg(pos):.0f}° · {text}" if pos is not None else text)
+        self._set_ring(pos, s.grip_state)
         if busy:
             hint = "Program çalışıyor: gripper programdan sürülüyor."
         elif s.latched:

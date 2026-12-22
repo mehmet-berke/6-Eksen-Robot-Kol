@@ -400,7 +400,16 @@ class JogButton(QPushButton):
 
 
 class LimitBar(QWidget):
-    """Eklem aralığı: iz, sıfır çizgisi, mevcut açı işaretçisi, (varsa) hedef işaretçisi."""
+    """Eklem aralığı: iz, sıfır çizgisi, mevcut açı işaretçisi, (varsa) hedef işaretçisi.
+
+    v1.12: dolgu, topuz ve hedef çizgisi yeni değere kısa bir animasyonla (`GLIDE_MS`) kayar; eklem
+    hareket ederken topuzun çevresinde hafif bir hale yanar; limit uyarısı rengi yumuşakça geçer.
+    `value`/`target`/`warn` her zaman gerçek (son) değerdir; yalnızca çizim animasyonludur, açının
+    sayısal okuması (satırdaki metin) animasyonsuz ve gecikmesizdir.
+    """
+
+    GLIDE_MS = 140      # telemetri ~30 Hz: bir sonraki örnek gelmeden yetişir, gecikme hissettirmez
+    WARN_MS = 220
 
     def __init__(self, lo: float, hi: float):
         super().__init__()
@@ -408,6 +417,24 @@ class LimitBar(QWidget):
         self.value: Optional[float] = None
         self.target: Optional[float] = None
         self.warn = False
+        self._sv: Optional[float] = None       # çizilen (animasyonlu) değer
+        self._st: Optional[float] = None       # çizilen hedef
+        self._sw = 0.0                         # uyarı rengi karışımı 0..1
+        self._glow = 0.0                       # hareket halesi 0..1
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(self.GLIDE_MS)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._step)
+        self._from = (0.0, 0.0)
+        self._to = (0.0, 0.0)
+        self._warn_anim = QVariantAnimation(self)
+        self._warn_anim.setDuration(self.WARN_MS)
+        self._warn_anim.setEasingCurve(QEasingCurve.InOutQuad)
+        self._warn_anim.valueChanged.connect(self._warn_step)
+        self._glow_anim = QVariantAnimation(self)
+        self._glow_anim.setDuration(600)
+        self._glow_anim.setEasingCurve(QEasingCurve.OutQuad)
+        self._glow_anim.valueChanged.connect(self._glow_step)
         self.setFixedHeight(14)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -416,12 +443,79 @@ class LimitBar(QWidget):
         if key == (None if self.value is None else round(self.value, 1),
                    None if self.target is None else round(self.target, 1), self.warn):
             return
+        moved = value is not None and self.value is not None and abs(value - self.value) >= 0.05
         self.value, self.target, self.warn = value, target, warn
+        live = self.isVisible()
+        if value is None or self._sv is None or not live:
+            self._anim.stop()
+            self._sv = value
+        if target is None or self._st is None or not live:
+            self._st = target
+        if live and (value is not None and self._sv is not None) and (self._sv != value or (
+                target is not None and self._st is not None and self._st != target)):
+            self._from = (self._sv, self._st if self._st is not None else 0.0)
+            self._to = (value, target if target is not None else 0.0)
+            self._anim.stop()
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.start()
+        if live:
+            self._warn_anim.stop()
+            self._warn_anim.setStartValue(self._sw)
+            self._warn_anim.setEndValue(1.0 if warn else 0.0)
+            self._warn_anim.start()
+        else:
+            self._sw = 1.0 if warn else 0.0
+        if moved and live:
+            self._glow = 1.0
+            self._glow_anim.stop()
+            self._glow_anim.setStartValue(1.0)
+            self._glow_anim.setEndValue(0.0)
+            self._glow_anim.start()
+        self.update()
+
+    # ---------------------------------------------------------------- animasyon
+    def _step(self, k):
+        if k is None:                          # animasyon sıfırlanırken gelen geçersiz değer
+            return
+        k = float(k)
+        if self.value is not None:
+            self._sv = self._from[0] + (self._to[0] - self._from[0]) * k
+        if self.target is not None and self._st is not None:
+            self._st = self._from[1] + (self._to[1] - self._from[1]) * k
+        self.update()
+
+    def _warn_step(self, v):
+        if v is not None:
+            self._sw = float(v)
+            self.update()
+
+    def _glow_step(self, v):
+        if v is not None:
+            self._glow = float(v)
+            self.update()
+
+    def shown(self) -> tuple:
+        """Çizilen (animasyonlu) değer ve hedef: testler ve ekran görüntüleri için."""
+        return self._sv, self._st
+
+    def settle(self):
+        """Animasyonları bitirir (ekran görüntüsü / test)."""
+        for a in (self._anim, self._warn_anim, self._glow_anim):
+            a.stop()
+        self._sv, self._st = self.value, self.target
+        self._sw, self._glow = (1.0 if self.warn else 0.0), 0.0
         self.update()
 
     def _x(self, v: float) -> float:
         w = self.width() - 12
         return 6 + w * (max(self.lo, min(self.hi, v)) - self.lo) / (self.hi - self.lo)
+
+    def _fill(self) -> QColor:
+        a, b = QColor(theme.ACCENT), QColor(theme.WARN)
+        k = max(0.0, min(1.0, self._sw))
+        return QColor(int(a.red() + (b.red() - a.red()) * k), int(a.green() + (b.green() - a.green()) * k),
+                      int(a.blue() + (b.blue() - a.blue()) * k))
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -432,20 +526,27 @@ class LimitBar(QWidget):
         p.setBrush(QColor(theme.SUNKEN))
         p.drawRoundedRect(QRectF(6, cy - 3, self.width() - 12, 6), 3, 3)
         x0 = self._x(0.0)
-        if self.value is not None:
-            xv = self._x(self.value)
-            p.setBrush(QColor(theme.WARN if self.warn else theme.ACCENT))
+        fill = self._fill()
+        if self._sv is not None:
+            xv = self._x(self._sv)
+            p.setBrush(fill)
             p.drawRoundedRect(QRectF(min(x0, xv), cy - 3, abs(xv - x0), 6), 3, 3)
         p.setPen(QPen(QColor(theme.TEXT_FAINT), 1))
         p.drawLine(int(x0), int(cy - 5), int(x0), int(cy + 5))
-        if self.target is not None:
-            xt = self._x(self.target)
+        if self._st is not None:
+            xt = self._x(self._st)
             p.setPen(QPen(QColor(theme.OK_LED), 2))
             p.drawLine(int(xt), 1, int(xt), h - 1)
-        if self.value is not None:
-            xv = self._x(self.value)
+        if self._sv is not None:
+            xv = self._x(self._sv)
+            if self._glow > 0.01:
+                halo = QColor(fill)
+                halo.setAlphaF(0.35 * self._glow)
+                p.setPen(Qt.NoPen)
+                p.setBrush(halo)
+                p.drawEllipse(QPointF(xv, cy), 7 + 3 * self._glow, 7 * min(1.0, h / 14.0))
             p.setPen(QPen(QColor(theme.BG), 2))
-            p.setBrush(QColor(theme.WARN if self.warn else theme.TEXT))
+            p.setBrush(QColor(theme.WARN) if self._sw > 0.5 else QColor(theme.TEXT))
             p.drawEllipse(QRectF(xv - 6, cy - 6, 12, 12))
 
 

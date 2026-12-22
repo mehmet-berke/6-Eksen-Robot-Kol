@@ -6,9 +6,11 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (22 Aralık 2026)
 
+**Arayüz animasyonları (HMI v1.12.0, PR'da, Berke'nin onayını bekliyor):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar ("Yapılanlar", 22 Aralık).
+
 **Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.12.0, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -23,6 +25,16 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**22 Aralık 2026: Arayüz animasyonları ve dış bileşen kütüphaneleri (HMI v1.12.0)**
+- [x] Kullanıcı: "barların yüzdelikli kısımları animasyonlu, butonlarda basma hissi, daha canlı bir arayüz; eklentileri kur ve uygula". Eklenen bağımlılıklar: **superqt** (BSD) ve **PySide6-Fluent-Widgets** (QFluentWidgets, **GPLv3**: kaynak açık dağıtımda ücretsiz, kapalı/ticari dağıtımda ücretli lisans gerekir). QtAwesome zaten vardı. **qt-material eklenmedi**: tek satırda bütün stil sayfasını kendi temasıyla değiştiriyor, token teması ve WCAG kontrast testleriyle (`test_design.py`) çakışıyor.
+- [x] Eklem çubukları (`LimitBar`): değer ve hedef çizgisi yeni açıya 140 ms'de kayar, hareket ederken topuzda hale yanar, limit uyarısı rengi yumuşak geçer. Sayısal okuma ve `value` animasyonsuz, gecikmesiz (yalnız çizim akar).
+- [x] Butonlarda basma dalgası (`fx.ripple`): basılan noktadan yayılıp sönen dalga, mevcut parlamanın üstüne. E-STOP, STOP, jog, segment, gezinme ve alarm bandı butonlarına efekt takılmaz; dalga fare olayı almaz, tıklama yutulmaz.
+- [x] Gripper kartının başlığında açıklık halkası (QFluentWidgets `ProgressRing`): yay yeni açıklığa akar, tutarken yeşil, gripper yokken gri.
+- [x] Firmware yükleme: çipe bağlanırken akan bekleme çubuğu, yazarken yüzdeye akarak dolan çubuk ve yanında yüzde; hata/iptal olursa çubuk kırmızı kalır, yeni denemede temizlenir. Yükle düğmesinde dönen ikon (QtAwesome Spin).
+- [x] Onay kutuları yerine kayan anahtar (superqt `QToggleSwitch`): Ayarlar'daki üç seçenek ve 3B kartındaki "Hedefi önizle". Klavye odağında tema halkası çizilir.
+- [x] Renkler tema token'larından (`ui/addons.py`); QFluentWidgets'ın kendi açık/koyu teması kullanılmaz. Kütüphaneler kurulu değilse arayüz çökmez, animasyonsuz yerleşik Qt yedeğine düşer. `run_hmi.bat` artık `requirements.txt` değişince eksik paketleri kendisi kurar. PyInstaller spec iki paketi pakete alır.
+- [x] 20 yeni test (`test_animations.py`): kütüphanelerin gerçekten yüklü olması, çubuğun akması ve gerçek değerin gecikmesizliği, dalganın silinmesi ve güvenlik butonlarında olmaması, tıklamanın yutulmaması, halka, anahtarların onay kutusu API'si, firmware çubuğunun bekleme/dolma/hata durumları.
 
 **22 Aralık 2026: Kontrol kartı PCB v0.3**
 - [x] v0.2'nin yerine geçti. 100 × 100 mm (önce 150 × 100), pinler firmware'e uyduruldu, E-STOP klemensi ve algılaması eklendi. 74AHCT125, VL53L0X soketi ve ek konnektör kaldırıldı (kullanıcı). ERC ve DRC temiz, üretilmedi. Ayrıntı "Kontrol kartı PCB v0.3" bölümünde.
@@ -1043,6 +1055,10 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.12.0 — 22 Aralık 2026**
+- Daha canlı arayüz: eklem çubukları akarak gider, butonlarda basma dalgası, gripper açıklık halkası, firmware yüklemede akan ilerleme çubuğu, onay kutuları yerine kayan anahtarlar.
+- Yeni bağımlılıklar: superqt, PySide6-Fluent-Widgets (GPLv3). `run_hmi.bat` ile açanlarda kendiliğinden kurulur.
 
 **HMI v1.11.6 / fw0.13 — 17 Aralık 2026**
 - Servo pinleri değişti: J4 bilek **GPIO23**, gripper **GPIO32** (kartta GPIO16/22 yok). Bilek ve gripper profilini yeniden yükleyin; kablolar da yeni pinlere.

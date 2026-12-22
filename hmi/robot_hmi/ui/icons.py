@@ -175,6 +175,24 @@ def icon(name: str, color: str | None = None, active: str | None = None, size: i
     return ic
 
 
+SPIN_KEY = "ph.circle-notch"
+
+
+def spin_icon(widget, color: str | None = None) -> QIcon:
+    """Dönen "çalışıyor" ikonu (QtAwesome Spin animasyonu, v1.12). QtAwesome yoksa durağan saat ikonu.
+
+    Animasyon `widget`'ı ~60 Hz yeniden çizer; iş bitince ikon değiştirilince durur.
+    """
+    qta = _qta()
+    col = color or theme.TEXT
+    if qta is not None:
+        try:
+            return qta.icon(SPIN_KEY, color=col, color_disabled=theme.TEXT_FAINT, animation=qta.Spin(widget))
+        except Exception:
+            pass
+    return icon("clock", col)
+
+
 def app_icon() -> QIcon:
     """Uygulama simgesi: koyu zemin üstünde çelik mavisi 3 eklemli kol."""
     ic = QIcon()
