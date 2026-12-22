@@ -5,21 +5,11 @@
 [record] sorun yok
 [events] sorun yok
 [calib] sorun yok
-[settings] 2 sorun
-  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
-  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
-[settings/tool] 2 sorun
-  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
-  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
-[settings/motion] 2 sorun
-  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
-  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
-[settings/system] 2 sorun
-  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
-  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
-[settings/files] 2 sorun
-  - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
-  - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
+[settings] sorun yok
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] sorun yok
+[settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] sorun yok
 [acil durum] sorun yok
