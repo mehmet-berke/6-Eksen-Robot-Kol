@@ -16,9 +16,9 @@ import numpy as np
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QGridLayout, QPushButton, QWidget
 
-from ...grasp import PickObject, PickPlan, pick_preview, plan_pick, summary
-from .. import icons, theme
-from ..widgets import label, set_role
+from ..grasp import PickObject, PickPlan, pick_preview, plan_pick, summary
+from . import icons, theme
+from .widgets import label, set_role
 
 POSE_TOL_DEG = 0.5           # önizlemeden sonra kol bundan fazla oynadıysa yeniden önizleme gerekir
 
