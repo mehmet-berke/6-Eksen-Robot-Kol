@@ -366,15 +366,20 @@ class MainWindow(QMainWindow):
         h.addWidget(self.btn_connect)
         h.addWidget(vsep())
 
+        # Durum hapı ve altında çalışma modu (Manuel / Otomatik): aynı sütun, üst bara genişlik eklemez
+        state_col = QVBoxLayout()
+        state_col.setSpacing(3)
         self.pill = StatePill()
-        h.addWidget(self.pill)
-        # Çalışma modu (Manuel / Otomatik): durum hapının yanında, tıklayınca onaylı geçiş
+        state_col.addWidget(self.pill)
         self.btn_mode = QPushButton(MODE_TEXT[MANUAL])
         self.btn_mode.setObjectName("mode_manual")
         self.btn_mode.setFocusPolicy(Qt.TabFocus)
         self.btn_mode.setAccessibleName("Çalışma modu")
         self.btn_mode.clicked.connect(self._toggle_mode)
-        h.addWidget(self.btn_mode, 0, Qt.AlignVCenter)
+        self.btn_mode.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_mode.setFixedHeight(24)
+        state_col.addWidget(self.btn_mode)
+        h.addLayout(state_col)
         self._mode_key = None
         leds = QVBoxLayout()
         leds.setSpacing(1)
@@ -404,7 +409,7 @@ class MainWindow(QMainWindow):
         self.speed.setSingleStep(5)
         self.speed.setPageStep(10)
         self.speed.setValue(self.store.snapshot().speed_pct)
-        self.speed.setMinimumWidth(170)
+        self.speed.setMinimumWidth(200)
         self.speed.setMaximumWidth(320)
         self.speed.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.speed.setAccessibleName("Hız çarpanı")
@@ -458,7 +463,7 @@ class MainWindow(QMainWindow):
         # Üst barda E-STOP ve STOP hiçbir genişlikte kırpılmamalı: dar pencerede önce
         # marka bloğu, sonra hız çarpanı etiketi küçülür.
         super().resizeEvent(ev)
-        wide = self.width() >= 1460            # mod düğmesi de üst barda: marka bloğu daha erken gizlenir
+        wide = self.width() >= 1320
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
         if hasattr(self, "sim_frame"):

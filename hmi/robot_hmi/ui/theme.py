@@ -219,10 +219,10 @@ QPushButton#catbtn:focus {{ border-color: {ACCENT_HI}; }}
 
 /* Çalışma modu ve simülasyon rozetleri (üst bar) */
 QPushButton#mode_manual {{ background: {WARN_DK}; border: 1px solid {WARN}; color: {WARN_TEXT};
-    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 2px 10px; min-height: 20px; }}
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
 QPushButton#mode_manual:hover {{ border-color: {WARN_TEXT}; }}
 QPushButton#mode_auto {{ background: {ACCENT_DK}; border: 1px solid {ACCENT_HI}; color: {TEXT};
-    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 2px 10px; min-height: 20px; }}
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
 QPushButton#mode_auto:hover {{ border-color: {TEXT}; }}
 QLabel#sim_badge {{ background: {SIM_DK}; color: {SIM_TEXT}; border: 1px solid {SIM}; border-radius: {RADIUS_SM}px;
     padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
