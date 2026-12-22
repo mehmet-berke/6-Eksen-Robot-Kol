@@ -47,8 +47,7 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1824x885
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 2 sorun
@@ -67,8 +66,7 @@
   - sığmıyor: QPushButton#catbtn 'Dosyalar Ayar, program, kayıt klasörleri' 190x56 < 227x56
   - sığmıyor: QPushButton#catbtn 'Hareket ve limitler Yumuşak MoveJ, S-cur' 190x56 < 235x56
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
