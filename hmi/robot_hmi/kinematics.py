@@ -210,6 +210,10 @@ class KinematicModel:
         T = E + l3e * (math.sin(th) * u + math.cos(th) * w) + (late - self.lateral) * np.array([-u[1], u[0], 0.0])
         return FKResult(O, S, E, T, q1, u, math.hypot(T[0], T[1]))
 
+    def tool_axis(self, deg_motor: Sequence[float]) -> np.ndarray:
+        """Takım ekseni (birim, dünyada; flanştan çene uçlarına) anlık bilek açılarıyla. Bileksiz: ön kol."""
+        return self.fk6(list(deg_motor[:3]) + list(self.wrist_deg)).R[:, 2]
+
     def fk6(self, deg6: Sequence[float]) -> FK6:
         """6 eksen ileri kinematik: J1–J3 motor açıları + J4, J5, J6 (°). Bilek kapalıysa J5/J6 yok sayılır."""
         q1, q2, q3 = self.to_model(deg6[:3])

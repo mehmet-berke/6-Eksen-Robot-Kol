@@ -35,6 +35,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Firmware fw0.16: J4 kodu üç servoluk diziye genelleştirildi. `J5`/`J6 a [v]`, `J5OFF`/`J6OFF`, `J5CAL`/`J6CAL`, `JOG 5`/`JOG 6`; telemetriye dört alan. Yeni profil `esp32dev-6eksen` (J4 + J5 + J6 + gripper); `esp32dev-gripper` değişmedi.
 - [x] HMI: MOCK J5/J6 (firmware ile satır satır aynı), Kontrol > Jog kartında J5 ve J6 satırları (cihaz bildirince görünür), J5/J6 hareketinde uç zemin payı denetimi, Ayarlar > Firmware yükleme'de "6 eksen bilek".
 - [x] Testler: `tests/test_wrist.py` (geometri, FK/IK, poz IK, MoveL, çalışma hacmi, kalibrasyon, mesh–kinematik örtüşmesi, firmware simülasyonu, MOCK sözleşmesi, controller). Eski 3R testleri `tests/kin3r.py` ile bileksiz modelde koşar.
+- [x] Nesne al planlayıcısı (`grasp.py`, #48) bilekle tutarlı: J4 artık ucu taşıdığı için J4 ve kol birlikte çözülür (J4 tahmini → IK → yeni J4), hesap modelin planlanan J4'lü kopyasında; plan J5 = J6 = 0° ister. `KinematicModel.tool_axis` takım eksenini verir. J5 ile dikey iniş (`ik_pose` hazır) sonraki adım.
 - Yapılmadı: program adımında J5/J6 (program yalnız J4 adımını biliyor), Ayarlar'da J5/J6 orta darbe kartı (şimdilik firmware varsayılanı 1500 µs, ±90°), J6 için kart v0.3'te başlık yok.
 
 **22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, dal `claude/nesne-al-dijital-ikiz`, birleştirilmedi)**
