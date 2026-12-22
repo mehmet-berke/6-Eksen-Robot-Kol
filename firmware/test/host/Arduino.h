@@ -56,6 +56,7 @@ struct FakeSerial {
     return c;
   }
   void println(const char* s) { sim::emit(std::string(s) + "\n"); }
+  size_t write(const uint8_t* buf, size_t len) { sim::emit(std::string((const char*)buf, len)); return len; }
   int printf(const char* fmt, ...) {
     char buf[256]; va_list ap; va_start(ap, fmt);
     int n = vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);

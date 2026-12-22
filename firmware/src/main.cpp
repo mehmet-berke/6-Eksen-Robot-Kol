@@ -454,7 +454,7 @@ static void reportLast() {
 
 // ---------------- Komutlar ----------------
 static void reply(bool ok, const char* msg = "") {
-  Serial.printf("%s %s\n", ok ? "OK" : "ERR", msg);
+  outPrintf("%s %s\n", ok ? "OK" : "ERR", msg);
 }
 
 static void doMoveJ(float* a, int n) {
@@ -628,7 +628,7 @@ static void handleLine(char* line) {
     reply(true, "CLEAR"); return;
   }
   if (!strcmp(cmd, "STAT")) {
-    Serial.printf("STAT %s homed=%d en=%d speed=%u\n", STATE_NAME[state], homed, motorsEnabled, speedPct);
+    outPrintf("STAT %s homed=%d en=%d speed=%u\n", STATE_NAME[state], homed, motorsEnabled, speedPct);
     return;
   }
   if (!strcmp(cmd, "TLM") && n >= 1) { tlmPeriodMs = (uint32_t)max(0.0f, arg[0]); reply(true, "TLM"); return; }
@@ -725,6 +725,11 @@ static void handleLine(char* line) {
     if (arg[0] < j4Min || arg[0] > j4Max) { reply(false, "SOFT_LIMIT"); return; }
     j4Set(arg[0], n == 2 ? arg[1] : J4_MAX_VEL_DEG_S); reply(true, "J4"); return;
   }
+#if WIFI_ENABLED
+  if (!strcmp(cmd, "WIFISTAT")) { wifiStat(); return; }
+  if (!strcmp(cmd, "WIFISET")) { wifiSet(line); return; }
+  if (!strcmp(cmd, "WIFIAP")) { wifiSetAP(line); return; }
+#endif
   reply(false, "UNKNOWN");
 }
 
@@ -749,12 +754,12 @@ static void readSerial() {
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
-  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u", (unsigned long)now, STATE_NAME[state],
-                stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
-  if (GRIPPER_ENABLED) Serial.printf(",%ld,%c", gripOn ? (long)lroundf(gripPos) : -1L, gripState());
-  else if (J4_ENABLED) Serial.printf(",-1,N");
-  if (J4_ENABLED) Serial.printf(",%.1f,%c", j4On ? j4Pos : 0.0f, j4State());
-  Serial.printf("\n");
+  outPrintf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u", (unsigned long)now, STATE_NAME[state],
+            stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
+  if (GRIPPER_ENABLED) outPrintf(",%ld,%c", gripOn ? (long)lroundf(gripPos) : -1L, gripState());
+  else if (J4_ENABLED) outPrintf(",-1,N");
+  if (J4_ENABLED) outPrintf(",%.1f,%c", j4On ? j4Pos : 0.0f, j4State());
+  outPrintf("\n");
 }
 
 void setup() {
@@ -774,7 +779,7 @@ void setup() {
   for (int i = 0; i < 3; i++) {
     st[i] = engine.stepperConnectToPin(STEP_PIN[i]);
     if (!st[i]) {                                                        // sürücüler kapalı kalır
-      for (;;) { Serial.printf("ALARM STEPPER_INIT J%d\n", i + 1); delay(1000); }
+      for (;;) { outPrintf("ALARM STEPPER_INIT J%d\n", i + 1); delay(1000); }
     }
     st[i]->setDirectionPin(DIR_PIN[i], !DIR_INVERT[i]);
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
@@ -794,7 +799,11 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.15" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+#if WIFI_ENABLED
+  wifiSetup(nvs);
+#endif
+
+  outPrintln("BOOT robot-kol fw0.15" BOOT_TAG GRIP_TAG J4_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -827,4 +836,8 @@ void loop() {
   moveService(now);
   poseService(now);
   telemetry(now);
+#if WIFI_ENABLED
+  wifiLoop();
+  wsHeartbeatService(now);
+#endif
 }

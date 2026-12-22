@@ -12,6 +12,7 @@
 #include <Preferences.h>
 #include "wifi_config.h"
 #include "config.h"
+#include "output.h"
 
 WebSocketsServer wsServer(WS_PORT);
 WebServer httpServer(HTTP_PORT);
@@ -29,6 +30,7 @@ static char staSSID[33] = "";
 static char staPass[65] = "";
 static char apPass[65] = WIFI_AP_PASS;
 static bool wifiConnected = false;
+static Preferences* wifiNvs = nullptr;
 
 // Seri bağlantı kontrolü: seri tarafta HB geliyorsa seri aktif kontrolcüdür
 extern bool hbSeen;
@@ -154,6 +156,7 @@ static bool handleFileRead(String path) {
   String gzPath = path + ".gz";
   if (LittleFS.exists(gzPath)) {
     File f = LittleFS.open(gzPath, "r");
+    httpServer.sendHeader("Content-Encoding", "gzip");
     httpServer.streamFile(f, getMimeType(path));
     f.close();
     return true;
@@ -199,6 +202,7 @@ static void wifiStartSTA() {
 }
 
 void wifiSetup(Preferences& nvs) {
+  wifiNvs = &nvs;
   wifiLoadConfig(nvs);
 
   if (wifiMode == 1 && staSSID[0]) wifiStartSTA();
@@ -248,32 +252,71 @@ void wifiLoop() {
 }
 
 // WIFISTAT komutu: mod, IP, SSID, bağlı istemci sayısı
-void wifiStat(void (*outFn)(const char* fmt, ...)) {
+void wifiStat() {
   if (wifiMode == 0) {
-    outFn("WIFISTAT AP %s %s clients=%d\n",
-          WIFI_AP_SSID, WiFi.softAPIP().toString().c_str(),
-          WiFi.softAPgetStationNum());
+    outPrintf("WIFISTAT AP %s %s clients=%d\n",
+              WIFI_AP_SSID, WiFi.softAPIP().toString().c_str(),
+              WiFi.softAPgetStationNum());
   } else {
-    outFn("WIFISTAT STA %s %s rssi=%d\n",
-          WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
-          WiFi.RSSI());
+    outPrintf("WIFISTAT STA %s %s rssi=%d\n",
+              WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
+              WiFi.RSSI());
   }
 }
 
-// WIFISET komutu: NVS'e kaydet, yeniden başlat
-void wifiSet(Preferences& nvs, uint8_t mode, const char* ssid, const char* pass) {
-  nvs.putUChar(NVS_WIFI_MODE, mode);
+// WIFISET <mode> [ssid] [pass] — mod: 0=AP, 1=STA
+void wifiSet(char* line) {
+  if (!wifiNvs) { outPrintf("ERR NVS\n"); return; }
+  char* p = line;
+  while (*p && *p != ' ') p++;
+  while (*p == ' ') p++;
+  int mode = atoi(p);
   if (mode == 1) {
-    nvs.putString(NVS_STA_SSID, ssid);
-    nvs.putString(NVS_STA_PASS, pass);
+    while (*p && *p != ' ') p++;
+    while (*p == ' ') p++;
+    char* ssid = p;
+    while (*p && *p != ' ') p++;
+    if (*p) { *p = 0; p++; }
+    while (*p == ' ') p++;
+    char* pass = p;
+    char* end = pass + strlen(pass) - 1;
+    while (end > pass && (*end == '\r' || *end == '\n' || *end == ' ')) *end-- = 0;
+    if (!ssid[0] || !pass[0]) { outPrintf("ERR ARGS\n"); return; }
+    wifiNvs->putUChar(NVS_WIFI_MODE, 1);
+    wifiNvs->putString(NVS_STA_SSID, ssid);
+    wifiNvs->putString(NVS_STA_PASS, pass);
+  } else {
+    wifiNvs->putUChar(NVS_WIFI_MODE, 0);
   }
+  outPrintf("OK WIFISET\n");
   ESP.restart();
 }
 
-// WIFIAP komutu: AP şifresini değiştir
-void wifiSetAP(Preferences& nvs, const char* pass) {
-  nvs.putString(NVS_AP_PASS, pass);
+// WIFIAP <password> — AP şifresini değiştir
+void wifiSetAP(char* line) {
+  if (!wifiNvs) { outPrintf("ERR NVS\n"); return; }
+  char* p = line;
+  while (*p && *p != ' ') p++;
+  while (*p == ' ') p++;
+  char* pass = p;
+  char* end = pass + strlen(pass) - 1;
+  while (end > pass && (*end == '\r' || *end == '\n' || *end == ' ')) *end-- = 0;
+  if (strlen(pass) < 8) { outPrintf("ERR PASS_SHORT\n"); return; }
+  wifiNvs->putString(NVS_AP_PASS, pass);
+  outPrintf("OK WIFIAP\n");
   ESP.restart();
+}
+
+// WebSocket istemci heartbeat kontrolü
+void wsHeartbeatService(uint32_t now) {
+  for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) {
+    if (!wsHbSeen[i]) continue;
+    if ((int32_t)(now - wsLastHb[i]) > HB_TIMEOUT_MS) {
+      wsHbSeen[i] = false;
+      if (wsActiveClient == i) wsActiveClient = -1;
+      wsServer.disconnect(i);
+    }
+  }
 }
 
 #endif // WIFI_ENABLED

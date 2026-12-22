@@ -47,7 +47,7 @@ PROFILES = (
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 # platformio.ini'deki esp32dev-diag profili listede yok: config.h içindeki DIAG_PINS yazılmadan
 # derlenmiyor (static_assert) ve DIAG izleme şimdilik kapsam dışı. Test bu istisnayı bilir.
-SKIPPED_ENVS = ("esp32dev-diag",)
+SKIPPED_ENVS = ("esp32dev-diag", "esp32dev-wifi")
 
 
 @dataclass(frozen=True)

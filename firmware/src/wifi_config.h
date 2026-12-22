@@ -20,12 +20,18 @@
 #endif
 
 // WebSocket portu
-constexpr uint16_t WS_PORT = 81;
+#define WIFI_WS_PORT 81
+constexpr uint16_t WS_PORT = WIFI_WS_PORT;
 
 // Web sunucu portu (LittleFS)
-constexpr uint16_t HTTP_PORT = 80;
+#define WIFI_HTTP_PORT 80
+constexpr uint16_t HTTP_PORT = WIFI_HTTP_PORT;
 
-// WebSocket heartbeat: istemciden gelen HB için aynı firmware timeout kullanılır (HB_TIMEOUT_MS)
+// mDNS adı (uyumlu isim)
+#define WIFI_MDNS_HOST MDNS_HOSTNAME
+
+// WebSocket heartbeat timeout (ms)
+#define HB_TIMEOUT_MS 1500
 
 // Tek kontrolcü kuralı: aynı anda yalnız bir istemci (seri VEYA WS) komut gönderebilir.
 // İkinci istemci izleyici olur: telemetri alır, yalnızca ESTOP gönderebilir.
