@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEasingCurve, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTableWidget,
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLin
 
 from ... import faults
 from ...report import build_report, save_report
-from .. import icons, theme
+from .. import icons, motion, theme
 from ..widgets import Card, badge, label
 from .base import Ctx, Page
 
@@ -103,7 +103,43 @@ class EventsPage(Page):
             self.ctx.notify("error", f"Rapor yazılamadı: {exc}")
             return ""
         self.ctx.notify("ok", f"Rapor kaydedildi: {os.path.basename(path)} (reports klasörü)")
+        motion.play_tick_icon(self.b_report, theme.OK_LED, restore=icons.icon("file", theme.TEXT_DIM))
         return path
+
+    def _animate_new(self, n: int):
+        """Yeni olay satırları üstten açılarak (yükseklik 0 → tam) girer ve 1 sn vurgulu kalır (v1.13)."""
+        h = self.table.verticalHeader().defaultSectionSize()
+        for r in range(n):
+            self.table.setRowHeight(r, 0)
+
+        def grow(k, n=n):
+            for r in range(min(n, self.table.rowCount())):
+                self.table.setRowHeight(r, max(1, int(h * k)))
+                bg = QColor(theme.ACCENT)
+                bg.setAlphaF(0.30 * (1.0 - k) + 0.0)
+                for c in range(3):
+                    it = self.table.item(r, c)
+                    if it is not None:
+                        it.setBackground(bg)
+
+        def fade(k, n=n):
+            for r in range(min(n, self.table.rowCount())):
+                bg = QColor(theme.ACCENT)
+                bg.setAlphaF(0.30 * (1.0 - k))
+                for c in range(3):
+                    it = self.table.item(r, c)
+                    if it is not None:
+                        it.setBackground(bg)
+
+        old = getattr(self, "_row_anim", None)
+        if old is not None:
+            old.stop()
+        a = motion.anim(self, 200, lambda k: grow(k) if k < 1.0 else grow(1.0))
+        f = motion.anim(self, 1000, fade, ease=QEasingCurve.InQuad)
+        a.finished.connect(f.start)
+        self._row_anim = a
+        self._row_fade = f
+        a.start()
 
     def _send(self):
         txt = self.cmd.text().strip()
@@ -121,6 +157,7 @@ class EventsPage(Page):
         hist = self.ctx.events.history()
         if len(hist) != self._ev_seen or (hist and self.table.rowCount() and
                                           self.table.item(0, 2).text() != hist[-1].text):
+            fresh = max(0, len(hist) - self._ev_seen)
             self._ev_seen = len(hist)
             self.table.setRowCount(len(hist))
             for r, ev in enumerate(reversed(hist)):
@@ -133,6 +170,8 @@ class EventsPage(Page):
                     elif c == 1:
                         it.setForeground(QColor(col))
                     self.table.setItem(r, c, it)
+            if fresh:
+                self._animate_new(min(fresh, 5))
         key = tuple((a.code, a.text) for a in s.alarms)
         if key != self._alarm_key:
             self._alarm_key = key

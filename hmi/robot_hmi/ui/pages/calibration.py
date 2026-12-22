@@ -21,7 +21,7 @@ from ...calibration import (FIT_PARAMS, LIMIT_MARGIN_DEG, CalibrationResult, Sam
 from ...config import GEAR_RATIO, JOINTS, data_dir
 from ...kinematics import atomic_write_text, save_model
 from ...report import build_report, save_report
-from .. import icons, theme
+from .. import addons, fx, icons, motion, theme
 from ..widgets import Card, label
 from .base import Ctx, Page
 
@@ -81,6 +81,12 @@ class CalibrationPage(Page):
         self.root.addLayout(body, 1)
 
         nav = QHBoxLayout()
+        # adımlar arası akan ilerleme çubuğu (v1.13)
+        self.step_bar = addons.ProgressBar()
+        self.step_bar.setRange(0, 100)
+        self.step_bar.setFixedWidth(160)
+        self.step_bar.setAccessibleName("Kalibrasyon ilerlemesi")
+        nav.addWidget(self.step_bar, 0, Qt.AlignVCenter)
         self.hint = label("", "faint", wrap=True)
         self.b_prev = QPushButton("← Geri")
         self.b_prev.setToolTip("Önceki adım")
@@ -364,7 +370,16 @@ class CalibrationPage(Page):
         row.addWidget(b_apply)
         c.body.addLayout(row)
         self.fit_out = label("En az 2 nokta gerekir (4 parametre için 6–10 nokta önerilir).", "dim", wrap=True)
-        c.body.addWidget(self.fit_out)
+        # sonuç halkası (v1.13): hatanın ne kadar azaldığını akarak gösterir; iyileşme yoksa turuncu
+        self.fit_ring = addons.ProgressRing(size=28, stroke=4)
+        self.fit_ring.setRange(0, 100)
+        self.fit_ring.setToolTip("Hata ne kadar azaldı (RMS)")
+        self.fit_ring.setAccessibleName("Uyum iyileşmesi")
+        self.fit_ring.hide()
+        fr = QHBoxLayout()
+        fr.addWidget(self.fit_ring, 0, Qt.AlignTop)
+        fr.addWidget(self.fit_out, 1)
+        c.body.addLayout(fr)
         v.addWidget(c)
         v.addStretch(1)
         return w
@@ -409,6 +424,12 @@ class CalibrationPage(Page):
         changes = ", ".join(f"{p}: {getattr(before, p):.1f} → {getattr(fit.model, p):.1f} mm"
                             for p in fit.params)
         self.fit_out.setText(f"{fit.note}; en büyük nokta hatası {fit.after_max:.2f} mm.\n{changes}")
+        gain = 0.0 if fit.before_rms <= 1e-9 else max(0.0, 1.0 - fit.after_rms / fit.before_rms)
+        self.fit_ring.show()
+        self.fit_ring.setPaused(not fit.improved)              # iyileşme yoksa turuncu
+        self.fit_ring.setValue(0)
+        self.fit_ring.setValue(int(round(100 * gain)))
+        self.fit_ring.setToolTip(f"RMS hata {fit.before_rms:.2f} → {fit.after_rms:.2f} mm (%{100 * gain:.0f} azaldı)")
         self.ctx.notify("ok" if fit.improved else "warn", fit.note)
 
     def _fit_apply(self):
@@ -544,7 +565,12 @@ class CalibrationPage(Page):
     def _goto(self, i: int):
         if i < 0:
             return
+        changed = self.stack.currentIndex() != i
         self.stack.setCurrentIndex(i)
+        if hasattr(self, "step_bar"):
+            self.step_bar.setValue(int(round(100 * (i + 1) / len(STEPS))))
+        if changed:
+            fx.slide_in(self.stack.currentWidget())
         self.b_prev.setEnabled(i > 0)
         self.b_next.setEnabled(i < len(STEPS) - 1)
         if i == len(STEPS) - 1:

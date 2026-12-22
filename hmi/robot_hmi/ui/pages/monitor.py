@@ -5,11 +5,12 @@ import os
 import time
 
 import pyqtgraph as pg
+from PySide6.QtCore import QEasingCurve
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QPushButton
 
 from ...config import JOINTS, data_dir
-from .. import icons, theme
+from .. import icons, motion, theme
 from ..widgets import Card, label, set_css, set_role
 from .base import Ctx, Page
 
@@ -77,12 +78,26 @@ class MonitorPage(Page):
         self.b_open.setToolTip(f"{self._dir()}" if hasattr(os, "startfile")
                                else "Klasör açma yalnızca Windows'ta çalışır")
         self.rec_lbl = label("Kayıt kapalı. Telemetri 50 Hz olarak CSV'ye yazılır (ayrı thread).", "faint", wrap=True)
+        # kayıt sürerken yanıp sönen kırmızı nokta ve geçen süre (v1.13)
+        self.rec_dot = motion.PulseDot(10, theme.IDLE_LED)
+        self.rec_time = label("", "readout_sm")
+        self.rec_time.setMinimumWidth(56)
+        self._rec_blink = motion.anim(self, 1000, self._blink, ease=QEasingCurve.InOutSine, loops=-1)
+        self._rec_blink.setKeyValueAt(0.5, 1.0)
+        self._rec_blink.setEndValue(0.0)
+        self._rec_t0 = None
         rl.addWidget(self.b_rec, 0, 0)
         rl.addWidget(self.b_open, 0, 1)
-        rl.addWidget(self.rec_lbl, 0, 2)
-        rl.setColumnStretch(2, 1)
+        rl.addWidget(self.rec_dot, 0, 2)
+        rl.addWidget(self.rec_time, 0, 3)
+        rl.addWidget(self.rec_lbl, 0, 4)
+        rl.setColumnStretch(4, 1)
         rec.body.addLayout(rl)
         self.root.addWidget(rec)
+
+    def _blink(self, k: float):
+        self.rec_dot.set_color(motion.mix(theme.ALARM_DK, theme.ALARM, k))
+        self.rec_dot.update()
 
     def _open_dir(self):
         if hasattr(os, "startfile"):
@@ -124,8 +139,18 @@ class MonitorPage(Page):
         r = self.ctx.ctl.recorder
         self.b_rec.setText("Kaydı durdur" if r.active else "Kaydı başlat")
         if r.active:
+            if self._rec_t0 is None:
+                self._rec_t0 = time.monotonic()
+                self._rec_blink.start()
+            secs = int(time.monotonic() - self._rec_t0)
+            self.rec_time.setText(f"{secs // 60:02d}:{secs % 60:02d}")
             self.rec_lbl.setText(f"● Kaydediliyor: {os.path.basename(r.path)} · {r.rows} satır"
                                  + (f" · {r.dropped} düştü" if r.dropped else ""))
             set_role(self.rec_lbl, "alarmtext")
         else:
             set_role(self.rec_lbl, "faint")
+            if self._rec_t0 is not None:
+                self._rec_t0 = None
+                self._rec_blink.stop()
+                self.rec_dot.set_color(theme.IDLE_LED)
+                self.rec_time.setText("")

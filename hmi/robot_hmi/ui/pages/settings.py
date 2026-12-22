@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
@@ -17,7 +17,7 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
-from .. import addons, icons, theme
+from .. import addons, icons, motion, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
@@ -175,6 +175,8 @@ class SettingsPage(Page):
         k.body.addLayout(row)
         self.kin_card = k
         self.b_save, self.b_rev = b_save, b_rev
+        # kaydedilmemiş değişiklik varken Kaydet düğmesinin kenarı yavaşça nabız atar (v1.13)
+        self.save_glow = motion.BorderGlow(b_save, theme.ACCENT_HI, radius=theme.RADIUS_MD)
         self._kin_loading = False
         self._kin_dirty = False
         for wdg in list(self.f.values()) + self.off:
@@ -270,6 +272,12 @@ class SettingsPage(Page):
         up.body.addWidget(self.chk_exit)
         self.lbl_update = label("—", "faint", wrap=True)
         up.body.addWidget(self.lbl_update)
+        # indirme ilerlemesi (v1.13): yalnız indirirken görünür, yüzdeye akarak dolar
+        self.update_bar = addons.ProgressBar()
+        self.update_bar.setRange(0, 100)
+        self.update_bar.setAccessibleName("Güncelleme indirme ilerlemesi")
+        self.update_bar.hide()
+        up.body.addWidget(self.update_bar)
         ru = QHBoxLayout()
         b_check = QPushButton("Şimdi kontrol et")
         b_check.clicked.connect(self._check_now)
@@ -429,6 +437,13 @@ class SettingsPage(Page):
     def update_status(self, text: str):
         self.lbl_update.setText(text)
 
+    def update_progress(self, pct: int):
+        """UpdateService.progress: indirme yüzdesi. %100'de kısa süre dolu kalır, sonra gizlenir."""
+        self.update_bar.show()
+        self.update_bar.setValue(int(pct))
+        if pct >= 100:
+            QTimer.singleShot(1200, self.update_bar.hide)
+
     def _channel_changed(self, idx: int):
         w = self.ctx.window
         if hasattr(w, "set_update_channel"):
@@ -518,11 +533,14 @@ class SettingsPage(Page):
             return
         self._kin_dirty = True
         self.kin_card.set_title_suffix("· kaydedilmedi")
+        self.save_glow.pulse()
         set_role(self.b_save, "primary")
 
     def _clear_kin_dirty(self):
         self._kin_dirty = False
         self.kin_card.set_title_suffix("")
+        if hasattr(self, "save_glow"):
+            self.save_glow.stop()
 
     @property
     def kin_dirty(self) -> bool:

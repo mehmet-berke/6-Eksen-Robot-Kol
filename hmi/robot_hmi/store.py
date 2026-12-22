@@ -92,10 +92,16 @@ class RingBuffer:
         self._cap = capacity
         self._n = 0
         self._head = 0
+        self._total = 0                     # bugüne dek gelen örnek sayısı (azalmaz; arayüz nabzı için)
         self._lock = threading.Lock()
+
+    @property
+    def total(self) -> int:
+        return self._total
 
     def append(self, t: float, values) -> None:
         with self._lock:
+            self._total += 1
             self._buf[self._head, 0] = t
             self._buf[self._head, 1:] = values
             self._head = (self._head + 1) % self._cap

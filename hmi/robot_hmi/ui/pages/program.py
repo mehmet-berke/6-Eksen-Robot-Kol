@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import copy
 import os
+import time
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEasingCurve, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
@@ -15,7 +16,7 @@ from ...config import BLEND_MAX_FRAC, J4_MAX_DEG, J4_MIN_DEG, JOINTS, data_dir
 from ...program import MOVE_TYPES, BLEND_MAX, EditHistory, Program, Step
 from ...collision import program_preview
 from ...workspace import check_program, program_duration
-from .. import icons, theme
+from .. import addons, icons, motion, theme
 from ..fit import ColumnFit
 from ..viewer3d import Viewer3D
 from ..widgets import Card, empty_state, label, set_role
@@ -64,6 +65,8 @@ class ProgramPage(Page):
                                  ("Farklı kaydet…", "copy", self.save_as, "Ctrl+Shift+S")):
             b = _btn(text, ic, tip=f"{text}  ({sc})")
             b.clicked.connect(fn)
+            if ic == "save":
+                self.b_save = b
             h.addWidget(b)
             QShortcut(QKeySequence(sc), self, activated=fn)
 
@@ -166,6 +169,13 @@ class ProgramPage(Page):
         run.body.addLayout(r2)
         self.run_status = label("Hazır değil", "dim", wrap=True)
         run.add_header_widget(self.run_status)      # durum başlık satırında: kart bir satır kısalır
+        # toplam ilerleme halkası (yalnız program çalışırken)
+        self.run_ring = addons.ProgressRing(size=20, stroke=3)
+        self.run_ring.setRange(0, 100)
+        self.run_ring.setToolTip("Programın tamamlanan kısmı")
+        self.run_ring.setAccessibleName("Program ilerlemesi")
+        self.run_ring.hide()
+        run.add_header_widget(self.run_ring)
         rl.addWidget(run)
         rl.addWidget(left, 1)
 
@@ -315,6 +325,18 @@ class ProgramPage(Page):
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=False)
         self.viewer.setMinimumHeight(130)
         pv.body.addWidget(self.viewer, 1)
+        # çalışırken adım şeridi: biten adımlar dolu, çalışan adım dolarak ilerler (v1.13)
+        self.strip = motion.StepStrip()
+        self.strip.hide()
+        pv.body.addWidget(self.strip)
+        self._step_mark = None              # (adım indeksi, başlangıç zamanı, başlangıç açıları, gripper, j4)
+        self.check_marks = {}
+        # çalışan satırın zemini nabız gibi atar
+        self._row_k = 0.0
+        self._row_pulse = motion.anim(self, 1200, self._row_step, ease=QEasingCurve.InOutSine, loops=-1)
+        self._row_pulse.setKeyValueAt(0.5, 1.0)
+        self._row_pulse.setEndValue(0.0)
+        self._row_idx = -1
         lw = QWidget()
         lw.setObjectName("page")
         self.left_col = QVBoxLayout(lw)
@@ -434,6 +456,8 @@ class ProgramPage(Page):
             return False
         self.history.mark_clean()
         self.ctx.notify("ok", f"Kaydedildi: {os.path.basename(self.path)}")
+        if hasattr(self, "b_save"):                               # Kaydet ikonunda tik çizilir (v1.13)
+            motion.play_tick_icon(self.b_save, theme.OK_LED, restore=icons.icon("save", theme.TEXT_DIM))
         return True
 
     def save_as(self) -> bool:
@@ -578,6 +602,7 @@ class ProgramPage(Page):
 
     def _refresh_table(self, select: int = -1):
         st = self.program.steps
+        self.check_marks = {}                  # program değişti: eski denetim işaretleri geçersiz
         self.table.blockSignals(True)
         self.table.setRowCount(len(st))
         for r, s in enumerate(st):
@@ -682,6 +707,7 @@ class ProgramPage(Page):
         start = list(s.angles) if (s.connected and s.homed) else list(m.home)
         issues = check_program(m, self.program.steps, start, s.speed_pct)
         dur = program_duration(m, self.program.steps, start, s.speed_pct)
+        self._mark_check(issues)
         head = f"{len(self.program.steps)} adım, hız %{s.speed_pct} ile ~{dur:.1f} sn"
         if not issues:
             self.ctx.notify("ok", f"Program denetimi temiz: {head}")
@@ -693,6 +719,61 @@ class ProgramPage(Page):
                             f"Denetim: {n_err} hata, {len(issues) - n_err} uyarı ({head}) — ayrıntı Olaylar sayfasında")
         if not (s.connected and s.homed):
             self.ctx.notify("info", "Denetim home pozundan başlatıldı (kol bağlı/referanslı değil)")
+
+    def _mark_check(self, issues):
+        """Denetim sonucu satırlara sırayla işlenir: tik (temiz), ünlem (uyarı), çarpı (hata)."""
+        worst = {}
+        for it in issues:
+            if worst.get(it.index) != "error":
+                worst[it.index] = it.level
+        self.check_marks = {}
+        for row in range(self.table.rowCount()):
+            lvl = worst.get(row, "ok")
+            self.check_marks[row] = lvl
+            QTimer.singleShot(70 * row, lambda r=row, lv=lvl: self._set_check_icon(r, lv))
+
+    def _set_check_icon(self, row: int, level: str):
+        it = self.table.item(row, 0) if row < self.table.rowCount() else None
+        if it is None or self.check_marks.get(row) != level:
+            return
+        name, col = {"ok": ("check", theme.OK_LED), "warn": ("warning", theme.WARN)}.get(
+            level, ("cross", theme.ALARM_HI))
+        it.setIcon(icons.icon(name, col, size=14))
+
+    def _row_step(self, k: float):
+        self._row_k = k
+        row = self._row_idx
+        if not (0 <= row < self.table.rowCount()):
+            return
+        bg = motion.mix(theme.ACCENT_DK, theme.ACCENT, 0.15 + 0.35 * k)
+        for c in range(4):
+            it = self.table.item(row, c)
+            if it is not None:
+                it.setBackground(bg)
+
+    def step_fraction(self, s, state: str, idx: int) -> float:
+        """Çalışan adımın ne kadarı bitti (0..1): hareket adımında eklem farkı, beklemede süre."""
+        steps = self.program.steps
+        if state == "IDLE" or not (0 <= idx < len(steps)):
+            self._step_mark = None
+            return 0.0
+        st = steps[idx]
+        if self._step_mark is None or self._step_mark[0] != idx:
+            self._step_mark = (idx, time.monotonic(), list(s.angles), s.gripper, s.j4)
+        _, t0, a0, g0, j0 = self._step_mark
+        if st.type in ("MOVE_J", "MOVE_L") and st.angles:
+            d0 = max(abs(a - b) for a, b in zip(a0, st.angles))
+            d = max(abs(a - b) for a, b in zip(s.angles, st.angles))
+            return 1.0 if d0 < 1e-6 else max(0.0, min(1.0, 1.0 - d / d0))
+        if st.type == "WAIT":
+            return 1.0 if st.seconds <= 0 else min(1.0, (time.monotonic() - t0) / st.seconds)
+        if st.type == "GRIPPER" and g0 is not None and s.gripper is not None:
+            d0 = abs(g0 - st.grip)
+            return 1.0 if d0 < 0.5 else max(0.0, min(1.0, 1.0 - abs(s.gripper - st.grip) / d0))
+        if st.type == "J4" and j0 is not None and s.j4 is not None:
+            d0 = abs(j0 - st.j4)
+            return 1.0 if d0 < 0.5 else max(0.0, min(1.0, 1.0 - abs(s.j4 - st.j4) / d0))
+        return min(1.0, (time.monotonic() - t0) / 1.5)
 
     def _preview(self):
         """Kuru koşu: programı planla, yolu şerit olarak göster ve 3B ikizde oynat."""
@@ -776,6 +857,28 @@ class ProgramPage(Page):
         set_role(self.b_apply, "primary" if self._ed_dirty else "")
         self.b_goto.setEnabled(not active and can_move)
         self.mode.setEnabled(not active)
+
+        # adım şeridi, toplam halka ve çalışan satırın nabzı (v1.13)
+        n_steps = len(self.program.steps)
+        if active and n_steps:
+            frac = self.step_fraction(s, state, idx)
+            self.strip.set_progress(n_steps, idx, frac, paused=state == "PAUSED")
+            self.strip.show()
+            self.run_ring.show()
+            self.run_ring.setValue(int(round(100 * self.strip.total())))
+            self.run_ring.setPaused(state == "PAUSED")
+        else:
+            self.step_fraction(s, "IDLE", -1)
+            self.strip.hide()
+            self.run_ring.hide()
+        if state == "RUNNING":
+            self._row_idx = idx
+            if self._row_pulse.state() != QVariantAnimation.Running:
+                self._row_pulse.start()
+        elif self._row_pulse.state() == QVariantAnimation.Running:
+            self._row_pulse.stop()
+            self._row_idx = -1
+            self._last_run_key = None               # satır zeminleri aşağıda yeniden kurulsun
 
         key = (state, idx, cycles)
         if key != self._last_run_key:

@@ -69,6 +69,8 @@ AMBIENT = 0.38
 # "Ön" masadaki robotun kullanıcıya bakan yüzü: J2 omzunun delikli kapağı (eklem mili -Y ucu) ekrana bakar,
 # +X sağda. "Yan" sağdan (+X), "Üst" yukarıdan (ön ekranın altında). Yalnız kamera; kinematik ve eksenler aynı.
 VIEWS = {"3B": (-55.0, 18.0), "Ön": (-90.0, 4.0), "Yan": (0.0, 4.0), "Üst": (-90.0, 85.0)}
+VIEW_TWEEN_S = 0.38             # görünüm düğmesiyle kamera kayarak döner (v1.13)
+TRAIL_S = 2.0                   # uç izi: son 2 saniyelik yol, yaşlandıkça söner
 
 
 class Viewer3D(QWidget):
@@ -93,6 +95,7 @@ class Viewer3D(QWidget):
         self._homed = False
         self._dirty = True
         self.az, self.el = VIEWS["3B"]
+        self._cam = None                                   # kamera geçişi (görünüm düğmesi)
         self.dist = 1250.0
         self.center = np.array([0.0, 0.0, 250.0])
         self._last = None
@@ -118,7 +121,7 @@ class Viewer3D(QWidget):
                 b.setObjectName("viewbtn")
                 b.setFocusPolicy(Qt.NoFocus)
                 b.setCursor(Qt.PointingHandCursor)
-                b.clicked.connect(lambda _=False, n=name: self.set_view(n))
+                b.clicked.connect(lambda _=False, n=name: self.set_view(n, animate=True))
                 lay.addWidget(b)
             self.b_ws = QToolButton()
             self.b_ws.setText("Hacim")
@@ -258,10 +261,33 @@ class Viewer3D(QWidget):
         self._trail.clear()
         self._dirty = True
 
-    def set_view(self, name: str):
-        self.az, self.el = VIEWS[name]
-        self.dist = 1250.0
-        self.center = np.array([0.0, 0.0, 250.0])
+    def set_view(self, name: str, animate: bool = False):
+        az, el = VIEWS[name]
+        goal = (az, el, 1250.0, np.array([0.0, 0.0, 250.0]))
+        if animate and self.isVisible() and self._timer.isActive():
+            # açı farkı en kısa yoldan: -170°'den 170°'ye 20° döner, 340° değil
+            daz = (az - self.az + 180.0) % 360.0 - 180.0
+            self._cam = (time.monotonic(), (self.az, self.el, self.dist, self.center.copy()),
+                         (self.az + daz, el, goal[2], goal[3]))
+            return
+        self._cam = None
+        self.az, self.el, self.dist, self.center = az, el, goal[2], goal[3]
+        self._dirty = True
+
+    @property
+    def view_animating(self) -> bool:
+        return self._cam is not None
+
+    def _tick_camera(self):
+        t0, (az0, el0, d0, c0), (az1, el1, d1, c1) = self._cam
+        k = min(1.0, (time.monotonic() - t0) / VIEW_TWEEN_S)
+        e = 1.0 - (1.0 - k) ** 3                       # OutCubic
+        self.az = (az0 + (az1 - az0) * e) % 360.0 if k < 1.0 else az1
+        self.el = el0 + (el1 - el0) * e
+        self.dist = d0 + (d1 - d0) * e
+        self.center = c0 + (c1 - c0) * e
+        if k >= 1.0:
+            self._cam = None
         self._dirty = True
 
     def reset_view(self):
@@ -278,6 +304,14 @@ class Viewer3D(QWidget):
 
     # ---- animasyon ----
     def _tick(self):
+        if self._cam is not None:
+            self._tick_camera()
+        if self._trail:
+            now = time.monotonic()
+            n_old = sum(1 for p in self._trail if now - p[3] > TRAIL_S)
+            if n_old:
+                del self._trail[:n_old]
+            self._dirty = True                              # iz söner: her karede yeniden çiz
         if self._preview is not None:
             self._tick_preview()
             return
@@ -291,9 +325,12 @@ class Viewer3D(QWidget):
         if self._dirty:
             if self._connected:
                 t = self.model.fk(self._disp).tcp
-                if not self._trail or np.linalg.norm(t - self._trail[-1]) > 2.0:
-                    self._trail.append(t)
-                    if len(self._trail) > 160:
+                # yalnız uç gerçekten kımıldayınca nokta eklenir (iz sönünce duran uca yeniden nokta konmaz)
+                last = getattr(self, "_trail_last", None)
+                if last is None or np.linalg.norm(t - last) > 2.0:
+                    self._trail_last = t
+                    self._trail.append(np.append(t, time.monotonic()))     # x, y, z, zaman
+                    if len(self._trail) > 240:
                         self._trail.pop(0)
             self._dirty = False
             self._request()
@@ -687,16 +724,28 @@ class Viewer3D(QWidget):
         qp.drawPath(path)
 
     def _draw_trail(self, qp):
+        """Ucun son TRAIL_S saniyelik yolu: yeni kısım parlak ve kalın, eski kısım incelip söner."""
         if len(self._trail) < 2:
             return
-        scr, cz = self._project(np.array(self._trail))
+        arr = np.array(self._trail)
+        scr, cz = self._project(arr[:, :3])
+        age = np.clip((time.monotonic() - arr[:, 3]) / TRAIL_S, 0.0, 1.0)
         n = len(scr)
         for k in range(n - 1):
             if cz[k] > 1 and cz[k + 1] > 1:
+                life = 1.0 - float(age[k + 1])
+                if life <= 0.0:
+                    continue
                 c = QColor(theme.ACCENT)
-                c.setAlpha(int(40 + 200 * k / n))
-                qp.setPen(QPen(c, 2))
+                c.setAlpha(int(230 * life))
+                qp.setPen(QPen(c, 1.0 + 2.2 * life, Qt.SolidLine, Qt.RoundCap))
                 qp.drawLine(QPointF(*scr[k]), QPointF(*scr[k + 1]))
+        if cz[-1] > 1 and age[-1] < 0.5:
+            head = QColor(theme.ACCENT_HI)
+            head.setAlphaF(0.5 * (1.0 - float(age[-1]) * 2))
+            qp.setPen(Qt.NoPen)
+            qp.setBrush(head)
+            qp.drawEllipse(QPointF(*scr[-1]), 6.0, 6.0)
 
     def _draw_triad(self, qp, fk):
         T = fk.tcp

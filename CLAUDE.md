@@ -6,11 +6,11 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (22 Aralık 2026)
 
-**Arayüz animasyonları (HMI v1.12.0, PR'da, Berke'nin onayını bekliyor):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar ("Yapılanlar", 22 Aralık).
+**Arayüz animasyonları (HMI v1.12.0 ve v1.13.0):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar (v1.12). v1.13'te 30 hareketli öğe daha (nabızlar, bildirimler, ilerleme halkaları, kamera geçişi, boş durum animasyonu, açılış ekranı) ve sarı-siyah şeritli, animasyonsuz yeni E-STOP ("Yapılanlar", 22 Aralık).
 
 **Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.12.0, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.13.0, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -25,6 +25,17 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**22 Aralık 2026: 30 hareketli öğe ve yeni E-STOP tasarımı (HMI v1.13.0)**
+- [x] Kullanıcı: "daha fazla GIF ya da widget tarzı şey", 30 öneriden "hepsini yap", "e-stoplara da güzel vurgulu bir tasarım". Ortak parçalar `ui/motion.py`: nabız noktası, kendini çizen tik, kenar parlaması (bir kez / sürekli), düğme üstü ilerleme halkası, bildirim yığını, sayı rozeti, adım şeridi, döngülü kol çizimi (GIF yerine canlı çizim), pencere belirmesi, açılış ekranı.
+- [x] **E-STOP:** sarı-siyah uyarı şeritli taban üstünde kırmızı mantar (`widgets.EStopButton`), tamamen statik: animasyon, parlama, dalga yok; basınca aynı karede koyulaşır, `pressed` ile anında çalışır. Beyaz yazı kırmızı zeminde ≥ 4.5:1. STOP ve jog'da efekt yok kuralı aynen.
+- [x] Üst bar ve gezinme: telemetri noktası veri geldikçe nabız atar, kesilince griye söner; Bağlan düğmesinde bağlanırken dönen ikon, bağlanınca tik; durum hapı renk geçişi ve hareket sırasında nabız; sağ altta kayan bildirimler (en fazla 3, fare olayı almaz, düğmeleri kapatmaz); Olaylar düğmesinde görülmemiş uyarı/hata sayısı ("pop" ile); güncelleme indirme çubuğu; hız %50'yi aşınca turuncu nabız; açılış ekranı (~0.6 sn, `ROBOT_HMI_NO_SPLASH=1` kapatır).
+- [x] Kontrol: görünüm düğmeleri kamerayı kaydırarak döndürür (0.38 sn); kilitli alarmda 3B kartının kenarı kırmızı nabız atar; Git ve Home'a git düğmelerinde hedefe kalan yolu gösteren halka; hazırlık adımı bitince tik çizilir, sıradaki adım kayarak gelir; 3B'de ucun son 2 saniyelik izi incelip söner.
+- [x] Program: çalışırken önizlemenin altında adım şeridi (çalışan adım hareket/bekleme/gripper/J4 ilerlemesine göre dolar) ve başlıkta toplam halka; çalışan satır nabız atar; Denetle satırlara sırayla tik/ünlem/çarpı koyar; Kaydet'te tik.
+- [x] İzleme: kayıt sürerken yanıp sönen kırmızı nokta ve geçen süre. Kayıt: kayıt yokken 3B alanında döngülü kol çizimi ve "Kayıt aç"; yüklenirken akan çubuk; oynatma alarm aralığındayken çubuk kırmızı atar. Olaylar: yeni satır açılarak girer ve 1 sn vurgulu kalır; rapor düğmesinde tik.
+- [x] Kalibrasyon: adım çubuğu akarak ilerler, sayfa kayarak değişir; çok noktalı uyumda sonuç halkası hatanın ne kadar azaldığını gösterir (hesap anlık olduğu için dönen halka yerine sonuç halkası). Ayarlar: kaydedilmemiş değişiklikte Kaydet düğmesi nabız atar; firmware yükleme bitince kart kenarı bir kez yeşil yanar. Genel: kart üzerine gelinince gölge büyür; yardım penceresi belirerek açılır.
+- [x] Güvenlik: üste binen katmanların hepsi fare olayı almaz; animasyonlar geçersiz değeri atlar (yakalanmayan hata E-STOP tetiklerdi); sayısal okumalar animasyonsuz.
+- [x] 31 yeni test (`test_motion.py`).
 
 **22 Aralık 2026: Arayüz animasyonları ve dış bileşen kütüphaneleri (HMI v1.12.0)**
 - [x] Kullanıcı: "barların yüzdelikli kısımları animasyonlu, butonlarda basma hissi, daha canlı bir arayüz; eklentileri kur ve uygula". Eklenen bağımlılıklar: **superqt** (BSD) ve **PySide6-Fluent-Widgets** (QFluentWidgets, **GPLv3**: kaynak açık dağıtımda ücretsiz, kapalı/ticari dağıtımda ücretli lisans gerekir). QtAwesome zaten vardı. **qt-material eklenmedi**: tek satırda bütün stil sayfasını kendi temasıyla değiştiriyor, token teması ve WCAG kontrast testleriyle (`test_design.py`) çakışıyor.
@@ -1055,6 +1066,10 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.13.0 — 22 Aralık 2026**
+- Yeni E-STOP görünümü: sarı-siyah şeritli taban, kırmızı yüz; animasyonsuz, basıldığı anda çalışır.
+- 30 hareketli öğe: telemetri nabzı, kayan bildirimler, Olaylar rozeti, ilerleme halkaları (Git, Home, program), kamera geçişi, uç izi, alarm kenarı, boş kayıt sayfasında hareketli kol, açılış ekranı ve diğerleri.
 
 **HMI v1.12.0 — 22 Aralık 2026**
 - Daha canlı arayüz: eklem çubukları akarak gider, butonlarda basma dalgası, gripper açıklık halkası, firmware yüklemede akan ilerleme çubuğu, onay kutuları yerine kayan anahtarlar.
