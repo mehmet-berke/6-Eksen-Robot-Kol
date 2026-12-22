@@ -41,7 +41,8 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1440x669
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -54,37 +55,22 @@
 [acil durum] sorun yok
 
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
-[kurulum rehberi] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[control] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[program] 2 sorun
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[monitor] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[record] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[events] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[calib] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[settings] 2 sorun
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 463 px (+15)
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[settings/tool] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[settings/motion] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[settings/system] 2 sorun
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 476 px (+28)
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[settings/files] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
-[otomatik kontrol] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 126x33 < 142x33
-[otomatik program] 2 sorun
+[settings/files] sorun yok
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 126x33 < 142x33
-[acil durum] 1 sorun
-  - sığmıyor: QPushButton 'Bağlantıyı kes' 129x33 < 142x33
+[acil durum] sorun yok
