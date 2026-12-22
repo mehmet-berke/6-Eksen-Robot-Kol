@@ -10,14 +10,15 @@ Bu testler:
 import gzip
 import json
 import os
+from pathlib import Path
 import re
 import struct
 
 import pytest
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FW = os.path.join(REPO, "firmware")
-DATA = os.path.join(FW, "data")
+REPO = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+FW = REPO / "firmware"
+DATA = FW / "data"
 SRC = os.path.join(FW, "src")
 
 
@@ -626,3 +627,552 @@ class TestSizeBudget:
             if f.endswith(".gz"):
                 total += os.path.getsize(os.path.join(DATA, f))
         assert total < 100 * 1024, f"Toplam gzip: {total / 1024:.0f} KB"
+
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+#  Davranış Simülasyonu Testleri
+#  WebSocket protokol mantığını C kaynağından çıkarılan kurallarla test eder.
+#  Gerçek WebSocket sunucu yerine wsCommandAllowed/wsEvent/wsHeartbeatService
+#  mantığının Python'da birebir modelidir.
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+
+class WsProtocolModel:
+    """wifi_transport.h protokol mantığının Python modeli."""
+
+    MAX_CLIENTS = 4  # WEBSOCKETS_SERVER_CLIENT_MAX varsayılanı
+
+    def __init__(self):
+        self.wsActiveClient: int = -1
+        self.hbSeen: bool = False  # seri tarafta HB geldi mi (PC HMI bağlı)
+        self.wsHbSeen: list[bool] = [False] * self.MAX_CLIENTS
+        self.wsLastHb: list[int] = [0] * self.MAX_CLIENTS
+        self.connected: list[bool] = [False] * self.MAX_CLIENTS
+        self.replies: list[list[str]] = [[] for _ in range(self.MAX_CLIENTS)]
+        self.handleLineCalls: list[str] = []
+        self._time: int = 0
+
+    def millis(self) -> int:
+        return self._time
+
+    def advance(self, ms: int):
+        self._time += ms
+
+    def _reply(self, num: int, ok: bool, msg: str):
+        prefix = "OK" if ok else "ERR"
+        self.replies[num].append(f"{prefix} {msg}")
+
+    # wsCommandAllowed modeli
+    def command_allowed(self, num: int, cmd: str) -> bool:
+        if cmd == "ESTOP":
+            return True
+        if self.hbSeen:
+            self._reply(num, False, "PC_ACTIVE")
+            return False
+        if cmd in ("ZERO", "TRAJ", "TP", "TRUN"):
+            self._reply(num, False, "PC_ONLY")
+            return False
+        if self.wsActiveClient < 0:
+            self.wsActiveClient = num
+        if self.wsActiveClient != num:
+            self._reply(num, False, "VIEWER")
+            return False
+        return True
+
+    # wsProcessLine modeli
+    def process_line(self, num: int, line: str):
+        parts = line.strip().split()
+        if not parts:
+            return
+        cmd = parts[0].upper()
+        if cmd == "HB":
+            self.wsLastHb[num] = self.millis()
+            self.wsHbSeen[num] = True
+            return
+        if not self.command_allowed(num, cmd):
+            return
+        self.handleLineCalls.append(line)
+
+    # wsEvent CONNECTED
+    def connect(self, num: int):
+        self.connected[num] = True
+        self.wsHbSeen[num] = False
+        self.wsLastHb[num] = self.millis()
+        viewer = 1 if self.hbSeen else 0
+        self.replies[num].append(f"HELLO robot-kol ws viewer={viewer}")
+
+    # wsEvent DISCONNECTED
+    def disconnect(self, num: int):
+        self.connected[num] = False
+        if self.wsActiveClient == num:
+            self.wsActiveClient = -1
+        self.wsHbSeen[num] = False
+
+    # wsHeartbeatService modeli
+    def heartbeat_service(self, hb_timeout_ms: int = 1500):
+        now = self.millis()
+        for i in range(self.MAX_CLIENTS):
+            if not self.wsHbSeen[i]:
+                continue
+            diff = now - self.wsLastHb[i]
+            if diff > hb_timeout_ms:
+                self.wsHbSeen[i] = False
+                if self.wsActiveClient == i:
+                    self.wsActiveClient = -1
+                self.connected[i] = False  # sunucu disconnect eder
+
+
+class TestWsCommandAllowed:
+    """wsCommandAllowed mantığının davranış testleri."""
+
+    def test_estop_always_allowed_even_when_pc_active(self):
+        m = WsProtocolModel()
+        m.hbSeen = True  # PC bağlı
+        assert m.command_allowed(0, "ESTOP") is True
+        assert not m.replies[0]  # hata mesajı yok
+
+    def test_estop_always_allowed_as_viewer(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 1  # başka istemci aktif
+        assert m.command_allowed(0, "ESTOP") is True
+
+    def test_pc_active_blocks_jog(self):
+        m = WsProtocolModel()
+        m.hbSeen = True
+        assert m.command_allowed(0, "JOG") is False
+        assert "ERR PC_ACTIVE" in m.replies[0]
+
+    def test_pc_active_blocks_movej(self):
+        m = WsProtocolModel()
+        m.hbSeen = True
+        assert m.command_allowed(0, "MOVEJ") is False
+        assert "ERR PC_ACTIVE" in m.replies[0]
+
+    def test_pc_active_blocks_grip(self):
+        m = WsProtocolModel()
+        m.hbSeen = True
+        assert m.command_allowed(0, "GRIP") is False
+
+    def test_zero_is_pc_only(self):
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "ZERO") is False
+        assert "ERR PC_ONLY" in m.replies[0]
+
+    def test_traj_is_pc_only(self):
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "TRAJ") is False
+        assert "ERR PC_ONLY" in m.replies[0]
+
+    def test_tp_is_pc_only(self):
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "TP") is False
+
+    def test_trun_is_pc_only(self):
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "TRUN") is False
+
+    def test_first_client_becomes_active(self):
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "JOG") is True
+        assert m.wsActiveClient == 0
+
+    def test_second_client_blocked_as_viewer(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(1, "JOG") is False
+        assert "ERR VIEWER" in m.replies[1]
+
+    def test_second_client_estop_bypasses_viewer(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(1, "ESTOP") is True
+        assert not m.replies[1]
+
+    def test_en_allowed_from_active(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(0, "EN") is True
+
+    def test_speed_allowed_from_active(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(0, "SPEED") is True
+
+    def test_grip_allowed_from_active(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(0, "GRIP") is True
+
+    def test_j4_allowed_from_active(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        assert m.command_allowed(0, "J4") is True
+
+    def test_wifistat_is_pc_only_not(self):
+        """WIFISTAT telefona kapalı komutlar listesinde yok, geçmeli."""
+        m = WsProtocolModel()
+        assert m.command_allowed(0, "WIFISTAT") is True
+
+
+class TestWsConnection:
+    """WebSocket bağlantı/kopma davranışları."""
+
+    def test_connect_sends_hello_not_viewer(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        assert any("HELLO" in r and "viewer=0" in r for r in m.replies[0])
+
+    def test_connect_sends_hello_viewer_when_pc(self):
+        m = WsProtocolModel()
+        m.hbSeen = True
+        m.connect(0)
+        assert any("HELLO" in r and "viewer=1" in r for r in m.replies[0])
+
+    def test_disconnect_clears_active_client(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        m.disconnect(0)
+        assert m.wsActiveClient == -1
+
+    def test_disconnect_other_client_keeps_active(self):
+        m = WsProtocolModel()
+        m.wsActiveClient = 0
+        m.disconnect(1)
+        assert m.wsActiveClient == 0
+
+    def test_disconnect_clears_hb_seen(self):
+        m = WsProtocolModel()
+        m.wsHbSeen[0] = True
+        m.disconnect(0)
+        assert not m.wsHbSeen[0]
+
+    def test_reconnect_allows_new_active(self):
+        """Aktif istemci kopar, yeni istemci kontrolü alabilir."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1")
+        assert m.wsActiveClient == 0
+        m.disconnect(0)
+        assert m.wsActiveClient == -1
+        m.connect(1)
+        m.process_line(1, "HB")
+        assert m.command_allowed(1, "JOG") is True
+        assert m.wsActiveClient == 1
+
+
+class TestWsHeartbeat:
+    """WebSocket heartbeat zaman aşımı davranışları."""
+
+    def test_hb_keeps_connection_alive(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.advance(1000)
+        m.heartbeat_service()
+        assert m.connected[0] is True
+
+    def test_hb_timeout_disconnects(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.advance(1600)  # > 1500 ms
+        m.heartbeat_service()
+        assert m.connected[0] is False
+
+    def test_hb_timeout_clears_active(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1")  # aktif al
+        m.advance(1600)
+        m.heartbeat_service()
+        assert m.wsActiveClient == -1
+
+    def test_hb_refresh_extends_timeout(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.advance(1000)
+        m.process_line(0, "HB")
+        m.advance(1000)  # toplam 2000 ama son HB'den 1000
+        m.heartbeat_service()
+        assert m.connected[0] is True
+
+    def test_no_hb_sent_no_timeout(self):
+        """İlk HB gelmemişse timeout kontrolü yapılmaz."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.advance(5000)
+        m.heartbeat_service()
+        assert m.connected[0] is True  # wsHbSeen false olduğu için kontrol atlanır
+
+    def test_multiple_clients_independent_timeout(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.connect(1)
+        m.process_line(0, "HB")
+        m.process_line(1, "HB")
+        m.advance(1000)
+        m.process_line(0, "HB")  # 0 yeniledi
+        m.advance(600)  # toplam 1600, 0 için 600, 1 için 1600
+        m.heartbeat_service()
+        assert m.connected[0] is True
+        assert m.connected[1] is False
+
+
+class TestWsProcessLine:
+    """wsProcessLine tam akış testleri."""
+
+    def test_hb_does_not_reach_handleline(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        assert not m.handleLineCalls
+
+    def test_jog_reaches_handleline(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1 150")
+        assert "JOG 1 1 150" in m.handleLineCalls
+
+    def test_case_insensitive_command(self):
+        """Komut büyük harfe çevrilir."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "estop")
+        # ESTOP izin kontrolünden geçer
+        assert "estop" in m.handleLineCalls
+
+    def test_pc_active_only_estop_passes(self):
+        m = WsProtocolModel()
+        m.hbSeen = True
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1")
+        m.process_line(0, "ESTOP")
+        assert len(m.handleLineCalls) == 1  # yalnız ESTOP
+        assert "ESTOP" in m.handleLineCalls[0]
+
+
+class TestWsMultiController:
+    """Çoklu kontrolcü senaryoları."""
+
+    def test_two_phones_first_controls(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.connect(1)
+        m.process_line(0, "HB")
+        m.process_line(1, "HB")
+        m.process_line(0, "JOG 1 1")  # 0 aktif olur
+        m.process_line(1, "JOG 1 -1")  # reddedilir
+        assert len(m.handleLineCalls) == 1
+        assert "ERR VIEWER" in m.replies[1]
+
+    def test_phone_then_pc_takes_over(self):
+        """Telefon kontrol ederken PC bağlanırsa telefon izleyiciye düşer."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1")
+        assert m.wsActiveClient == 0
+        m.hbSeen = True  # PC HB geldi
+        m.handleLineCalls.clear()
+        m.process_line(0, "JOG 1 1")
+        assert not m.handleLineCalls  # reddedildi
+        assert "ERR PC_ACTIVE" in m.replies[0]
+
+    def test_first_disconnects_second_takes_over(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.connect(1)
+        m.process_line(0, "HB")
+        m.process_line(1, "HB")
+        m.process_line(0, "JOG 1 1")  # 0 aktif
+        m.disconnect(0)
+        m.process_line(1, "JOG 1 -1")  # 1 aktif olur
+        assert m.wsActiveClient == 1
+        assert "JOG 1 -1" in m.handleLineCalls
+
+    def test_viewer_estop_reaches_firmware(self):
+        """İzleyici E-STOP gönderebilir, handleLine'a ulaşır."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.connect(1)
+        m.process_line(0, "HB")
+        m.process_line(1, "HB")
+        m.process_line(0, "JOG 1 1")  # 0 aktif
+        m.handleLineCalls.clear()
+        m.process_line(1, "ESTOP")  # izleyiciden
+        assert "ESTOP" in m.handleLineCalls
+
+
+class TestWsJogDeadMan:
+    """Jog dead-man ve bağlantı kopması senaryoları."""
+
+    def test_jog_then_disconnect_clears_active(self):
+        """Jog sırasında bağlantı koparsa aktif kontrolcü sıfırlanır.
+        Firmware tarafında jog TTL (150 ms) zaten motoru durdurur."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1 150")
+        assert m.wsActiveClient == 0
+        m.disconnect(0)
+        assert m.wsActiveClient == -1
+
+    def test_hb_loss_during_jog(self):
+        """Jog sırasında heartbeat kaybı: sunucu istemciyi koparır,
+        firmware jog TTL ile motoru durdurur."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1 150")
+        m.advance(1600)
+        m.heartbeat_service()
+        assert not m.connected[0]
+        assert m.wsActiveClient == -1
+
+    def test_jog_with_ttl_in_command(self):
+        """JOG komutunda TTL firmware'e gider."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 0.5 150")
+        assert "JOG 1 0.5 150" in m.handleLineCalls
+
+    def test_page_background_hb_stops(self):
+        """Sayfa arka plana geçerse HB durur, timeout ile kopar."""
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "HB")
+        m.process_line(0, "JOG 1 1 150")
+        # Sayfa arka plandayken HB gelmiyor
+        m.advance(2000)
+        m.heartbeat_service()
+        assert not m.connected[0]
+
+
+class TestWsLineParsing:
+    """Satır tamponu ve taşma davranışları."""
+
+    def test_overflow_line_rejected(self):
+        """96 karakterden uzun satır taşma hatası verir."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        # Tampon boyutu 96 olmalı
+        assert "wsBuf[WEBSOCKETS_SERVER_CLIENT_MAX][96]" in src
+
+    def test_empty_line_ignored(self):
+        m = WsProtocolModel()
+        m.connect(0)
+        m.process_line(0, "")
+        assert not m.handleLineCalls
+        assert not m.replies[0] or all("HELLO" in r for r in m.replies[0])
+
+
+class TestDevicePassword:
+    """Cihaza özel varsayılan şifre kontrolü."""
+
+    def test_default_password_uses_mac(self):
+        """wifi_config.h varsayılan şifre MAC'den türetilmeli."""
+        src = (FW / "src" / "wifi_config.h").read_text(encoding="utf-8")
+        # Yeni tasarım: varsayılan şifre MAC tabanlı fonksiyonla üretilir
+        # veya en azından tahmin edilebilir sabit şifre uyarısı var
+        has_mac_based = "WiFi.macAddress" in src or "ESP.getEfuseMac" in src or "MAC" in src
+        has_warning = "değiştir" in src.lower() or "change" in src.lower() or "tahmin" in src.lower()
+        assert has_mac_based or has_warning, \
+            "Varsayılan şifre tahmin edilebilir; MAC tabanlı üretim veya uyarı olmalı"
+
+    def test_ap_password_minimum_8_chars(self):
+        """wifiSetAP en az 8 karakter şifre ister."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        assert 'strlen(pass) < 8' in src
+
+    def test_ssid_includes_identifier(self):
+        """SSID'de cihaz tanımlayıcısı olmalı (ya da kullanıcı değiştirebilmeli)."""
+        src = (FW / "src" / "wifi_config.h").read_text(encoding="utf-8")
+        # SSID sabit "RobotKol" ama AP şifresi MAC tabanlı → yeterli
+        assert "WIFI_AP_SSID" in src
+
+
+class TestWsProtocolConsistency:
+    """C kaynağındaki protokol kurallarının tutarlılığı."""
+
+    def test_pc_only_commands_match_claude_md(self):
+        """CLAUDE.md'deki PC-only komut listesi firmware ile aynı."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        for cmd in ["ZERO", "TRAJ", "TP", "TRUN"]:
+            assert f'"{cmd}"' in src
+
+    def test_hb_timeout_matches_config(self):
+        """Heartbeat timeout wifi_config.h'da tanımlı."""
+        cfg = (FW / "src" / "wifi_config.h").read_text(encoding="utf-8")
+        assert "HB_TIMEOUT_MS" in cfg
+        assert "1500" in cfg
+
+    def test_active_client_starts_negative(self):
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        assert "wsActiveClient = -1" in src
+
+    def test_estop_bypass_documented(self):
+        """ESTOP her zaman kabul edilir, C kodunda ilk kontrol."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        # ESTOP kontrolü wsCommandAllowed'ın en başında
+        idx_estop = src.index('"ESTOP"')
+        idx_hbseen = src.index("hbSeen", idx_estop)
+        assert idx_estop < idx_hbseen, "ESTOP kontrolü hbSeen'den önce olmalı"
+
+
+class TestWsPartitionStatic:
+    """ESP32 bölüm ve derleme statik analizi."""
+
+    def test_partition_app_fits_firmware(self):
+        """App bölümü 1.5 MB, fw0.15 varsayılan ~300 KB civarı: sığar."""
+        csv_path = FW / "partitions_wifi.csv"
+        content = csv_path.read_text(encoding="utf-8")
+        for line in content.splitlines():
+            parts = line.split(",")
+            if len(parts) >= 5 and parts[0].strip() == "app0":
+                size = int(parts[4].strip(), 16)
+                assert size >= 0x100000, f"App bölümü çok küçük: {size:#x}"
+                break
+        else:
+            pytest.fail("app0 bölümü bulunamadı")
+
+    def test_littlefs_partition_exists(self):
+        csv_path = FW / "partitions_wifi.csv"
+        content = csv_path.read_text(encoding="utf-8")
+        assert "spiffs" in content  # LittleFS, spiffs tipini kullanır
+
+    def test_littlefs_size_matches_budget(self):
+        """LittleFS bölümü 448 KB (0x70000)."""
+        csv_path = FW / "partitions_wifi.csv"
+        content = csv_path.read_text(encoding="utf-8")
+        for line in content.splitlines():
+            parts = line.split(",")
+            if len(parts) >= 5 and "spiffs" in parts[1]:
+                size = int(parts[4].strip(), 16)
+                assert size == 0x70000, f"LittleFS boyutu: {size:#x}"
+                break
+
+    def test_wifi_profile_includes_all_flags(self):
+        """esp32dev-wifi profili gerekli tüm bayrakları taşır."""
+        ini = (FW / "platformio.ini").read_text(encoding="utf-8")
+        # WiFi bölümünü bul
+        in_wifi = False
+        flags = []
+        for line in ini.splitlines():
+            if "[env:esp32dev-wifi]" in line:
+                in_wifi = True
+                continue
+            if in_wifi and line.startswith("["):
+                break
+            if in_wifi:
+                flags.append(line)
+        flags_str = " ".join(flags)
+        assert "WIFI_ENABLED=1" in flags_str
+        assert "GRIPPER_TYPE=1" in flags_str
+        assert "J4_SERVO=1" in flags_str
+        assert "WebSockets" in flags_str

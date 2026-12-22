@@ -10,10 +10,21 @@
 #define WIFI_AP_SSID "RobotKol"
 #endif
 
-// Cihaza özgü şifre: NVS'ten okunur, yoksa bu varsayılan
+// Cihaza özgü şifre: NVS'ten okunur, yoksa MAC adresinden üretilir.
+// "robotkol123" tahmin edilebilir; her cihazda farklı olması gerekir.
+// İlk kullanımda `WIFIAP <yeni-şifre>` ile değiştirin.
 #ifndef WIFI_AP_PASS
-#define WIFI_AP_PASS "robotkol123"
+#define WIFI_AP_PASS_FALLBACK "robotkol123"
 #endif
+
+// MAC'in son 4 hex'inden benzersiz varsayılan şifre üretir: "RK_XXXX"
+// Çağrılmadan önce WiFi başlatılmış olmalı.
+static inline void wifiDefaultPassword(char* out, size_t len) {
+  uint64_t mac = ESP.getEfuseMac();
+  uint16_t id = (uint16_t)((mac >> 24) ^ (mac >> 8) ^ mac);
+  snprintf(out, len, "RK_%04X_%04X", (unsigned)(id & 0xFFFF),
+           (unsigned)((mac >> 32) & 0xFFFF));
+}
 
 #ifndef WIFI_AP_CHANNEL
 #define WIFI_AP_CHANNEL 6

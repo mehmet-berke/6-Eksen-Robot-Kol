@@ -28,7 +28,7 @@ static bool wsHbSeen[WEBSOCKETS_SERVER_CLIENT_MAX];
 static uint8_t wifiMode = 0;
 static char staSSID[33] = "";
 static char staPass[65] = "";
-static char apPass[65] = WIFI_AP_PASS;
+static char apPass[65] = "";
 static bool wifiConnected = false;
 static Preferences* wifiNvs = nullptr;
 
@@ -175,8 +175,13 @@ static void wifiLoadConfig(Preferences& nvs) {
   strncpy(staSSID, s.c_str(), sizeof(staSSID) - 1);
   s = nvs.getString(NVS_STA_PASS, "");
   strncpy(staPass, s.c_str(), sizeof(staPass) - 1);
-  s = nvs.getString(NVS_AP_PASS, WIFI_AP_PASS);
-  strncpy(apPass, s.c_str(), sizeof(apPass) - 1);
+  s = nvs.getString(NVS_AP_PASS, "");
+  if (s.length() > 0) {
+    strncpy(apPass, s.c_str(), sizeof(apPass) - 1);
+  } else {
+    // NVS'te şifre yok: MAC'ten benzersiz şifre üret
+    wifiDefaultPassword(apPass, sizeof(apPass));
+  }
 }
 
 static void wifiStartAP() {
