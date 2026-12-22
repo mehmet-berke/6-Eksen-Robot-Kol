@@ -4,7 +4,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 > **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
 
-## Kaldığımız yer (18 Aralık 2026)
+## Kaldığımız yer (22 Aralık 2026)
+
+**Kontrol kartı PCB v0.2 çizildi (`electronics/robot-kart/`), üretime hazır değil:** pinleri fw0.15 ile uyuşmuyor ve E-STOP girişi yok.
 
 **Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
@@ -21,6 +23,9 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**22 Aralık 2026: Kontrol kartı PCB v0.2**
+- [x] ESP32 + 3 × TMC2209 kontrol kartının şeması ve PCB'si `electronics/robot-kart/` altına eklendi. ERC ve DRC temiz, üretilmedi. Pinleri fw0.15 ile uyuşmuyor; ayrıntı "Kontrol kartı PCB v0.2" bölümünde.
 
 **18 Aralık 2026: Servolar hızlı ve kesiksiz, gripper ayarı tutarken de geçer (fw0.15 / HMI v1.11.9)**
 - [x] Kullanıcı: J4 ve gripper takılarak, ara ara yavaşlayarak gidiyor; servo tek başına "tak tak" giderken bu yazılımla %100'de bile değil, özellikle gripper kapanışı. Sebep: firmware hedefe yavaş rampa çiziyordu. Gripper 100 %/s ve kapanışın son %20'si 25 %/s (tam kapanış 1.6 sn); darbe her 20 ms'de ~28 µs, sonda ~7 µs ilerliyordu, MG90S ölü bandında takılıp kesik gidiyordu. J4'te 60 °/s, çerçevede ~13 µs.
@@ -273,7 +278,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 | `CLAUDE.md` | Tüm dokümantasyon (bu dosya) |
 | `README.md` | GitHub ana sayfası: kısa tanıtım ve bağlantılar |
 | `mechanical/` | CAD dosyaları. `Robot Kol Github Claude.zip` = montaj STEP (zip) |
-| `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları). BOM ve bağlantı tablosu bu dosyada |
+| `electronics/` | `blok_diyagrami.svg` (prototip 1 bağlantıları), `robot-kart/` (kontrol kartı PCB'si, KiCad 10). BOM ve bağlantı tablosu bu dosyada |
 | `.github/workflows/` | `test.yml` (her itmede testler ve firmware derlemesi), `release.yml` (Windows exe + kurulum paketi + `latest.json`; main'de `dev` ön-sürümü, etiketle kararlı yayın), `firmware.yml` (ESP32 `.bin` imajları) |
 | `firmware/` | ESP32 PlatformIO projesi (`src/config.h`, `src/main.cpp`, `platformio.ini`), masaüstü simülasyon (`test/host/`) ve birleşik imaj üreteci (`tools/merge_bin.py`) |
 | `hmi/` | Windows HMI (Python/PySide6): `robot_hmi/`, `tests/`, `run_hmi.bat`, `run_tests.bat`, `build_exe.bat`, `build_installer.bat`, `installer/RobotHMI.iss`, `RobotHMI.spec`, `version_info.txt`, `requirements.txt`, `requirements-dev.txt` |
@@ -450,6 +455,36 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 - Önce 24 V, sonra HMI'dan **Motorları aç**. VIO varken VM yoksa sürücüler etkinleştirilmemeli.
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
 - Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
+
+### Kontrol kartı PCB v0.2
+
+`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`). 150 × 100 mm, 2 katman, elle lehim (0805, THT, DIP). ERC ve DRC temiz; **üretilmedi, denenmedi**.
+
+![Kontrol kartı](electronics/robot-kart/robot-kart-ust.png)
+
+- ESP32 38 pin (sıra aralığı 22,86 veya 25,4 mm) ve 3 × TMC2209 dişi header üzerinde; TMC'ler tek UART hattında (adres 0, 1, 2).
+- 3 servo (74AHCT125 ile 5 V sinyal), 3 limit switch, VL53L0X, ek konnektör (GPIO4, GPIO36).
+- 24 V tek giriş (F1 5 A). XL4016 (servo 5 V) ve LM2596 (mantık 5 V) kart dışında, klemensle bağlı.
+- İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken iki buck'ı 5,0 V'a ayarla.
+- `tools/` betikleri şemayı ve kartı üretir; yeniden çalıştırılırsa KiCad'de elle yapılan değişiklikleri siler.
+
+**Mevcut firmware bu karta yüklenmemeli: pinler farklı.**
+
+| Sinyal | Kart v0.2 | Firmware fw0.15 |
+|---|---|---|
+| STEP 1 / 2 / 3 | 26 / 25 / 32 | 25 / 14 / 18 |
+| DIR 1 / 2 / 3 | 27 / 33 / 14 | 26 / 13 / 19 |
+| EN | 13 (ortak) | 27 / 33 / 21 (ayrı) |
+| Servo 1 / 2 / 3 | 18 / 19 / 23 | J4 23, gripper 32 |
+| TMC UART TX / RX | 17 / 16 | yok (PDN 3V3'te) |
+| Limit 1 / 2 / 3 | 34 / 35 / 39 | yok |
+| I2C SDA / SCL | 21 / 22 | yok |
+
+Üretimden önce:
+
+- [ ] Kart pinlerini firmware'e uydur ya da firmware'e kart için ayrı profil ekle.
+- [ ] E-STOP: kartta motor 24 V'unu kesen ayrı giriş yok; kablolama kuralı buton kontağı istiyor. GPIO4 yalnız ek konnektörde.
+- [ ] TMC2209 modelini ve pin sırasını, alınacak ESP32'nin pin sırasını doğrula.
 
 ### Malzeme listesi (BOM, prototip 1, öneri)
 

@@ -1,0 +1,16 @@
+for y,t in((9.3,"24V 6A GİRİŞ"),(23.8,"XL4016 IN"),(37.8,"LM2596 IN"),(51.8,"LM2596 OUT"),(65.8,"XL4016 OUT")): txt(t,1,y,1.2,"left",0,True)
+for y in(14,28,42,56,70): txt("+",13.6,y-.8,1.4,"",0,True); txt("-",13.6,y+5.1,1.4,"",0,True)
+txt("F1  5A",27,20.9); txt("F2  3.15A",27,34.9); txt("F4  1A",27,48.9); txt("F3  6.3A",27,63.7); txt("JP1 5V",19,52.6,1)
+for i,x in enumerate((64,93.5,123)):
+    txt(f"MOTOR {i+1}",x+8.9,2.2,1.4,"",0,True); txt(f"TMC2209 {i+1}",x+8.9,23,1.4); txt("VM",x-.3,19.3,.9); txt("EN",x,27.7,.9); txt("DIR",x+17.8,27.7,.9)
+for i,(x,t) in enumerate(((43,"SERVO1"),(52,"SERVO2"),(61,"SERVO3"))): txt(t,x+.5,98.2,1)
+for y,t in((89.5,"S"),(92,"+"),(94.6,"-")): txt(t,40,y,1.1)
+for i,x in enumerate((110,121,132)): txt(f"LİMİT {i+1}",x+1.2,98.9,1)
+txt("VL53L0X",139,40,1.1,"",0,True)
+for y,t in((44,"3V3"),(46.5,"GND"),(49,"SCL"),(51.5,"SDA")): txt(t,142.3,y+(-.3 if t=="3V3" else 0),.8,"right") if 0 else None
+txt("EK",146,56.8,1.1,"",0,True)
+for y,t in((61,"5V"),(63.5,"3V3"),(66,"GND"),(68.5,"IO4"),(71,"IO36")): txt(t,140.6,y,1,"right")
+txt("ROBOT KONTROL KARTI v0.2",124,60,1.4,"",0,True) if 0 else txt("ROBOT KONTROL v0.2",120,64,1.4,"",0,True)
+for i,t in enumerate("3V3 RST 36 39 34 35 32 33 25 26 27 14 12 GND 13 9 10 11 5V".split()): txt(t,77.5,48.28+2.54*i,.8,"left")
+for i,t in enumerate("GND 23 22 TX RX 21 GND 19 18 5 17 16 4 0 2 15 8 7 6".split()): txt(t,97.5,48.28+2.54*i,.8,"right")
+txt("3V3 GND SCL SDA",140.6,54.4,.8,"right")
