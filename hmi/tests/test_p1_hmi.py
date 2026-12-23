@@ -168,7 +168,7 @@ def test_settings_split_into_categories(app, win):
         for c in m.cards:
             where[c] = key
     assert where[st.kin_card] == "robot" and where[st.fw_card] == "system"
-    assert len(where) == 8                                                   # hiçbir kart düşmedi
+    assert len(where) == 9                                                   # hiçbir kart düşmedi (v1.16: yedek kartı)
     w._goto(w.index_of("settings"))
     pump(app, 0.3)
     QTest.mouseClick(st.cat_buttons["system"], Qt.LeftButton)

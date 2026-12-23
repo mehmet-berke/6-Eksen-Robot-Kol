@@ -264,6 +264,8 @@ class MockRobotTransport(ITransport):
         self.j4 = j4 or j56
         self._open = False
         self.drop_heartbeat = False
+        self.di = 0                            # fw0.18 dijital girişler (bit i = IO_IN_PIN[i]); testler değiştirir
+        self.di_count = 3
         self._cable_pulled = False
         self._reset()
 
@@ -311,7 +313,7 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return ("BOOT mock fw0.17" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+        return ("BOOT mock fw0.18" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
                 + (" j56-servo" if self.j56 else "") + " NEEDS_HOME")
 
     def wrist_us(self, joint: int) -> Optional[float]:
@@ -571,6 +573,9 @@ class MockRobotTransport(ITransport):
         if cmd == "STAT":
             self._lines.append(f"STAT {self._state} homed={int(self._homed)} en={int(self._enabled)} "
                                f"speed={self._speed}")
+            return
+        if cmd == "IO":                                   # fw0.18: dijital girişler
+            self._lines.append(f"IO di={int(self.di)} n={self.di_count} estop=-1")
             return
         if cmd == "TLM" and f:
             self._tlm_period = max(0.0, f[0]) / 1000.0

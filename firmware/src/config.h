@@ -11,6 +11,17 @@ constexpr uint8_t DIR_PIN[3]   = {26, 13, 19};
 constexpr uint8_t EN_PIN[3]    = {27, 33, 21};   // her sürücüye ayrı, aktif LOW, 10 kΩ pull-up 3V3'e
 constexpr uint8_t ESTOP_PIN    = 34;             // NC buton -> GND, DIŞ pull-up 3V3'e (fw0.17; 34 yalnız giriş, iç pull-up yok)
 
+// Dijital girişler (fw0.18, fark analizi #11, arayüzde I/O sayfası): boş kalan yalnız-giriş pinleri.
+// 34–39'da iç pull-up/down yok: sensör ya da buton dış pull-up (10 kΩ 3V3'e) veya pull-down ile bağlanmalı,
+// boştaki pin rastgele okunur. GPIO36 kart v0.4'te Limit 1 için ayrıldı. Boş çıkış pini yok.
+// Profil değiştirebilir: build_flags = -D 'IO_IN_PINS={35,39}'
+#ifndef IO_IN_PINS
+#define IO_IN_PINS {35, 36, 39}
+#endif
+constexpr uint8_t IO_IN_PIN[] = IO_IN_PINS;
+constexpr int IO_IN_COUNT = sizeof(IO_IN_PIN) / sizeof(IO_IN_PIN[0]);
+static_assert(IO_IN_COUNT <= 8, "en fazla 8 dijital giriş");
+
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
 // Buton bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-estop -t upload`.
 #ifndef HW_ESTOP_ENABLED

@@ -13,12 +13,12 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import faults, protocol as pr
+from . import faults, protocol as pr, roles, speedcap
 from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
                      GRIPPER_US_MAX, GRIPPER_US_MIN,
                      GRIPPER_US_MIN_SPAN, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MIN_DEG,
                      J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT,
-                     N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
+                     IO_POLL_S, N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, J4_MAX_VEL_DEG_S, JOG_TTL_MS, MANUAL_TCP_MAX_MM_S, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import WRIST_LIMITS, KinematicModel
 from .program import ProgramRunner
@@ -28,6 +28,14 @@ from .store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from .transport import ITransport, TransportError
 
 log = logging.getLogger("robot_hmi")
+
+
+def replace_plan_fail(plan, reason: str):
+    """Planı başarısız say (LinearPlan NamedTuple ya da dataclass)."""
+    try:
+        return plan._replace(ok=False, reason=reason)
+    except AttributeError:
+        return replace(plan, ok=False, reason=reason)
 
 
 class TxQueue:
@@ -101,6 +109,9 @@ class RobotController:
         self.recorder = CsvRecorder()
         self.smooth_movej = False          # True: MoveJ de S-curve yörünge olarak gönderilir
         self.op_mode = MANUAL              # Manuel / Otomatik (set_op_mode)
+        self.manual_limit = MANUAL_TCP_MAX_MM_S   # Manuel'de uç hızı sınırı, mm/s (speedcap.py)
+        self.speed_note = ""               # son hareketi sınır kıstıysa kısa açıklama (arayüz ipucu)
+        self.role = roles.START_ROLE        # Operatör / Mühendis (roles.py); PIN denetimi arayüzde
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
                                     gripper=lambda pct: self._gripper_internal(pct, GRIPPER_PROGRAM_PCT_S), j4=self._j4_internal)
@@ -123,6 +134,7 @@ class RobotController:
         self._last_tlm_rx = now
         self._next_tlm_req = now + 1.0
         self._next_speed_fix = 0.0
+        self._next_io = 0.0
         self._clear_pending = False
         self._zero_pose = None                 # gönderilen referans pozu
         self._traj = None                      # yüklenen MoveL: dict(points, dt, i, state, t)
@@ -178,7 +190,7 @@ class RobotController:
                           tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
                           last_pose=None, last_clean=True, fw="", has_gripper=False, gripper=None,
                           grip_state="", has_j4=False, j4=None, j4_state="", has_j56=False, j5=None,
-                          j5_state="", j6=None, j6_state="")
+                          j5_state="", j6=None, j6_state="", has_io=False, di=None, di_count=0, estop_pin=None)
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -268,7 +280,27 @@ class RobotController:
         self.op_mode = mode
         self.events.add("info", f"Çalışma modu: {MODE_TEXT[mode]}" +
                         (" (jog ve elle hareket kilitli; yalnız program)" if mode == AUTO else ""))
+        if mode == AUTO and self.role == roles.ENGINEER:
+            self.set_role(roles.OPERATOR, "Otomatik'e geçildi")
         return OK
+
+    # ---- roller (fark analizi #7) ----
+    def set_role(self, role: str, why: str = "") -> Result:
+        """Rolü değiştirir. PIN denetimi arayüzün işidir (Mühendis'e yalnız doğru PIN'le çağrılır)."""
+        if role not in roles.ROLE_TEXT:
+            return Result(False, f"Bilinmeyen rol: {role}")
+        if role != self.role:
+            self.role = role
+            self.events.add("info", f"Rol: {roles.ROLE_TEXT[role].capitalize()}" + (f" ({why})" if why else ""))
+        return OK
+
+    @property
+    def engineer(self) -> bool:
+        return self.role == roles.ENGINEER
+
+    def role_block(self, action: str) -> str:
+        """Mühendis gerektiren işlem: Operatör'deyse açıklama, değilse boş metin."""
+        return "" if self.engineer else roles.needs_engineer(action)
 
     @property
     def auto(self) -> bool:
@@ -277,6 +309,55 @@ class RobotController:
     def _manual_only(self) -> Optional[Result]:
         """Elle kumanda: Otomatik modda reddedilir (None = serbest)."""
         return Result(False, AUTO_LOCKED) if self.op_mode == AUTO else None
+
+    # ---- manuel azaltılmış hız (fark analizi #6) ----
+    @property
+    def speed_capped(self) -> bool:
+        """Manuel modda uç hızı sınırlı (Otomatik'te sınır yok: orada yalnız program koşar)."""
+        return self.op_mode == MANUAL and self.manual_limit is not None
+
+    def _deg6(self, s) -> list:
+        return list(s.angles[:3]) + [s.j4 or 0.0, s.j5 or 0.0, s.j6 or 0.0]
+
+    def _servo_speed(self, s, joint: int, speed: Optional[float]) -> Optional[float]:
+        if not self.speed_capped:
+            return speed
+        out = speedcap.servo_speed(self.model, self._deg6(s), joint, s.speed_pct, speed, self.manual_limit)
+        if out != speed:
+            self.speed_note = (f"Manuel hız sınırı: J{joint} en çok {out:.0f} °/s "
+                               f"(uç ≤{self.manual_limit:.0f} mm/s)")
+        return out
+
+    def _servo_jog_frac(self, s, joint: int) -> float:
+        if not self.speed_capped:
+            return 1.0
+        sp = speedcap.servo_speed(self.model, self._deg6(s), joint, s.speed_pct, None, self.manual_limit)
+        frac = 1.0 if sp is None else min(1.0, sp / J4_MAX_VEL_DEG_S)
+        self.speed_note = (f"Manuel hız sınırı: J{joint} %{frac * 100:.0f} hızda (uç ≤{self.manual_limit:.0f} mm/s)"
+                           if frac < 1.0 else "")
+        return frac
+
+    def _slow_joint_plan(self, s, plan_fn, what: str):
+        """Eklem yörüngesi uç hız sınırını aşıyorsa daha düşük hızla yeniden planla. plan_fn(snapshot) -> plan."""
+        plan = plan_fn(s)
+        if not self.speed_capped or not plan.ok or plan.points is None or len(plan.points) < 2:
+            return plan
+        pct = s.speed_pct
+        for _ in range(6):
+            peak = speedcap.plan_peak(self.model, plan.points, plan.dt_ms)
+            if peak <= self.manual_limit:
+                if pct != s.speed_pct:
+                    self.speed_note = (f"Manuel hız sınırı: {what} %{pct} hızla (uç ≤{self.manual_limit:.0f} mm/s)")
+                    self.events.add("info", self.speed_note)
+                return plan
+            pct = speedcap.capped_pct(pct, peak, self.manual_limit)
+            if pct < SPEED_MIN_PCT:
+                break
+            plan = plan_fn(replace(s, speed_pct=pct))
+            if not plan.ok:
+                return plan
+        return replace_plan_fail(plan, f"Manuel hız sınırı: {what} uç hızı {self.manual_limit:.0f} mm/s altına "
+                                       "inmiyor; hız çarpanını düşürün")
 
     def go_home(self) -> Result:
         """Home pozuna MoveJ: güvenli konuma dönüş, iki modda da serbest."""
@@ -289,9 +370,15 @@ class RobotController:
             return Result(False, "Program çalışıyor")
         if (lock := self._manual_only()) is not None:
             return lock
-        r = self.validator.check_jog(self.store.snapshot(), joint_idx, direction)
+        s = self.store.snapshot()
+        r = self.validator.check_jog(s, joint_idx, direction)
         if r.ok:
-            self._tx.put(pr.P2, pr.jog(joint_idx, float(direction), JOG_TTL_MS))
+            frac = 1.0
+            if self.speed_capped:
+                frac = speedcap.jog_frac(self.model, s.angles, joint_idx, s.speed_pct, self.manual_limit)
+                self.speed_note = (f"Manuel hız sınırı: J{joint_idx + 1} %{frac * 100:.0f} hızda "
+                                   f"(uç ≤{self.manual_limit:.0f} mm/s)" if frac < 0.999 else "")
+            self._tx.put(pr.P2, pr.jog(joint_idx, round(float(direction) * frac, 3), JOG_TTL_MS))
         return r
 
     def jog_xyz(self, axis: int, direction: int) -> Result:
@@ -399,10 +486,11 @@ class RobotController:
 
     def _j4_internal(self, deg: float, speed: Optional[float] = None) -> Result:
         """Program adımı ve Kontrol kartı için ortak J4 gönderimi (güvenlik denetimiyle)."""
-        r = self.validator.check_wrist(self.store.snapshot(), 4, deg, self.j4_limits)
+        s = self.store.snapshot()
+        r = self.validator.check_wrist(s, 4, deg, self.j4_limits)
         if r.ok:
             try:
-                line = pr.j4(deg, speed)
+                line = pr.j4(deg, self._servo_speed(s, 4, speed))
             except ValueError as e:
                 return Result(False, str(e))
             self._queue(line)
@@ -420,7 +508,7 @@ class RobotController:
             return r
         if s.j4 is None:
             return Result(False, "J4 serbest: önce bir açıya gönderin (ör. 0°)")
-        self._tx.put(pr.P2, pr.jog(3, float(direction), J4_JOG_TTL_MS))
+        self._tx.put(pr.P2, pr.jog(3, round(float(direction) * self._servo_jog_frac(s, 4), 3), J4_JOG_TTL_MS))
         return r
 
     def j4_jog_release(self):
@@ -471,10 +559,11 @@ class RobotController:
             return Result(False, "Program çalışıyor")
         if (lock := self._manual_only()) is not None:
             return lock
-        r = self.validator.check_wrist(self.store.snapshot(), joint, deg, self.wrist_limits(joint))
+        s = self.store.snapshot()
+        r = self.validator.check_wrist(s, joint, deg, self.wrist_limits(joint))
         if r.ok:
             try:
-                line = pr.wrist(joint, deg, speed)
+                line = pr.wrist(joint, deg, self._servo_speed(s, joint, speed))
             except ValueError as e:
                 return Result(False, str(e))
             self._queue(line)
@@ -499,7 +588,8 @@ class RobotController:
         r = self.validator.check_wrist(s, joint, ahead, (lo, hi))
         if not r.ok:
             return r
-        self._tx.put(pr.P2, pr.jog(joint - 1, float(direction), J4_JOG_TTL_MS))
+        self._tx.put(pr.P2, pr.jog(joint - 1, round(float(direction) * self._servo_jog_frac(s, joint), 3),
+                                   J4_JOG_TTL_MS))
         return r
 
     def wrist_jog_release(self, joint: int):
@@ -551,16 +641,35 @@ class RobotController:
         return self._move_j_internal(targets)
 
     def _move_j_internal(self, targets: Sequence[float]) -> Result:
-        if self.smooth_movej and not self._old_fw:
-            return self._start_linear(self.validator.check_move_j_smooth(self.store.snapshot(), list(targets)))
-        r = self.validator.check_move(self.store.snapshot(), list(targets))
+        s = self.store.snapshot()
+        smooth = self.smooth_movej and not self._old_fw
+        if not smooth and self.speed_capped and \
+                speedcap.movej_peak(self.model, s.angles, targets, s.speed_pct) > self.manual_limit:
+            r = self.validator.check_move(s, list(targets))
+            if not r.ok:
+                return r
+            if self._old_fw:
+                pct = speedcap.capped_pct(s.speed_pct, speedcap.movej_peak(self.model, s.angles, targets,
+                                                                           s.speed_pct), self.manual_limit)
+                return Result(False, f"Manuel hız sınırı: bu MoveJ için hız çarpanını %{max(SPEED_MIN_PCT, pct)}'e "
+                                     "düşürün (eski firmware yörünge desteklemiyor)")
+            smooth = True                       # uç hızı sınırı aşılıyor: kısılmış S-curve yörünge
+        if smooth:
+            return self._start_linear(self._slow_joint_plan(
+                s, lambda snap: self.validator.check_move_j_smooth(snap, list(targets)), "MoveJ"))
+        r = self.validator.check_move(s, list(targets))
         if r.ok:
             self._queue(pr.move_j(targets))
         return r
 
     def _move_chain(self, kind: str, targets, blends):
         """Program adımı zinciri: köşelerde durmadan tek yörünge. (Result, tahmini süre) döner."""
-        plan = self.validator.check_chain(self.store.snapshot(), kind, targets, blends)
+        s = self.store.snapshot()
+        if kind == "L":
+            plan = self.validator.check_chain(s, kind, targets, blends)
+        else:
+            plan = self._slow_joint_plan(s, lambda snap: self.validator.check_chain(snap, kind, targets, blends),
+                                         "program MoveJ")
         if plan.ok and plan.points is not None and len(plan.points) > 1 and kind == "L" \
                 and max(abs(a - b) for a, b in zip(plan.points[-1], targets[-1])) > 1.0:
             return Result(False, "Düz çizgi hedefe farklı bir dirsek duruşuyla varıyor; bu adımı MoveJ yapın"), 0.0
@@ -633,6 +742,8 @@ class RobotController:
         """Referans al: kol şu an 'pose' açılarında (verilmezse dik sıfır pozunda)."""
         if (lock := self._manual_only()) is not None:
             return lock
+        if self.runner.active:
+            return Result(False, "Program çalışıyor: referans alınamaz")
         r = self.validator.check_zero(self.store.snapshot(), pose)
         if r.ok:
             self._zero_pose = tuple(pose) if pose is not None else (0.0,) * N_JOINTS
@@ -651,6 +762,8 @@ class RobotController:
         """
         if (lock := self._manual_only()) is not None:
             return lock
+        if self.runner.active:
+            return Result(False, "Program çalışıyor: referans alınamaz")
         s = self.store.snapshot()
         r = self.validator._link(s)
         if not r.ok:
@@ -685,6 +798,9 @@ class RobotController:
         if not text:
             return Result(False, "")
         head, args = pr.head_of(text), text.split()[1:]
+        # Otomatik'te zaten yalnız tanınan, hareket dışı komutlar geçer (her biri AUTO_LOCKED denetiminde)
+        if self.op_mode == MANUAL and head not in roles.SAFE_CONSOLE and not self.engineer:
+            return Result(False, roles.needs_engineer("seri konsoldan komut (Operatör yalnız ESTOP, STOP, STAT, CLEAR)"))
         try:
             if head == "ESTOP":
                 self.estop(); return Result(True)
@@ -727,9 +843,12 @@ class RobotController:
             if head in ("J5OFF", "J6OFF") and not args:
                 return self.wrist_release(int(head[1]))
             if head in ("J5CAL", "J6CAL"):
-                return Result(False, "J5/J6 sınırları Ayarlar > Bilek kartından yapılır")
+                return Result(False, "J5/J6 sınırları şimdilik firmware varsayılanı (±90°, orta 1500 µs); arayüzden ayarlanmaz")
         except ValueError:
             return Result(False, "Argümanlar sayı olmalı")
+        if self.op_mode == AUTO:
+            # Bilinmeyen/yeni bir firmware komutu Otomatik mod kilidini atlamasın
+            return Result(False, "Otomatik modda seri konsoldan yalnız tanınan komutlar gider")
         if not self.store.snapshot().connected:
             return Result(False, "Bağlı değil")
         self._queue(text.upper())
@@ -772,6 +891,9 @@ class RobotController:
         if now - self._last_tlm_rx > 1.0 and now >= self._next_tlm_req:
             self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))         # telemetri yok: yeniden iste
             self._next_tlm_req = now + 1.0
+        if s.has_io and self._boot_seen and now >= self._next_io:
+            self._tx.put(pr.P3, pr.io_request())                # dijital girişler (I/O sayfası)
+            self._next_io = now + IO_POLL_S
         if now >= self._next_hb and self._boot_seen:
             self._tx.put(pr.P1, pr.heartbeat())
             self._next_hb = now + HB_PERIOD_S
@@ -812,6 +934,11 @@ class RobotController:
             self._mark_boot_seen()
             self._on_tlm(msg.tlm)
             return
+        if msg.kind == "IO":                          # 5 Hz sorgu yanıtı: konsolu doldurmasın
+            io = pr.parse_io(msg.text)
+            if io is not None:
+                self.store.update(di=io[0], di_count=io[1], estop_pin=io[2])
+            return
         self.log.add(f"← {line.strip()}")
         if msg.kind in ("BOOT", "LAST"):
             self._mark_boot_seen()
@@ -850,7 +977,8 @@ class RobotController:
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
         elif msg.kind == "BOOT":
-            self.store.update(enabled=False, homed=False, fw=msg.text.strip())      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+            self.store.update(enabled=False, homed=False, fw=msg.text.strip(),      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+                              has_io=pr.fw_version(msg.text) >= (0, 18), di=None, estop_pin=None)
             if self.store.snapshot().has_tlm:
                 self.store.add_alarm("DEVICE_RESET", alarm_text("DEVICE_RESET"))
                 self.events.add("error", f'{alarm_text("DEVICE_RESET")}. {faults.remedy("DEVICE_RESET")}')

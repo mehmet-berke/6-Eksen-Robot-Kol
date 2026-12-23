@@ -116,7 +116,7 @@ def test_stepper_gripper_type_is_reserved_but_refuses_to_compile(tmp_path):
 # ------------------------------------------------------------------ varsayılan firmware: değişiklik yok
 def test_default_firmware_has_no_gripper_and_old_telemetry(sim):
     r = sim("0 TLM 100\n10 GRIP 50\n20 GRIPOFF\n30 GRIPCAL 1000 2000\n40 !LEDC 0\n350 \n")
-    assert r.has("BOOT robot-kol fw0.17 NEEDS_HOME")            # gripper etiketi yok
+    assert r.has("BOOT robot-kol fw0.18 NEEDS_HOME")            # gripper etiketi yok
     assert [m for m in r.msgs() if m.startswith("ERR")] == ["ERR NO_GRIPPER"] * 3
     for ln in r.lines[:-1]:
         body = ln.partition(" ")[2]
@@ -128,7 +128,7 @@ def test_default_firmware_has_no_gripper_and_old_telemetry(sim):
 # ------------------------------------------------------------------ gripper'lı firmware
 def test_boot_released_until_first_command(gsim):
     r = gsim("0 TLM 100\n5 !LEDC 0\n250 \n")
-    assert r.has("BOOT robot-kol fw0.17 gripper-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.18 gripper-servo NEEDS_HOME")
     assert ledc(r) == [(-1, 0)]                                 # açılışta darbe yok: servo kendiliğinden oynamaz
     assert all(p == -1 and s == "R" for _, p, s in grip_tlm(r))
 
@@ -287,12 +287,12 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.17 gripper-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.18 gripper-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.grip_state == "R" and t.gripper is None
     plain = MockRobotTransport()
     plain.open()
-    assert "BOOT mock fw0.17 NEEDS_HOME" in plain.read_lines()
+    assert "BOOT mock fw0.18 NEEDS_HOME" in plain.read_lines()
 
 
 # ------------------------------------------------------------------ controller (MOCK)

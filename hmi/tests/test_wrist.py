@@ -281,7 +281,7 @@ def test_firmware_j5_j6_pwm_telemetry_and_cal(exe56):
     run = _runner(exe56)
     r = run("0 TLM 100\n5 !LEDC 2\n6 !LEDC 3\n10 J5 45\n20 J6 -30 90\n30 !LEDC 2\n40 J5CAL 1500 -45 45\n"
             "50 J5OFF\n60 J5CAL 1550 -45 45\n70 J5 50\n80 J6 0\n90 JOG 5 1\n100 JOG 6 -1 100\n1000 \n")
-    assert r.has("BOOT robot-kol fw0.17 gripper-servo j4-servo j56-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.18 gripper-servo j4-servo j56-servo NEEDS_HOME")
     leds = [tuple(int(x) for x in m.split()[2:4]) for m in r.msgs() if m.startswith("SIM LEDC")]
     assert leds[:2] == [(-1, 0), (-1, 0)]                                            # açılışta serbest
     assert leds[2] == (17, int((1500 + 45 * 2000 / 180) * 65536 * 50 / 1e6 + 0.5))

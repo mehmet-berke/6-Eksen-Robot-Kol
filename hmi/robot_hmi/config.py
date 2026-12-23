@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.16.0"
+APP_VERSION = "1.20.0"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -45,12 +45,16 @@ JOG_PERIOD_S = 0.075         # basılı tutulan butonda JOG tick aralığı (50-
 JOG_TTL_MS = 150
 J4_JOG_TTL_MS = 300           # J4 servo jog: arayüz bir an takılınca bilek durup yeniden kalkmasın (firmware üst sınırı 300)
 TLM_PERIOD_MS = 20           # 50 Hz telemetri
+IO_POLL_S = 0.2              # fw0.18 dijital girişler: IO sorgusu aralığı (I/O sayfası)
+# firmware/src/config.h IO_IN_PINS ile aynı sıra (tests/test_io.py denetler): (GPIO, not)
+IO_INPUTS = ((35, "boş giriş"), (36, "kart v0.4'te Limit 1"), (39, "boş giriş"))
 TLM_STALE_S = 0.5            # bu süre telemetri gelmezse durum bilinmiyor sayılır
 UI_FPS = 30
 RING_CAPACITY = 50 * 30      # 30 sn @ 50 Hz
 TX_QUEUE_LIMIT = 64
 LINEAR_MAX_MM_S = 100.0      # MoveL TCP hızı, %100 çarpanda
 XYZ_JOG_MAX_MM_S = 60.0      # XYZ jog TCP hızı, %100 çarpanda
+MANUAL_TCP_MAX_MM_S = 250.0  # Manuel modda azaltılmış hız: uç (TCP) en çok bu kadar (ISO 10218-1); speedcap.py
 TRAJ_DT_MS = 50              # MoveL nokta aralığı
 ACC_RISE_S = 0.15            # S-curve: ivmenin tam değere çıkma süresi (jerk sınırı = ivme / bu süre)
 

@@ -200,9 +200,32 @@ def parse_line(line: str) -> Optional[Message]:
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
-    if head in ("OK", "ERR", "ALARM", "WARN", "BOOT", "STAT", "JOY", "LAST"):
+    if head in ("OK", "ERR", "ALARM", "WARN", "BOOT", "STAT", "JOY", "LAST", "IO"):
         return Message(head, rest)
     return Message("RAW", line)
+
+
+def io_request() -> str:
+    return "IO"
+
+
+def parse_io(text: str) -> Optional[tuple]:
+    """'di=5 n=3 estop=-1' -> (bitler, giriş sayısı, E-STOP pini 1/0 ya da None). Bozuksa None."""
+    try:
+        kv = dict(part.split("=", 1) for part in text.split())
+        bits, n, est = int(kv["di"]), int(kv["n"]), int(kv.get("estop", -1))
+    except (KeyError, ValueError):
+        return None
+    if not (0 <= n <= 8 and 0 <= bits < (1 << max(n, 1)) and est in (-1, 0, 1)):
+        return None
+    return bits, n, (None if est < 0 else est)
+
+
+def fw_version(boot: str) -> tuple:
+    """BOOT satırındaki 'fw0.18' -> (0, 18); bulunamazsa (0, 0)."""
+    import re
+    m = re.search(r"fw(\d+)\.(\d+)", boot or "")
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
 # Cihaz hata kodlarının kullanıcıya açıklaması

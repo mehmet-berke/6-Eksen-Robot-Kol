@@ -229,6 +229,8 @@ class FirmwareCard(Card):
     def _start(self):
         if self.busy:
             return
+        if not self.ctx.require_engineer("firmware yükleme"):
+            return
         ctl = self.ctx.ctl
         s = self.ctx.store.snapshot()
         if ctl.runner.active:
