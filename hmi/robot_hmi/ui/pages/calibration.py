@@ -607,8 +607,10 @@ class CalibrationPage(Page):
         for i, lb in enumerate(self.lim_now):
             lb.setText(f"{self._angles[i]:+.2f}°" if s.connected and not s.tlm_stale else "—")
         movable = self._ready and not s.moving and not busy and not self.ctx.ctl.auto
-        for b in self._move_btns:
-            b.setEnabled(movable)
+        if movable != getattr(self, "_movable", None):
+            self._movable = movable
+            for b in self._move_btns:
+                b.setEnabled(movable)
         if not s.connected:
             txt = "Bağlı değil: ölçüm yapılamaz. MOCK ile akışı deneyebilirsiniz."
         elif s.latched:

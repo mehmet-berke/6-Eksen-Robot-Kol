@@ -575,8 +575,10 @@ class SettingsPage(Page):
     def refresh(self, s):
         self.fw_card.refresh(s)
         why = self._restore_blocked()
-        self.b_restore.setEnabled(not why)
-        self.b_restore.setToolTip(why or "Doğrulanmış yedeği geri yükler (önce mevcut durum yedeklenir)")
+        if why != getattr(self, "_restore_why", None):      # her karede ipucu kurmak arayüzü yoruyordu
+            self._restore_why = why
+            self.b_restore.setEnabled(not why)
+            self.b_restore.setToolTip(why or "Doğrulanmış yedeği geri yükler (önce mevcut durum yedeklenir)")
         busy = self.ctx.ctl.runner.active
         if busy != self._model_busy:
             self._model_busy = busy
