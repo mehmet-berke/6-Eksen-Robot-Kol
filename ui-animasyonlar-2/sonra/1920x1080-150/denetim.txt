@@ -1,7 +1,6 @@
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 549 px (+107)
+[program] sorun yok
 [monitor] sorun yok
 [record] 2 sorun
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (153, 9, 220, 150) > EmptyArm#emptyoverlay 527x120
