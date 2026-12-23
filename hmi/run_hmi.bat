@@ -14,6 +14,13 @@ if not exist .venv (
     echo [2/2] Bagimliliklar kuruluyor...
     .venv\Scripts\python -m pip install --upgrade pip
     .venv\Scripts\python -m pip install -r requirements.txt || (echo Kurulum hatasi & pause & exit /b 1)
+    copy /y requirements.txt .venv\requirements.kurulu >nul
+)
+REM requirements.txt degistiyse (yeni kutuphane eklendiyse) eksikleri kur
+fc /b requirements.txt .venv\requirements.kurulu >nul 2>nul || (
+    echo Yeni bagimliliklar kuruluyor...
+    .venv\Scripts\python -m pip install -r requirements.txt || (echo Kurulum hatasi & pause & exit /b 1)
+    copy /y requirements.txt .venv\requirements.kurulu >nul
 )
 .venv\Scripts\python -m robot_hmi %*
 if errorlevel 1 pause

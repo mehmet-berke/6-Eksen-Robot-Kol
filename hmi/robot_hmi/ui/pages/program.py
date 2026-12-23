@@ -461,7 +461,7 @@ class ProgramPage(Page):
             i = len(self.program.steps) if i < 0 else i + 1
             self.program.steps.insert(i, step)
             return i
-        self._edit(f"{step.name or step.type} eklendi", do)
+        return self._edit(f"{step.name or step.type} eklendi", do)
 
     def _current_grip(self):
         s = self.ctx.store.snapshot()
@@ -502,7 +502,9 @@ class ProgramPage(Page):
             self.ctx.notify("warn", "Nokta kaydı için bağlı ve referanslı (ZERO) olmalı")
             return
         n = sum(1 for st in self.program.steps if st.type in MOVE_TYPES) + 1
-        self._insert(Step("MOVE_J", f"P{n}", angles=[round(a, 2) for a in s.angles]))
+        if not self._insert(Step("MOVE_J", f"P{n}", angles=[round(a, 2) for a in s.angles])):
+            self.ctx.notify("warn", "Program çalışıyor: nokta eklenmedi")
+            return
         self.ctx.notify("ok", f"P{n} eklendi")
 
     def _move_sel(self, d: int):

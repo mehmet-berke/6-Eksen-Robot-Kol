@@ -604,7 +604,7 @@ BUNDLED_CONFIG = os.path.join(os.path.dirname(__file__), "assets", "robot_config
 # Tasarım sürümü: 2 = Montaj1.STEP ölçüleri (HMI 1.11.0). Eski sürümlerin kaydettiği kullanıcı ayarında
 # eski paket varsayılanı duran boylar ölçüm değil, yenilenmemiş varsayılandır; yüklerken tasarım değerine
 # çevrilir (ör. l3 190 ön kolu 3B'de kısa çiziyordu). Kullanıcının elle/kalibrasyonla girdiği değerlere dokunulmaz.
-# 3 = bilek modülü v3.1 (HMI 1.12.0): l3 artık J3 -> J4 servo üstü (251.1); gripper boyu ve bilek `wrist`te.
+# 3 = bilek modülü v3.1 (HMI 1.13.0): l3 artık J3 -> J4 servo üstü (251.1); gripper boyu ve bilek `wrist`te.
 # Eski l3 (J3 -> çene uçları, J4 korna yüzü + 77 mm gripper) 2. sürümden yüklenirken 82.4 mm kısaltılır;
 # kalibrasyonla girilmiş değerler de (aynı gripper varsayımıyla) aynı farkla çevrilir.
 DESIGN_REV = 3

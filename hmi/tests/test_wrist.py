@@ -1,4 +1,4 @@
-"""Bilek modülü v3.1 (J5 eğilme, J6 dönme; fw0.16 / HMI 1.12.0): kinematik, 3B ikiz, firmware, MOCK, controller.
+"""Bilek modülü v3.1 (J5 eğilme, J6 dönme; fw0.16 / HMI 1.13.0): kinematik, 3B ikiz, firmware, MOCK, controller.
 
 Geometri (robot-kol/bilek-modulu/v3.1, J4 servo çerçevesi): J5 ekseni J4 servo üstünden 41 mm yukarıda J4
 eksenini keser; J6 ekseni J5 ekseni boyunca 66.25 mm kaçık ve J5'i keser; flanş 80.75; gripper 77 mm.

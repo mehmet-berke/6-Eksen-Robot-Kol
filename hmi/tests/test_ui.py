@@ -308,7 +308,7 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.control.jog_frame.group.button(1).click()
     # Buton durumları arayüz zamanlayıcısında güncellenir: yavaş CI'da sabit bekleme yetmiyordu
     assert pump(app, 2, lambda: w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible())
-    # Bilekli kolda (1.12.0) dik duruş tekil değil: J6 ekseni J4'ten 66 mm kaçık, J3 -> TCP doğrusu 9° bükük
+    # Bilekli kolda (1.13.0) dik duruş tekil değil: J6 ekseni J4'ten 66 mm kaçık, J3 -> TCP doğrusu 9° bükük
     assert pump(app, 2, lambda: w.control.cart_rows[0].plus.isEnabled())                              # dik duruş
     w.ctl.move_j([0, 20, 60])
     assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)

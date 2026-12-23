@@ -121,7 +121,7 @@ def test_old_user_config_gets_design_lengths(tmp_path, monkeypatch):
     saved = json.loads(p.read_text())
     assert saved["design_rev"] == kinematics.DESIGN_REV and saved["l3"] == ref.l3        # bir kez yazıldı
     p.write_text(json.dumps({"l3": 300.0, "lateral": 12.0, "maps": [{}, {}, {}]}))
-    m = load_model()                     # elle girilmiş J3 -> TCP: 1.12.0'da J3 -> J4 servo üstü (82.4 mm kısa)
+    m = load_model()                     # elle girilmiş J3 -> TCP: 1.13.0'da J3 -> J4 servo üstü (82.4 mm kısa)
     assert m.l3 == pytest.approx(300.0 - 82.4) and m.lateral == 12.0
     p.write_text(json.dumps({"l3": 190.0, "lateral": 0.0, "design_rev": 2, "maps": [{}, {}, {}]}))
     m = load_model()

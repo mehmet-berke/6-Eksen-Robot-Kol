@@ -13,7 +13,7 @@ yöntemini sunuyorsa o kullanılır, yoksa takım ekseni ön kol (dirsek -> TCP)
 Bugünkü 3R kolda takım ön kol boyunca uzanır, yönü ayrıca seçilemez: gripper nesneye dik inemez.
 Planlayıcı bu yüzden iki dirsek duruşundan takımı en dik olanı seçer ve eğimi raporlar.
 
-Bilek modülü (HMI 1.12.0, `model.wrist.enabled`): J6 ekseni J4'ten 66 mm kaçık olduğu için J4 uç noktasını da
+Bilek modülü (HMI 1.13.0, `model.wrist.enabled`): J6 ekseni J4'ten 66 mm kaçık olduğu için J4 uç noktasını da
 taşır. Planlayıcı J4'ü ve kolu birlikte çözer (sabit nokta yinelemesi: J4 tahmini -> IK -> yeni J4) ve modelin
 bir kopyasında planlanan bilek açılarıyla hesaplar. J5 ve J6 bu planda 0°'de durmalı (takım ön kol ekseninde);
 J5 ile dikey iniş (`KinematicModel.ik_pose`) sonraki adım.

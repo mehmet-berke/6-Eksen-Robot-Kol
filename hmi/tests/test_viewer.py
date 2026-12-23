@@ -60,7 +60,7 @@ def test_robot_meshes_small_and_valid():
     m = _mesh()
     assert set(m.parts) == {"base", "link1", "link2", "link3", "wrist0", "link4", "link5", "link6"}
     assert 15_000 < m.triangles < 40_000                # CAD üçgenlemesi seyreltmeden (yüzeyler köşeli olmasın)
-    assert os.path.getsize(MESH) < 400_000              # 1.12.0: + bilek modülü (~7.7 bin üçgen)
+    assert os.path.getsize(MESH) < 400_000              # 1.13.0: + bilek modülü (~7.7 bin üçgen)
     for v, f, mat in m.parts.values():
         assert np.isfinite(v).all() and f.min() >= 0 and f.max() < len(v) and set(np.unique(mat)) <= {0, 1, 2}
     assert set(m.normals) == set(m.parts)                 # köşe normalleri: pürüzsüz gölge

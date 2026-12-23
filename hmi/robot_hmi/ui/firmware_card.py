@@ -10,14 +10,14 @@ import threading
 import time
 from typing import Optional
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPlainTextEdit, QProgressBar,
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QPlainTextEdit,
                                QPushButton)
 
 from .. import flasher
 from ..flasher import PROFILES, FlashJob, Image
 from ..transport import SerialTransport, list_serial_ports
-from . import icons, theme
+from . import addons, icons, theme
 from .widgets import WARNTEXT, Card, label
 
 WARN = ("Yükleme sırasında ESP32 yeniden başlar: sürücüler kapanır, kol tork kaybeder ve referans silinir. "
@@ -89,12 +89,24 @@ class FirmwareCard(Card):
         row.addWidget(self.b_flash)
         self.body.addLayout(row)
 
-        self.bar = QProgressBar()
+        # İlerleme (v1.12): çipe bağlanırken akan bekleme çubuğu, yazarken yüzdeye akarak dolan çubuk;
+        # hata olursa kırmızı kalır. Yüzde sağda sayı olarak da yazar.
+        self.bar = addons.ProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setValue(0)
-        self.bar.setTextVisible(True)
         self.bar.setAccessibleName("Yükleme ilerlemesi")
-        self.body.addWidget(self.bar)
+        self.bar_wait = addons.IndeterminateBar()
+        self.bar_wait.setAccessibleName("Çipe bağlanılıyor")
+        self.bar_wait.hide()
+        self.lbl_pct = label("%0", "mono")
+        self.lbl_pct.setMinimumWidth(44)
+        self.lbl_pct.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        brow = QHBoxLayout()
+        brow.setSpacing(theme.SPACE_3)
+        brow.addWidget(self.bar, 1)
+        brow.addWidget(self.bar_wait, 1)
+        brow.addWidget(self.lbl_pct)
+        self.body.addLayout(brow)
         self.lbl_state = label("Hazır.", "dim", wrap=True)
         self.body.addWidget(self.lbl_state)
         self.out = QPlainTextEdit()
@@ -243,7 +255,7 @@ class FirmwareCard(Card):
             return
         self._reconnect = s.port if (s.connected and s.port == port) else ""
         self.out.clear()
-        self.bar.setValue(0)
+        self._bar_reset(waiting=True)
         self.lbl_state.setText("Yükleniyor…")
         window = self.ctx.window
         if hasattr(window, "_busy_link"):
@@ -269,8 +281,28 @@ class FirmwareCard(Card):
     def _on_line(self, line: str):
         self.out.appendPlainText(line)
 
-    def _on_pct(self, pct: int):
+    def _bar_reset(self, waiting: bool):
+        self.bar.resume()                                # önceki hatanın kırmızısı kalkar
+        self.bar.setValue(0)
+        self.lbl_pct.setText("%0")
+        self.bar.setVisible(not waiting)
+        self.bar_wait.setVisible(waiting)
+        if waiting:
+            self.bar_wait.start()
+        else:
+            self.bar_wait.stop()
+        self.b_flash.setIcon(icons.spin_icon(self.b_flash) if waiting else icons.icon("plug", theme.TEXT))
+
+    def _bar_show(self, pct: int):
+        if not self.bar_wait.isHidden():
+            self.bar_wait.stop()
+            self.bar_wait.hide()
+            self.bar.show()
         self.bar.setValue(pct)
+        self.lbl_pct.setText(f"%{pct}")
+
+    def _on_pct(self, pct: int):
+        self._bar_show(pct)
         self.lbl_state.setText(f"Yazılıyor… %{pct}")
 
     def _on_done(self, ok: bool, why: str):
@@ -285,15 +317,18 @@ class FirmwareCard(Card):
             prefs = getattr(self.ctx.window, "prefs", None)
             if prefs is not None and self._file is None:
                 prefs.setValue("firmware/profile", self.cb_profile.currentData())
-            self.bar.setValue(100)
+            self._bar_show(100)
             self.lbl_state.setText(f"Yükleme tamam{chip}. Bağlanıp seri konsolda BOOT satırını doğrulayın.")
             self.ctx.notify("ok", f"Firmware yüklendi{chip}.")
             if self._reconnect:
                 threading.Thread(target=self._relink, args=(self._reconnect,), name="flash-relink",
                                  daemon=True).start()
         else:
+            self._bar_show(self.bar.value())
+            self.bar.error()
             self.lbl_state.setText(why)
             self.ctx.notify("error", f"Firmware yüklenemedi: {why}")
+        self.b_flash.setIcon(icons.icon("plug", theme.TEXT))
         self._reconnect = ""
         self._update_buttons()
 

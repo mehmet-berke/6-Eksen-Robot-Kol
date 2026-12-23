@@ -6,11 +6,13 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (23 Aralık 2026)
 
-**Bilek modülü v3.1 (J5 eğilme + J6 dönme, MG996R) firmware'e ve dijital ikize işlendi** (fw0.16 / HMI v1.12.0): kinematik 6 eksen (ileri kinematik, bilek sabitken 3R planlayıcılar, 6 eksen poz IK `ik_pose`), 3B ikizde bileğin gerçek parçaları J4/J5/J6 ile döner, gripper uç flanşında. Firmware yeni `esp32dev-6eksen` profilinde J5 (GPIO17) ve J6 (GPIO5, öneri) sürer; eski profiller değişmedi. Ayrıntı "Bilek modülü (J5, J6)" bölümünde. Kolun omuz yerleşimi ve dirsek halkası ortalaması Berke'nin kararıyla şimdilik değişmedi.
+**Bilek modülü v3.1 (J5 eğilme + J6 dönme, MG996R) firmware'e ve dijital ikize işlendi** (fw0.16 / HMI v1.13.0): kinematik 6 eksen (ileri kinematik, bilek sabitken 3R planlayıcılar, 6 eksen poz IK `ik_pose`), 3B ikizde bileğin gerçek parçaları J4/J5/J6 ile döner, gripper uç flanşında. Firmware yeni `esp32dev-6eksen` profilinde J5 (GPIO17) ve J6 (GPIO5, öneri) sürer; eski profiller değişmedi. Ayrıntı "Bilek modülü (J5, J6)" bölümünde. Kolun omuz yerleşimi ve dirsek halkası ortalaması Berke'nin kararıyla şimdilik değişmedi.
+
+**Arayüz animasyonları (HMI v1.12.0, PR #47 birleşti):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar ("Yapılanlar", 22 Aralık).
 
 **Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.12.0, firmware fw0.16, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.13.0, firmware fw0.16, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -26,7 +28,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
-**23 Aralık 2026: Bilek modülü v3.1 firmware'de ve dijital ikizde (fw0.16 / HMI v1.12.0)**
+**23 Aralık 2026: Bilek modülü v3.1 firmware'de ve dijital ikizde (fw0.16 / HMI v1.13.0)**
 - [x] Kaynak: `robot-kol/bilek-modulu/v3.1` (rulmansız; v4 rulmanlı aynı eksenlerde, flanş +5 mm). Bilek montajı J4 servo çerçevesinde; çerçeve `Montaj1.STEP`'ten (22 Ara): J4 servo üstü J3 ekseninden ön kol boyunca **251.1 mm**, ön kol ekseninde (yanal 40.97).
 - [x] Geometri: J5 ekseni J4 servo üstünden **41.0 mm** yukarıda J4 eksenini keser; J6 ekseni J5 ekseni boyunca **66.25 mm** kaçık, J5'i keser; flanş yüzü 80.75 mm (v4 85.75), gripper 77 mm. **J4 ile J6 kesişmez: bilek küresel değil**, konum q4 ve q5'e bağlı, q6'ya bağlı değil.
 - [x] Kinematik (`kinematics.py`): `WristGeometry`, `fk6` (6 eksen konum + takım yönü), bilek sabitken eşdeğer 3R (`_eff`: J3 → TCP boyu, yanal ofset, J3 açı kayması), böylece MoveL, XYZ jog, çalışma hacmi, zemin ve tekillik denetimleri bilek açılarıyla doğru. `ik_pose`: 6 eksen poz IK, analitik değil yarı analitik (J5 ekseni açısında 1-B tarama + ikiye bölme, her adımda analitik 3R); limit, zemin ve dal seçimi var.
@@ -39,6 +41,18 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - Yapılmadı: program adımında J5/J6 (program yalnız J4 adımını biliyor), Ayarlar'da J5/J6 orta darbe kartı (şimdilik firmware varsayılanı 1500 µs, ±90°), J6 için kart v0.3'te başlık yok.
 
 **22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, dal `claude/nesne-al-dijital-ikiz`, birleştirilmedi)**
+
+**22 Aralık 2026: Arayüz animasyonları ve dış bileşen kütüphaneleri (HMI v1.12.0)**
+- [x] Kullanıcı: "barların yüzdelikli kısımları animasyonlu, butonlarda basma hissi, daha canlı bir arayüz; eklentileri kur ve uygula". Eklenen bağımlılıklar: **superqt** (BSD) ve **PySide6-Fluent-Widgets** (QFluentWidgets, **GPLv3**: kaynak açık dağıtımda ücretsiz, kapalı/ticari dağıtımda ücretli lisans gerekir). QtAwesome zaten vardı. **qt-material eklenmedi**: tek satırda bütün stil sayfasını kendi temasıyla değiştiriyor, token teması ve WCAG kontrast testleriyle (`test_design.py`) çakışıyor.
+- [x] Eklem çubukları (`LimitBar`): değer ve hedef çizgisi yeni açıya 140 ms'de kayar, hareket ederken topuzda hale yanar, limit uyarısı rengi yumuşak geçer. Sayısal okuma ve `value` animasyonsuz, gecikmesiz (yalnız çizim akar).
+- [x] Butonlarda basma dalgası (`fx.ripple`): basılan noktadan yayılıp sönen dalga, mevcut parlamanın üstüne. E-STOP, STOP, jog, segment, gezinme ve alarm bandı butonlarına efekt takılmaz; dalga fare olayı almaz, tıklama yutulmaz.
+- [x] Gripper kartının başlığında açıklık halkası (QFluentWidgets `ProgressRing`): yay yeni açıklığa akar, tutarken yeşil, gripper yokken gri.
+- [x] Firmware yükleme: çipe bağlanırken akan bekleme çubuğu, yazarken yüzdeye akarak dolan çubuk ve yanında yüzde; hata/iptal olursa çubuk kırmızı kalır, yeni denemede temizlenir. Yükle düğmesinde dönen ikon (QtAwesome Spin).
+- [x] Onay kutuları yerine kayan anahtar (superqt `QToggleSwitch`): Ayarlar'daki üç seçenek ve 3B kartındaki "Hedefi önizle". Klavye odağında tema halkası çizilir.
+- [x] Renkler tema token'larından (`ui/addons.py`); QFluentWidgets'ın kendi açık/koyu teması kullanılmaz. Kütüphaneler kurulu değilse arayüz çökmez, animasyonsuz yerleşik Qt yedeğine düşer. `run_hmi.bat` artık `requirements.txt` değişince eksik paketleri kendisi kurar. PyInstaller spec iki paketi pakete alır.
+- [x] 20 yeni test (`test_animations.py`): kütüphanelerin gerçekten yüklü olması, çubuğun akması ve gerçek değerin gecikmesizliği, dalganın silinmesi ve güvenlik butonlarında olmaması, tıklamanın yutulmaması, halka, anahtarların onay kutusu API'si, firmware çubuğunun bekleme/dolma/hata durumları.
+
+**22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, PR #48)**
 - [x] Kontrol > Hedefe git > **Nesne al** sekmesi: nesnenin yeri (X, Y, alt yüz Z) ve ölçüsü (genişlik, derinlik, yükseklik, dönme) girilir; nesne 3B ikizde kutu olarak çizilir, erişilemiyorsa kırmızı kutu + kırmızı çarpı + sebep.
 - [x] Plan `grasp.py` (saf numpy): yaklaşma (üst yüzün 60 mm üstü), tutma ve kaldırma (80 mm) noktaları, iki dirsek duruşundan takımı en dik olanı, ters kinematik, gripper açıklığı (dar kenar + 8 mm aç, − 1 mm tut), J4 ile çeneleri dar kenara hizalama. Plan sıradan bir program olur: Aç → Bileği çevir → Yaklaş (MoveJ) → İn (MoveL) → Tut → Kaldır (MoveL).
 - [x] **Önizle** yalnız 3B ikizde oynatır (gripper açılıp kapanır, J4 döner, tutulan kutu uçla taşınır). **Onayla ve al** yalnız mevcut pozdan önizlenmiş planda açılır; onaydan sonra `ProgramRunner` yürütür, her adım Safety Gate'ten geçer.
@@ -397,7 +411,7 @@ flowchart LR
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
 - [x] (C) Firmware: J4 servo çıkışı (GPIO23, fw0.13'ten önce GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO32, önce GPIO22) fw0.11'de hazır.
 - [x] (C) Firmware: J5 (GPIO17) ve J6 (GPIO5, öneri), `esp32dev-6eksen` profili (fw0.16).
-- [x] (C) Kinematik: bilek eksenleri, uç yönelimi, 6 eksen poz IK (`ik_pose`, v1.12.0).
+- [x] (C) Kinematik: bilek eksenleri, uç yönelimi, 6 eksen poz IK (`ik_pose`, v1.13.0).
 - [ ] (C) HMI: program adımına J5/J6 ve Kartezyen poz (konum + takım yönü) noktası; Ayarlar'da J5/J6 orta darbe ve sınır kartı.
 - [ ] (K) J6 sinyali için kart v0.4'e servo başlığı (GPIO5 öneri) ve üç MG996R için servo hattında ≥5 A.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
@@ -1097,9 +1111,13 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
-**HMI v1.12.0 / fw0.16 — 23 Aralık 2026**
+**HMI v1.13.0 / fw0.16 — 23 Aralık 2026**
 - Bilek modülü v3.1: J5 (eğilme) ve J6 (dönme) firmware'de (`esp32dev-6eksen` profili), Kontrol sayfasında ve 3B ikizde. Kinematik 6 eksen; dik duruş artık tekil değil.
 - Ayar dosyası `design_rev` 3: `l3` = J3 → J4 servo üstü (251.1). Eski elle girilmiş l3 değeri 82.4 mm kısaltılarak çevrilir.
+
+**HMI v1.12.0 — 22 Aralık 2026**
+- Daha canlı arayüz: eklem çubukları akarak gider, butonlarda basma dalgası, gripper açıklık halkası, firmware yüklemede akan ilerleme çubuğu, onay kutuları yerine kayan anahtarlar.
+- Yeni bağımlılıklar: superqt, PySide6-Fluent-Widgets (GPLv3). `run_hmi.bat` ile açanlarda kendiliğinden kurulur.
 
 **HMI v1.11.6 / fw0.13 — 17 Aralık 2026**
 - Servo pinleri değişti: J4 bilek **GPIO23**, gripper **GPIO32** (kartta GPIO16/22 yok). Bilek ve gripper profilini yeniden yükleyin; kablolar da yeni pinlere.

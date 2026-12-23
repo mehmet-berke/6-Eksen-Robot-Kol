@@ -346,7 +346,7 @@ def test_estop_blocks_j4_until_cleared(rig):
 # ------------------------------------------------------------------ kinematik / takım
 def test_default_tcp_is_gripper_tip():
     """Bileksiz kol (J4 + gripper): J4 korna yüzü J3'ten 256.5 mm (Montaj1.STEP), gripper 42 + 35 mm -> 333.5 mm.
-    1.12.0'dan beri l3 = J3 -> J4 servo üstü (251.1) ve takım ayrı (`wrist`)."""
+    1.13.0'dan beri l3 = J3 -> J4 servo üstü (251.1) ve takım ayrı (`wrist`)."""
     from robot_hmi.kinematics import BUNDLED_CONFIG, WristGeometry, load_model
     assert config.TOOL_LEN_MM == 77.0
     m = KinematicModel(wrist=WristGeometry(enabled=False))
