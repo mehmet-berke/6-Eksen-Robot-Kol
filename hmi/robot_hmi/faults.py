@@ -52,7 +52,7 @@ _LIST = (
           "Ters yöne jog yapın. Gerçek mekanik aralık farklıysa limitleri Ayarlar'dan güncelleyin."),
     # --- haberleşme -----------------------------------------------------
     Fault("E301", "FAULT_COMM_TIMEOUT", "error", "Haberleşme zaman aşımı",
-          "Cihaz 600 ms heartbeat alamadı ve kontrollü duruş yaptı (tork korunur).",
+          "Cihaz 1.5 sn heartbeat alamadı ve kontrollü duruş yaptı (tork korunur).",
           "USB kablosunu ve portu kontrol edin, yeniden bağlanıp CLEAR FAULT'a basın."),
     Fault("E302", "LINK_LOST", "error", "Bağlantı koptu",
           "Seri port kapandı: kablo çekildi veya cihaz yeniden başladı.",
