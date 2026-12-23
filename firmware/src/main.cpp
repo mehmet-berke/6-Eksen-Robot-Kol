@@ -661,6 +661,13 @@ static void handleLine(char* line) {
     Serial.printf("STAT %s homed=%d en=%d speed=%u\n", STATE_NAME[state], homed, motorsEnabled, speedPct);
     return;
   }
+  if (!strcmp(cmd, "IO")) {                            // fw0.18: dijital girişler (bit i = IO_IN_PIN[i] HIGH)
+    unsigned bits = 0;
+    for (int i = 0; i < IO_IN_COUNT; i++) if (digitalRead(IO_IN_PIN[i]) == HIGH) bits |= 1u << i;
+    Serial.printf("IO di=%u n=%d estop=%d\n", bits, IO_IN_COUNT,
+                  HW_ESTOP_ENABLED ? (digitalRead(ESTOP_PIN) == HIGH ? 1 : 0) : -1);
+    return;
+  }
   if (!strcmp(cmd, "TLM") && n >= 1) { tlmPeriodMs = (uint32_t)max(0.0f, arg[0]); reply(true, "TLM"); return; }
   if (!strcmp(cmd, "SPEED") && n >= 1) {
     speedPct = (uint8_t)constrain((int)arg[0], SPEED_MIN_PCT, SPEED_MAX_PCT);
@@ -802,6 +809,7 @@ void setup() {
     digitalWrite(EN_PIN[i], HIGH);   // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücü anlık açılır)
   }
   pinMode(ESTOP_PIN, INPUT);                                             // GPIO34: iç pull-up yok, kartta dış pull-up
+  for (int i = 0; i < IO_IN_COUNT; i++) pinMode(IO_IN_PIN[i], INPUT);   // dijital girişler (dış pull-up/down)
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
   grip_hw::begin();                                                      // gripper'sız derlemede boş
   j4_hw::begin();                                                        // bileksiz derlemede boş
@@ -831,7 +839,7 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.17" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+  Serial.println("BOOT robot-kol fw0.18" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 

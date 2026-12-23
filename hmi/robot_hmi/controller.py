@@ -18,7 +18,7 @@ from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, 
                      GRIPPER_US_MAX, GRIPPER_US_MIN,
                      GRIPPER_US_MIN_SPAN, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MIN_DEG,
                      J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT,
-                     N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, J4_MAX_VEL_DEG_S, JOG_TTL_MS, MANUAL_TCP_MAX_MM_S, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
+                     IO_POLL_S, N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, J4_MAX_VEL_DEG_S, JOG_TTL_MS, MANUAL_TCP_MAX_MM_S, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
 from .kinematics import WRIST_LIMITS, KinematicModel
 from .program import ProgramRunner
@@ -134,6 +134,7 @@ class RobotController:
         self._last_tlm_rx = now
         self._next_tlm_req = now + 1.0
         self._next_speed_fix = 0.0
+        self._next_io = 0.0
         self._clear_pending = False
         self._zero_pose = None                 # gönderilen referans pozu
         self._traj = None                      # yüklenen MoveL: dict(points, dt, i, state, t)
@@ -189,7 +190,7 @@ class RobotController:
                           tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
                           last_pose=None, last_clean=True, fw="", has_gripper=False, gripper=None,
                           grip_state="", has_j4=False, j4=None, j4_state="", has_j56=False, j5=None,
-                          j5_state="", j6=None, j6_state="")
+                          j5_state="", j6=None, j6_state="", has_io=False, di=None, di_count=0, estop_pin=None)
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -890,6 +891,9 @@ class RobotController:
         if now - self._last_tlm_rx > 1.0 and now >= self._next_tlm_req:
             self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))         # telemetri yok: yeniden iste
             self._next_tlm_req = now + 1.0
+        if s.has_io and self._boot_seen and now >= self._next_io:
+            self._tx.put(pr.P3, pr.io_request())                # dijital girişler (I/O sayfası)
+            self._next_io = now + IO_POLL_S
         if now >= self._next_hb and self._boot_seen:
             self._tx.put(pr.P1, pr.heartbeat())
             self._next_hb = now + HB_PERIOD_S
@@ -930,6 +934,11 @@ class RobotController:
             self._mark_boot_seen()
             self._on_tlm(msg.tlm)
             return
+        if msg.kind == "IO":                          # 5 Hz sorgu yanıtı: konsolu doldurmasın
+            io = pr.parse_io(msg.text)
+            if io is not None:
+                self.store.update(di=io[0], di_count=io[1], estop_pin=io[2])
+            return
         self.log.add(f"← {line.strip()}")
         if msg.kind in ("BOOT", "LAST"):
             self._mark_boot_seen()
@@ -968,7 +977,8 @@ class RobotController:
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
         elif msg.kind == "BOOT":
-            self.store.update(enabled=False, homed=False, fw=msg.text.strip())      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+            self.store.update(enabled=False, homed=False, fw=msg.text.strip(),      # cihaz yeni açıldı: sürücüler kapalı, referans yok
+                              has_io=pr.fw_version(msg.text) >= (0, 18), di=None, estop_pin=None)
             if self.store.snapshot().has_tlm:
                 self.store.add_alarm("DEVICE_RESET", alarm_text("DEVICE_RESET"))
                 self.events.add("error", f'{alarm_text("DEVICE_RESET")}. {faults.remedy("DEVICE_RESET")}')

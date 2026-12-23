@@ -51,6 +51,10 @@ class RobotSnapshot:
     j5_state: str = ""
     j6: Optional[float] = None
     j6_state: str = ""
+    has_io: bool = False                        # cihaz IO komutunu biliyor (fw0.18+)
+    di: Optional[int] = None                    # dijital girişler, bit i = giriş i (None: henüz okunmadı)
+    di_count: int = 0
+    estop_pin: Optional[int] = None             # fiziksel E-STOP pini (1 = açık/basılı); profil kapalıysa None
 
     def wrist_angle(self, joint: int) -> Optional[float]:
         return {4: self.j4, 5: self.j5, 6: self.j6}[joint]

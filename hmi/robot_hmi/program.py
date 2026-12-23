@@ -18,6 +18,7 @@ j4: J4 adımında bilek açısı (derece, 0 = servo ortası). J4 adımı içeren
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import threading
@@ -272,6 +273,26 @@ def estimate_move_time(start, end, speed_pct: int) -> float:
     return t
 
 
+def fingerprint(program: "Program") -> str:
+    """Programın içerik özeti: devam noktası yalnız aynı programa uygulanır."""
+    return hashlib.sha256(program.to_json().encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class ResumePoint:
+    """Yarıda kalan program: hangi adımda, neden. Kaldığı yerden devam bu adımı baştan çalıştırır."""
+    fingerprint: str
+    name: str
+    index: int                 # 0 tabanlı: yarıda kalan (yeniden çalışacak) adım
+    total: int
+    mode: str
+    why: str
+    ts: float
+
+    def matches(self, program: "Program") -> bool:
+        return len(program.steps) == self.total and fingerprint(program) == self.fingerprint
+
+
 class ProgramRunner:
     """Görev yürütücü. tick() I/O worker thread'inden çağrılır; komutlar UI thread'inden gelir.
 
@@ -300,6 +321,7 @@ class ProgramRunner:
         self._t_start = 0.0
         self._deadline = 0.0
         self._target = None
+        self.resume_point: Optional[ResumePoint] = None   # yarıda kalan program (kaldığı yerden devam)
 
     @property
     def active(self) -> bool:
@@ -330,6 +352,7 @@ class ProgramRunner:
                 if not self._snapshot().has_j4:
                     return "Programda J4 adımı var ama cihazda J4 yok (Bilek ve gripper profilini yükleyin)"
             self.program = _clone(program)                                              # kopya
+            self.resume_point = None
             self.mode = mode
             self.index = max(0, min(from_index, len(program.steps) - 1))
             self.cycles = 0
@@ -351,9 +374,16 @@ class ProgramRunner:
             if self.state == "PAUSED":
                 self.state = "RUNNING"
 
+    def _keep_resume(self, why: str):
+        """Yarıda kalan adımı sakla: alarm, STOP, E-STOP, bağlantı kopması sonrası oradan devam edilebilir."""
+        if self.program is not None and self.program.steps:
+            self.resume_point = ResumePoint(fingerprint(self.program), self.program.name, self.index,
+                                            len(self.program.steps), self.mode, why, time.time())
+
     def abort(self, why: str = ""):
         with self._lock:
             if self.state != "IDLE":
+                self._keep_resume(why or "durduruldu")
                 self.state = "IDLE"
                 self._started = False
                 self._notify("warn", f"Program durduruldu{': ' + why if why else ''}")
@@ -364,6 +394,7 @@ class ProgramRunner:
                 self._fail(f"cihaz reddetti ({text})")
 
     def _fail(self, why: str):
+        self._keep_resume(why)
         self.state = "IDLE"
         self._started = False
         self._stop_motion()
