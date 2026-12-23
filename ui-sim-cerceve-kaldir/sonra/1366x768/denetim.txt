@@ -15,5 +15,5 @@
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - ekran dışı: ProgramPage#page @120,96 1270x573
 [acil durum] sorun yok
