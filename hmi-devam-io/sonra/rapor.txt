@@ -57,7 +57,7 @@
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [otomatik program] 3 sorun
-  - ekran dışı: ProgramPage#page @120,96 1270x573
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [acil durum] 4 sorun
@@ -67,8 +67,7 @@
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
-[kurulum rehberi] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 873 px, içerik 1030 px (+157)
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
@@ -81,19 +80,15 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
-[kurulum rehberi] 2 sorun
-  - ekran dışı: Toast @1200,669 340x36
-  - ekran dışı: Toast @1200,713 340x36
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1440x669
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -104,8 +99,7 @@
   - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1440x669
+[otomatik program] sorun yok
 [acil durum] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 607 px, içerik 637 px (+30)
 

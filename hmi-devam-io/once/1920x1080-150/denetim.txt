@@ -2,8 +2,7 @@
   - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 633 px (+120)
 [control] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 609 px (+96)
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+[program] sorun yok
 [monitor] sorun yok
 [record] 2 sorun
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
