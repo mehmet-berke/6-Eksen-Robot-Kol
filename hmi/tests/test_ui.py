@@ -341,8 +341,8 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.control._copy_tcp()
     w.control.motion.setCurrentIndex(1)
     w.control.xyz[1].setValue(60)
-    pump(app, 0.3)
-    assert "Düz çizgi" in w.control.lbl_ik.text()
+    # Önizleme 120 ms gecikmeli: yük altında sabit 0.3 sn yetmiyor, sekme açılışındaki (0, 0, 0) notu kalıyordu
+    assert pump(app, 3, lambda: "Düz çizgi" in w.control.lbl_ik.text()), w.control.lbl_ik.text()
     QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
     assert pump(app, 8, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[1] - 60) < 0.2)
