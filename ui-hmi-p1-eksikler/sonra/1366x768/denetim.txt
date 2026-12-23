@@ -12,6 +12,5 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 549 px (+59)
+[otomatik program] sorun yok
 [acil durum] sorun yok
