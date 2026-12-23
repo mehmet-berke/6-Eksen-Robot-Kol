@@ -25,6 +25,8 @@ from .. import addons, fx, icons, motion, theme
 from ..widgets import Card, label
 from .base import Ctx, Page
 
+MODEL_BUSY_TIP = "Program çalışıyor: kinematik ayarı değiştirmek için önce programı durdurun."
+
 STEPS = ("Hazırlık", "Redüktör oranı", "Eklem limitleri", "l3 ve yanal ofset",
          "Çok noktalı uyum", "Özet ve kayıt")
 CAL_FILE = "calibration.json"
@@ -276,6 +278,8 @@ class CalibrationPage(Page):
         b_apply.setObjectName("primary")
         b_apply.setIcon(icons.icon("save", theme.TEXT))
         b_apply.clicked.connect(self._lengths_apply)
+        self._model_btns = [(b_apply, b_apply.toolTip())]
+        self._model_busy = None
         row.addWidget(b_prev)
         row.addStretch(1)
         row.addWidget(b_apply)
@@ -301,7 +305,15 @@ class CalibrationPage(Page):
         self.len_out.setText(f"l3: {m.l3:.1f} → {l3:.1f} mm   ·   yanal ofset: {m.lateral:.1f} → {lat:.1f} mm. "
                              "Uygulamak için 'Ayara yaz ve uygula'.")
 
+    def _model_locked(self) -> bool:
+        if self.ctx.ctl.runner.active:
+            self.ctx.notify("warn", MODEL_BUSY_TIP)
+            return True
+        return False
+
     def _lengths_apply(self):
+        if self._model_locked():
+            return
         if not self.ctx.confirm("Ayara yaz",
                                 "Ölçülen l3 ve yanal ofset kinematik modele yazılacak; "
                                 "kayıtlı Kartezyen hedefler bu modelle yeniden yorumlanır. Devam?",
@@ -364,6 +376,7 @@ class CalibrationPage(Page):
         b_apply = QPushButton("Uyumu ayara yaz")
         b_apply.setObjectName("primary")
         b_apply.clicked.connect(self._fit_apply)
+        self._model_btns.append((b_apply, b_apply.toolTip()))
         row.addWidget(b_del)
         row.addStretch(1)
         row.addWidget(b_run)
@@ -433,6 +446,8 @@ class CalibrationPage(Page):
         self.ctx.notify("ok" if fit.improved else "warn", fit.note)
 
     def _fit_apply(self):
+        if self._model_locked():
+            return
         if not self.cal.fit:
             self.ctx.notify("warn", "Önce 'Uyumu hesapla'")
             return
@@ -577,6 +592,12 @@ class CalibrationPage(Page):
             self._refresh_summary()
 
     def refresh(self, s):
+        busy = self.ctx.ctl.runner.active
+        if busy != self._model_busy:
+            self._model_busy = busy
+            for b, tip in self._model_btns:
+                b.setEnabled(not busy)
+                b.setToolTip(MODEL_BUSY_TIP if busy else tip)
         self._angles = tuple(s.angles)
         self._ready = bool(s.connected and s.enabled and s.homed and not s.latched and not s.tlm_stale)
         for i, lb in enumerate(self.lim_now):

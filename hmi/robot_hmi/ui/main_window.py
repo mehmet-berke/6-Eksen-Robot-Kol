@@ -566,6 +566,7 @@ class MainWindow(QMainWindow):
         self.control.set_model(model)
         self.program.set_model(model)
         self.record.set_model(model)
+        self.settings.set_model(model)          # Ayarlar alanları eski modeli yazmasın
 
     # ================================================================= eylemler
     def do_estop(self):
