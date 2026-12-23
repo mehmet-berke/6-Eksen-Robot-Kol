@@ -35,6 +35,16 @@ class Ctx:
         box.exec()
         return box.clickedButton() is yes
 
+    def require_engineer(self, action: str) -> bool:
+        """Mühendis gerektiren işlem: Operatör'deyse PIN sorulur (fark analizi #7). Geçilirse True."""
+        if self.ctl.engineer:
+            return True
+        ask = getattr(self.window, "request_engineer", None)
+        if ask is not None and ask(action):
+            return True
+        self.notify("warn", self.ctl.role_block(action) or "Mühendis yetkisi gerekir")
+        return False
+
     def report(self, result, ok_text: str = "") -> bool:
         """Safety Gate sonucunu kullanıcıya bildir."""
         if result.ok:

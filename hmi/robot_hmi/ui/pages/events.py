@@ -316,6 +316,9 @@ class EventsPage(Page):
     def _send(self):
         txt = self.cmd.text().strip()
         self.cmd.clear()
+        from ...roles import SAFE_CONSOLE
+        if txt and txt.split()[0].upper() not in SAFE_CONSOLE and not self.ctx.require_engineer("seri konsol"):
+            return
         if txt:
             r = self.ctx.ctl.console(txt)
             if not r.ok and r.reason:

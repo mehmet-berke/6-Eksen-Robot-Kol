@@ -236,6 +236,7 @@ def test_console_auto_rejects_unknown_and_zero_waits_for_program(waiter, monkeyp
         r = c.console("YENIKOMUT 1")
         assert not r.ok and "Otomatik" in r.reason
         assert c.set_op_mode(MANUAL).ok
+        c.set_role("ENGINEER")                            # Otomatik'e geçiş Operatör'e döndürdü (v1.19)
         monkeypatch.setattr(type(c.runner), "active", property(lambda self: True))
         for r in (c.zero(), c.zero_upright(), c.console("ZERO")):
             assert not r.ok and "Program" in r.reason

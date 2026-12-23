@@ -834,6 +834,8 @@ class ControlPage(Page):
 
     def _set_home(self):
         """Ekrandaki pozu home olarak kaydet; referans yoksa aynı anda referansı da al."""
+        if not self.ctx.require_engineer("home pozunu değiştirmek"):
+            return
         s, ctl = self.ctx.store.snapshot(), self.ctx.ctl
         pose = tuple(round(a, 3) for a in s.angles)
         if s.homed and not self.ctx.confirm(

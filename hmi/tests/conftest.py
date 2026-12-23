@@ -16,6 +16,11 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import time  # noqa: E402
 
+# Testler Mühendis rolünde başlar (uygulama Operatör başlar). Rol kısıtlarını sınayan testler
+# controller.set_role / MainWindow.set_role ile Operatör'e geçer (tests/test_roller.py).
+import robot_hmi.roles as _roles  # noqa: E402
+_roles.START_ROLE = _roles.ENGINEER
+
 import pytest  # noqa: E402
 
 

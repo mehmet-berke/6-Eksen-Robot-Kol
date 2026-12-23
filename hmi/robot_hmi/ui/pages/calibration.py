@@ -316,7 +316,7 @@ class CalibrationPage(Page):
         return False
 
     def _lengths_apply(self):
-        if self._model_locked():
+        if self._model_locked() or not self.ctx.require_engineer("kalibrasyonu ayara yazmak"):
             return
         if not self.ctx.confirm("Ayara yaz",
                                 "Ölçülen l3 ve yanal ofset kinematik modele yazılacak; "
@@ -450,7 +450,7 @@ class CalibrationPage(Page):
         self.ctx.notify("ok" if fit.improved else "warn", fit.note)
 
     def _fit_apply(self):
-        if self._model_locked():
+        if self._model_locked() or not self.ctx.require_engineer("kalibrasyonu ayara yazmak"):
             return
         if not self.cal.fit:
             self.ctx.notify("warn", "Önce 'Uyumu hesapla'")
