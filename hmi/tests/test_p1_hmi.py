@@ -94,7 +94,7 @@ def test_sim_badge_frame_and_mode_button(app, win):
     bring_up(app, w)
     pump(app, 0.2)
     assert w.sim_badge.isVisible() and w.sim_badge.text().startswith("SİMÜLASYON")
-    assert w.centralWidget().property("sim") is True                         # mor pencere kenarı
+    assert not w.centralWidget().property("sim")                             # mor pencere kenarı yok (kaldırıldı)
     QTest.mouseClick(w.btn_mode, Qt.LeftButton)                               # onay (fikstürde evet)
     assert pump(app, 0.5, lambda: w.btn_mode.text() == "OTOMATİK")
     assert w.ctl.auto and w.btn_mode.objectName() == "mode_auto"
