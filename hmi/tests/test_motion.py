@@ -205,13 +205,14 @@ def test_tcp_trail_fades_out_after_two_seconds(app, win):
     w._goto(0)                                              # 3B ikiz yalnız Kontrol sayfasında çalışır
     pump(app, 0.3)
     a = list(w.store.snapshot().angles)
-    a[1] = a[1] + 30 if a[1] < 40 else a[1] - 30           # omuz: uç belirgin yol alır (J1 dik duruşta ucu az kımıldatır)
+    a[1] = a[1] + 12 if a[1] < 40 else a[1] - 12           # omuz: uç belirgin yol alır (J1 dik duruşta ucu az kımıldatır)
     r = w.ctl.move_j(a)
     assert r.ok, r.reason
     v = w.control.viewer
     # yüklü CI'da kare seyrek gelir ve noktalar 2 sn'de söner: iz oluştuğunu görmek yeter
+    assert pump(app, 5, lambda: w.store.snapshot().fsm == "MOVING")      # READY'ye bakmadan önce hareket başlamış olsun
     assert pump(app, 10, lambda: len(v._trail) >= 1)
-    assert pump(app, 15, lambda: w.store.snapshot().fsm == "READY")
+    assert pump(app, 30, lambda: w.store.snapshot().fsm == "READY")    # %25 hızda J2 ~3.75 °/s
     assert pump(app, viewer3d.TRAIL_S + 5, lambda: len(v._trail) == 0)
 
 
