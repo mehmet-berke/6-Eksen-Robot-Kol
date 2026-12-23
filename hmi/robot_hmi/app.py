@@ -80,8 +80,19 @@ def main(argv=None) -> int:
     app.setPalette(theme.dark_palette())
     app.setStyleSheet(theme.STYLESHEET)
     app.setWindowIcon(app_icon())
+    # Açılış ekranı (v1.13): kol logosu çizilerek belirir; ROBOT_HMI_NO_SPLASH=1 ile kapatılır.
+    splash = None
+    if os.environ.get("ROBOT_HMI_NO_SPLASH") != "1":
+        try:
+            from .ui.motion import Splash
+            splash = Splash(APP_NAME, VERSION)
+            splash.run(600)
+        except Exception:  # noqa: BLE001 (süs: açılışı asla engellemesin)
+            splash = None
     win = MainWindow(store, ring, logbuf, ctl, events)
     win.show()
+    if splash is not None:
+        splash.finish(win)
     if args.mock:
         idx = win.port_combo.findData("MOCK")
         win.port_combo.setCurrentIndex(max(0, idx))

@@ -19,6 +19,8 @@ en az 3:1 (WCAG 2.1 AA / 1.4.11). Hex yüzey renkleri, yarı saydam yüzeylerin 
 
 from __future__ import annotations
 
+import os
+
 # ---------------------------------------------------------------- boşluk ve yarıçap
 # 4 tabanlı ölçek. Kart dolgusu SPACE_4/SPACE_3, sayfa SPACE_6/SPACE_4, satır arası SPACE_2.
 SPACE_1 = 4
@@ -99,6 +101,8 @@ ALARM_TEXT = "#ffd7d4"
 DANGER_SOLID = "#d70015"   # E-STOP zemini; beyaz yazıyla 5.4:1
 DANGER_SOLID_HI = "#ea1b2c"
 DANGER_SOLID_DOWN = "#a8000f"
+HAZARD = "#ffc400"          # E-STOP çevresindeki sarı-siyah uyarı şeridi (endüstriyel mantar buton tabanı)
+HAZARD_DARK = "#17181c"
 IDLE_LED = "#5a5b63"
 # Simülasyon (MOCK) işareti: alarm/uyarı/tamam renklerinden ayrı, mor (IEC 60073'te anlamı yok)
 SIM = "#bf5af2"            # pencere kenarı (simülasyonda)
@@ -151,6 +155,13 @@ def _t(key: str) -> str:
     return f"font-size: {size}px; font-weight: {weight};"
 
 
+# Açılır kutu / sayı kutusu okları (SVG, renkleri TEXT_DIM ve TEXT_FAINT; test_design denetler).
+# Qt stil sayfası yolu ileri eğik çizgiyle ister; PyInstaller assets klasörünü pakete koyar.
+_ARROW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "ui")
+_ARROW = {k: os.path.join(_ARROW_DIR, f).replace("\\", "/") for k, f in (
+    ("down", "ok-asagi.svg"), ("up", "ok-yukari.svg"),
+    ("down_off", "ok-asagi-pasif.svg"), ("up_off", "ok-yukari-pasif.svg"))}
+
 STYLESHEET = f"""
 * {{ font-family: {FONT}; font-size: {TYPE['md'][0]}px; color: {TEXT}; }}
 QMainWindow {{ background: {BG}; }}
@@ -195,6 +206,7 @@ QLabel#warntext {{ color: {WARN}; }}
 QLabel#alarmtext {{ color: {ALARM_HI}; }}
 QLabel#oktext {{ color: {OK_LED}; }}
 QLabel#empty {{ color: {TEXT_FAINT}; {_t('md')} }}
+QLabel#toasttext {{ color: {TEXT}; {_t('sm')} background: transparent; }}
 QLabel#fielderror {{ color: {ALARM_HI}; {_t('sm')} }}
 
 /* Kart: cam yüzey (gölgeyi widgets.Card çizer; margin gölgenin payıdır) */
@@ -279,7 +291,7 @@ QPushButton#jog[driving="true"] {{ background: {ACCENT}; color: {TEXT_ON_ACCENT}
 QPushButton#estop {{
     background: {DANGER_SOLID}; color: {TEXT_ON_DANGER}; {_t('estop')} letter-spacing: 1px;
     border: 2px solid {DANGER_SOLID_HI}; border-radius: 12px;
-    min-width: 128px; min-height: 44px; padding: 4px 14px;
+    min-width: 140px; min-height: 48px; padding: 4px 18px;
 }}
 QPushButton#estop:hover {{ background: {DANGER_SOLID_HI}; }}
 QPushButton#estop:pressed {{ background: {DANGER_SOLID_DOWN}; }}
@@ -317,6 +329,13 @@ QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {BORDER_STR
     selection-background-color: {ACCENT_DK}; padding: 4px; }}
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button, QSpinBox::up-button, QSpinBox::down-button {{
     width: 18px; background: {GLASS_BTN}; border-left: 1px solid {GLASS_EDGE}; }}
+/* Oklar: alt denetim (drop-down / up-button) stillenince Qt oku kendisi çizmez */
+QComboBox::down-arrow {{ image: url("{_ARROW['down']}"); width: 10px; height: 7px; }}
+QComboBox::down-arrow:disabled {{ image: url("{_ARROW['down_off']}"); }}
+QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {{ image: url("{_ARROW['up']}"); width: 9px; height: 6px; }}
+QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {{ image: url("{_ARROW['down']}"); width: 9px; height: 6px; }}
+QDoubleSpinBox::up-arrow:disabled, QSpinBox::up-arrow:disabled {{ image: url("{_ARROW['up_off']}"); }}
+QDoubleSpinBox::down-arrow:disabled, QSpinBox::down-arrow:disabled {{ image: url("{_ARROW['down_off']}"); }}
 
 /* Metin alanları */
 QPlainTextEdit {{ background: {SUNKEN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px;

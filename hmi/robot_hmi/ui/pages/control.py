@@ -15,7 +15,7 @@ from ...collision import check_path
 from ...config import JOINTS, N_JOINTS, Joint, grip_us_to_deg
 from ...kinematics import save_model
 from ...program import ARRIVE_TOL_DEG
-from .. import addons, icons, theme
+from .. import addons, icons, motion, theme
 from ..fit import ColumnFit
 from ..pick_tab import PickTab
 from ..viewer3d import Viewer3D
@@ -111,6 +111,8 @@ class ControlPage(Page):
         self.viewer_hint = label("Sol-sürükle: döndür  ·  tekerlek: yakınlaş  ·  sağ-sürükle: kaydır  ·  "
                                  "çift tık: sıfırla", "faint", wrap=True)
         vcard.body.addWidget(self.viewer_hint)
+        # kilitli alarm / E-STOP: 3B kartının kenarı kırmızı nabız atar (ikiz "donmuş" görünmesin)
+        self.alarm_glow = motion.BorderGlow(vcard, theme.ALARM, inset=theme.SHADOW, width=2.5)
         # Sol sütun: 3B görünüm + altında Hedefe git. Sağ sütun böylece kaydırmadan sığar.
         left = QWidget()
         left.setObjectName("page")
@@ -150,7 +152,12 @@ class ControlPage(Page):
             self.setup.body.addWidget(st)
         # Yalnız sıradaki adım görünür (kart sağ sütunda Gripper'ın altına sığsın); ilerleme başlıkta.
         self.setup_progress = label("", "dim")
+        # adım bitince başlıkta tik çizilir; sıradaki adım kayarak gelir (v1.13)
+        self.setup_tick = motion.TickBadge(18)
+        self.setup_tick.hide()
+        self.setup.add_header_widget(self.setup_tick)
         self.setup.add_header_widget(self.setup_progress)
+        self._setup_cur = -1
         # Kart gizlenince alttaki kartlar yukarı zıplıyordu: yerine tek satırlık özet kalır.
         self.ready_line = label("", "oktext")
         self.ready_line.hide()
@@ -173,6 +180,7 @@ class ControlPage(Page):
         self.btn_home = QPushButton("Home'a git")
         self.btn_home.setIcon(icons.icon("play", theme.TEXT_DIM))
         self.btn_home.clicked.connect(self._go_home)
+        self.ring_home = motion.RingOverlay(self.btn_home)
         self.btn_teach = QPushButton("Programa ekle")
         self.btn_teach.setIcon(icons.icon("teach", theme.TEXT_DIM))
         self.btn_teach.setToolTip("Mevcut pozu Program sayfasındaki listeye MOVE_J adımı olarak ekler")
@@ -402,6 +410,7 @@ class ControlPage(Page):
         self.btn_go.setIcon(icons.icon("play", theme.TEXT))
         self.btn_go.setMinimumWidth(96)
         self.btn_go.clicked.connect(self._do_move)
+        self.ring_go = motion.RingOverlay(self.btn_go)
         g.addWidget(b1, 1, N_JOINTS)
         g.addWidget(self.btn_go, 1, N_JOINTS + 1)
         self.lbl_move = label("", "faint", wrap=True)
@@ -437,6 +446,7 @@ class ControlPage(Page):
         self.btn_ik.setIcon(icons.icon("play", theme.TEXT))
         self.btn_ik.setMinimumWidth(96)
         self.btn_ik.clicked.connect(self._do_ik)
+        self.ring_ik = motion.RingOverlay(self.btn_ik)
         g.addWidget(bt, 1, 5)
         g.addWidget(self.btn_ik, 1, 6)
         self.lbl_ik = label("", "faint", wrap=True)
@@ -535,17 +545,24 @@ class ControlPage(Page):
         for sp, val in zip(self.xyz, t):
             sp.setValue(round(float(val)))
 
-    def _go(self, targets):
+    def _go(self, targets, ring=None):
         if self.ctx.report(self.ctx.ctl.move_j(targets), "MoveJ gönderildi"):
-            self._track_goal(list(targets))
+            self._track_goal(list(targets), ring)
 
-    def _track_goal(self, targets):
+    def _track_goal(self, targets, ring=None):
         self._ghost_goal = targets
         self._goal_moving_seen = False
+        # ilerleme halkası: başlangıçtan hedefe kalan en büyük eklem farkı (v1.13)
+        if getattr(self, "_goal_ring", None) is not None and self._goal_ring is not ring:
+            self._goal_ring.hide()
+        self._goal_ring = ring
+        self._goal_from = list(self.ctx.store.snapshot().angles)
+        if ring is not None:
+            ring.set_fraction(0.0)
         self.viewer.set_ghost(targets if self.chk_ghost.isChecked() else None)
 
     def _do_move(self):
-        self._go([sp.value() for sp in self.spins])
+        self._go([sp.value() for sp in self.spins], self.ring_go)
 
     def _motion_changed(self, idx: int):
         self.elbow.setEnabled(idx == 0)             # MoveL mevcut dirsek duruşunu korur
@@ -558,14 +575,14 @@ class ControlPage(Page):
         if self.motion.currentIndex() == 1:
             p = self._plan_l()
             if self.ctx.report(self.ctx.ctl.move_l([sp.value() for sp in self.xyz]), "MoveL gönderildi") and p.ok:
-                self._track_goal(list(p.points[-1]))
+                self._track_goal(list(p.points[-1]), self.ring_ik)
             return
         r = self._solve_ik()
         self._set_note(self.lbl_ik, self._ik_text(r), warn=r.solution is None)
         if r.solution is None:
             self.ctx.notify("warn", f"IK: {r.reason}")
             return
-        self._go(r.solution)
+        self._go(r.solution, self.ring_ik)
 
     # ------------------------------------------------------------ jog / sürücü
     # ------------------------------------------------------------ J4
@@ -848,7 +865,7 @@ class ControlPage(Page):
         """Güvenli konuma dönüş: Otomatik modda da serbest (elle hareketin tek istisnası)."""
         home = list(self.ctx.ctl.model.home)
         if self.ctx.report(self.ctx.ctl.go_home(), "Home'a gidiliyor"):
-            self._track_goal(home)
+            self._track_goal(home, self.ring_home)
 
     def _lock_manual(self, s):
         """Otomatik mod: J4–J6 ve gripper elle sürülmez (bırakma düğmeleri serbest kalır)."""
@@ -868,6 +885,31 @@ class ControlPage(Page):
         if s.connected and s.has_gripper:
             self.grip_hint.setToolTip(AUTO_HINT)
             self._set_note(self.grip_hint, "Otomatik mod: gripper programdan sürülür.")
+
+    def _setup_anim(self, cur):
+        """Rehberde adım ilerleyince başlıkta tik çizilir, yeni adım sağdan kayarak gelir."""
+        prev, self._setup_cur = self._setup_cur, (len(self.steps) if cur is None else cur)
+        if prev < 0 or self._setup_cur == prev:
+            return
+        if self._setup_cur > prev:
+            self.setup_tick.show()
+            self.setup_tick.play()
+            if cur is not None:
+                QTimer.singleShot(0, lambda w=self.steps[cur]: motion.slide_in_widget(w))
+        else:
+            self.setup_tick.reset()
+            self.setup_tick.hide()
+
+    def goal_fraction(self, angles) -> float:
+        """Hedefe ne kadar yaklaşıldı (0..1): başlangıçtaki en büyük eklem farkına göre."""
+        goal, start = self._ghost_goal, getattr(self, "_goal_from", None)
+        if not goal or not start:
+            return 0.0
+        d0 = max(abs(a - b) for a, b in zip(start, goal))
+        if d0 < 1e-6:
+            return 1.0
+        d = max(abs(a - b) for a, b in zip(angles, goal))
+        return max(0.0, min(1.0, 1.0 - d / d0))
 
     # ------------------------------------------------------------ yenileme
     def on_shown(self, visible: bool):
@@ -940,6 +982,7 @@ class ControlPage(Page):
             st.hint.setVisible(i == cur)
         if cur is not None:
             self.setup_progress.setText(f"adım {cur + 1}/{len(self.steps)}")
+        self._setup_anim(cur)
         self.steps[0].btn.setEnabled(not s.connected)
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok and not auto
@@ -1032,9 +1075,22 @@ class ControlPage(Page):
             arrived = s.fsm == "READY" and all(abs(a - b) <= ARRIVE_TOL_DEG
                                                for a, b in zip(s.angles, self._ghost_goal))
             ended = self._goal_moving_seen and s.fsm != "MOVING"        # vardı veya STOP ile kesildi
+            ring = getattr(self, "_goal_ring", None)
+            if ring is not None:
+                ring.set_fraction(self.goal_fraction(s.angles))
             if arrived or ended or s.latched or not s.connected:
+                if ring is not None:
+                    if arrived:
+                        ring.finish()
+                    else:
+                        ring.hide()
+                    self._goal_ring = None
                 self._ghost_goal = None
                 self._update_preview()
+        if s.connected and s.latched:
+            self.alarm_glow.pulse(theme.ALARM)
+        elif self.alarm_glow.pulsing:
+            self.alarm_glow.stop()
 
         self.pick.refresh(s)
         self._refresh_j4(s, busy)

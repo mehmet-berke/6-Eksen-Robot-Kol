@@ -64,6 +64,7 @@ _P = {
     "home": '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
     "plug": '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
     "check": '<path d="M5 12l5 5L20 7"/>',
+    "cross": '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
     # Öğret: nokta kaydet (artı + nokta)
     "teach": '<circle cx="9" cy="12" r="2.5"/><path d="M17 8v8M13 12h8"/>',
     "undo": '<path d="M3 7v6h6"/><path d="M3.5 13a9 9 0 1 0 2.6-7.1L3 9"/>',
@@ -89,6 +90,7 @@ QTA = {
     "estop": "ph.warning-octagon", "link-off": "ph.link-break", "motor": "ph.gear-six",
     "csv": "ph.file-text", "info": "ph.info", "clock": "ph.clock", "search": "ph.magnifying-glass",
     "copy": "ph.copy", "power": "ph.power", "home": "ph.house", "plug": "ph.link", "check": "ph.check",
+    "cross": "ph.x-circle",
     "teach": "ph.map-pin", "undo": "ph.arrow-counter-clockwise", "calib": "ph.ruler",
     "help": "ph.question", "redo": "ph.arrow-clockwise",
 }

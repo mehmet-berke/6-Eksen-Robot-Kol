@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QButtonGroup, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
@@ -78,6 +78,37 @@ class Card(QFrame):
         self.body = QVBoxLayout()
         self.body.setSpacing(theme.SPACE_2)
         self.outer.addLayout(self.body)
+        # Üzerine gelince kart hafifçe yükselir: gölge büyür ve aşağı kayar (v1.13).
+        self._lift = 0.0
+        self.setAttribute(Qt.WA_Hover, True)
+        self._lift_anim = QVariantAnimation(self)
+        self._lift_anim.setDuration(180)
+        self._lift_anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._lift_anim.valueChanged.connect(self._set_lift)
+
+    def _set_lift(self, v):
+        if v is None:
+            return
+        self._lift = float(v)
+        self.update()
+
+    @property
+    def lift(self) -> float:
+        return self._lift
+
+    def _lift_to(self, target: float):
+        self._lift_anim.stop()
+        self._lift_anim.setStartValue(self._lift)
+        self._lift_anim.setEndValue(float(target))
+        self._lift_anim.start()
+
+    def enterEvent(self, e):  # noqa: N802
+        self._lift_to(1.0)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):  # noqa: N802
+        self._lift_to(0.0)
+        super().leaveEvent(e)
 
     def add_header_widget(self, w: QWidget):
         self.header.addWidget(w)
@@ -91,12 +122,21 @@ class Card(QFrame):
             p.setPen(Qt.NoPen)
             rad = theme.RADIUS_LG
             # Katmanlı yumuşak gölge: kenardan dışa doğru sönümlenen birkaç yuvarlak dikdörtgen.
+            # Kart üzerine gelinince gölge koyulaşır ve 1-2 px aşağı iner (yükselme hissi).
+            k = self._lift
+            dy = 2 + 2 * k
             for i, a in enumerate((34, 20, 10, 5)):
                 d = i + 1
                 col = QColor(*theme.SHADOW_RGB)
-                col.setAlpha(a)
+                col.setAlpha(min(255, int(a * (1.0 + 0.9 * k))))
                 p.setBrush(col)
-                p.drawRoundedRect(r.adjusted(-d, -d + 2, d, d + 2), rad + d, rad + d)
+                p.drawRoundedRect(r.adjusted(-d, -d + dy, d, d + dy), rad + d, rad + d)
+            if k > 0.01:
+                edge = QColor(theme.ACCENT)
+                edge.setAlphaF(0.18 * k)
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(edge, 1))
+                p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), rad, rad)
             p.end()
         super().paintEvent(ev)
 
@@ -238,14 +278,15 @@ class KeyValueGrid(QWidget):
 
 
 class StatusLed(QWidget):
-    """Renkli durum noktası + etiket."""
+    """Renkli durum noktası + etiket. Renk yumuşak geçer; `beat()` noktadan bir nabız halkası yayar."""
 
     def __init__(self, text: str, small: bool = False):
         super().__init__()
+        from .motion import PulseDot
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(theme.SPACE_1 + 2)
-        self._dot = _Dot(QColor(theme.IDLE_LED), 7 if small else 10)
+        lay.setSpacing(theme.SPACE_1)
+        self._dot = PulseDot(7 if small else 10, theme.IDLE_LED)
         self._lbl = QLabel(text)
         self._lbl.setObjectName("ledsmall" if small else DIM)
         lay.addWidget(self._dot)
@@ -258,6 +299,13 @@ class StatusLed(QWidget):
             self._text = text
             self._lbl.setText(text)
             self.setAccessibleName(text)
+
+    def beat(self) -> bool:
+        return self._dot.beat()
+
+    @property
+    def dot(self):
+        return self._dot
 
 
 class _Dot(QWidget):
@@ -282,14 +330,55 @@ class _Dot(QWidget):
 
 
 class StatePill(QLabel):
-    """FSM durumunu renkli hap olarak gösterir. Genişlik sabit değil: uzun durum metni kırpılmaz."""
+    """FSM durumunu renkli hap olarak gösterir. Genişlik sabit değil: uzun durum metni kırpılmaz.
+
+    v1.13: durum değişince renk 260 ms'de yumuşak geçer; kol hareket ederken (`set_moving`) zemin
+    hafifçe nabız atar. Metin rengi hemen yeni duruma geçer (okunurluk gecikmesin).
+    """
 
     def __init__(self):
         super().__init__("")
+        from .motion import anim
         self.setAlignment(Qt.AlignCenter)
         self.setMinimumWidth(150)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._key = None
+        self._col = QColor(theme.IDLE_LED)
+        self._from = QColor(self._col)
+        self._to = QColor(self._col)
+        self._glow = 0.0
+        self._moving = False
+        self._col_anim = anim(self, 260, self._col_step)
+        self._pulse = anim(self, 1200, self._pulse_step, ease=QEasingCurve.InOutSine, loops=-1)
+        self._pulse.setKeyValueAt(0.5, 1.0)
+        self._pulse.setEndValue(0.0)
+
+    def _col_step(self, k: float):
+        from .motion import mix
+        self._col = mix(self._from, self._to, k)
+        self.update()
+
+    def _pulse_step(self, k: float):
+        self._glow = k
+        self.update()
+
+    def color(self) -> QColor:
+        return QColor(self._col)
+
+    @property
+    def moving(self) -> bool:
+        return self._moving
+
+    def set_moving(self, on: bool):
+        if on == self._moving:
+            return
+        self._moving = on
+        if on:
+            self._pulse.start()
+        else:
+            self._pulse.stop()
+            self._glow = 0.0
+            self.update()
 
     def set_state(self, text: str, color: str):
         key = (text, color)
@@ -297,12 +386,29 @@ class StatePill(QLabel):
             return
         self._key = key
         c = QColor(color)
-        bg = f"rgba({c.red()},{c.green()},{c.blue()},38)"
+        self._from, self._to = QColor(self._col), c
+        if self.isVisible():
+            self._col_anim.stop()
+            self._col_anim.start()
+        else:
+            self._col = QColor(c)
         self.setText(text)
         self.setAccessibleName(f"Durum: {text}")
-        set_css(self, f"QLabel {{ background:{bg}; color:{color}; border:1px solid {color};"
-                      f" border-radius:{theme.RADIUS_FULL}px; padding:5px 14px;"
+        set_css(self, f"QLabel {{ background:transparent; color:{color}; border:none;"
+                      f" padding:6px 15px;"
                       f" font-size:{theme.TYPE['md'][0]}px; font-weight:700; letter-spacing:.4px; }}")
+
+    def paintEvent(self, ev):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        bg = QColor(self._col)
+        bg.setAlpha(int(38 + 46 * self._glow))
+        p.setBrush(bg)
+        p.setPen(QPen(self._col, 1))
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.end()
+        super().paintEvent(ev)
 
 
 class Segmented(QWidget):
@@ -400,6 +506,92 @@ class JogButton(QPushButton):
             self.force_release()
         if on != self.isEnabled():
             super().setEnabled(on)
+
+
+class EStopButton(QPushButton):
+    """Acil durdurma düğmesi: sarı-siyah uyarı şeritli taban üstünde kırmızı mantar (v1.13).
+
+    Görünüm tamamen statiktir: animasyon, parlama ya da dalga YOK (fx.SKIP'te "estop"); basınca
+    renk aynı karede koyulaşır ve iç yüz 1 px içeri iner. Basma anında `pressed` sinyali gelir,
+    bırakmayı beklemez (ana pencere öyle bağlar). Odak almaz (Space genel kısayoldur).
+    """
+
+    STRIPE = 5          # uyarı şeridinin kalınlığı (px)
+
+    def __init__(self, text: str = "E-STOP\nEsc · Space", parent=None):
+        super().__init__(text, parent)
+        self.setObjectName("estop")
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, _e):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        outer = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        rad = 12.0
+        clip = QPainterPath()
+        clip.addRoundedRect(outer, rad, rad)
+        p.setClipPath(clip)
+        # sarı taban + 45° siyah şeritler
+        p.fillRect(outer, QColor(theme.HAZARD))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.HAZARD_DARK))
+        step, h = 12.0, outer.height()
+        x = outer.left() - h
+        while x < outer.right() + h:
+            poly = QPolygonF([QPointF(x, outer.bottom()), QPointF(x + 6, outer.bottom()),
+                              QPointF(x + 6 + h, outer.top()), QPointF(x + h, outer.top())])
+            p.drawPolygon(poly)
+            x += step
+        p.setClipping(False)
+        down = self.isDown()
+        inner = outer.adjusted(self.STRIPE, self.STRIPE, -self.STRIPE, -self.STRIPE)
+        if down:
+            inner = inner.adjusted(1, 1, -1, -1)
+        # kırmızı mantar yüzü: üstte hafif aydınlık, basınca düz koyu
+        if down:
+            p.setBrush(QColor(theme.DANGER_SOLID_DOWN))
+        else:
+            g = QLinearGradient(inner.topLeft(), inner.bottomLeft())
+            g.setColorAt(0.0, QColor(theme.DANGER_SOLID_HI))
+            g.setColorAt(0.45, QColor(theme.DANGER_SOLID))
+            g.setColorAt(1.0, QColor(theme.DANGER_SOLID))
+            p.setBrush(g)
+        edge = QColor(theme.HAZARD_DARK)
+        p.setPen(QPen(edge, 1.5))
+        p.drawRoundedRect(inner, rad - 4, rad - 4)
+        if not down:
+            shine = QColor(255, 255, 255, 70 if self.underMouse() else 45)
+            p.setPen(QPen(shine, 1))
+            p.drawLine(QPointF(inner.left() + rad - 2, inner.top() + 1.5), QPointF(inner.right() - rad + 2, inner.top() + 1.5))
+        if self.underMouse() and not down:
+            p.setPen(QPen(QColor(255, 255, 255, 110), 1.2))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(inner.adjusted(1, 1, -1, -1), rad - 5, rad - 5)
+        lines = self.text().split("\n")
+        p.setPen(QColor(theme.TEXT_ON_DANGER))
+        f = QFont(self.font())
+        f.setBold(True)
+        f.setPixelSize(theme.TYPE["estop"][0])
+        f.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)
+        if len(lines) == 1:
+            p.setFont(f)
+            p.drawText(inner, Qt.AlignCenter, lines[0])
+        else:
+            fm_h = f.pixelSize()
+            f2 = QFont(f)
+            f2.setPixelSize(max(theme.FONT_SIZE_MIN, fm_h - 4))
+            f2.setBold(False)
+            f2.setLetterSpacing(QFont.AbsoluteSpacing, 0.5)
+            total = fm_h + f2.pixelSize() + 3
+            top = inner.center().y() - total / 2
+            p.setFont(f)
+            p.drawText(QRectF(inner.left(), top - 1, inner.width(), fm_h + 2), Qt.AlignCenter, lines[0])
+            p.setFont(f2)
+            p.drawText(QRectF(inner.left(), top + fm_h + 2, inner.width(), f2.pixelSize() + 2), Qt.AlignCenter,
+                       " ".join(lines[1:]))
+        p.end()
 
 
 class LimitBar(QWidget):
@@ -756,6 +948,15 @@ class SpeedBar(QSlider):
         self._hov_anim.setDuration(140)
         self._hov_anim.setEasingCurve(QEasingCurve.OutCubic)
         self._hov_anim.valueChanged.connect(self._set_hover)
+        self._warn_k = 0.0                     # %50 eşiğini yukarı geçince turuncu nabız (v1.13)
+        self._warn_anim = QVariantAnimation(self)
+        self._warn_anim.setDuration(700)
+        self._warn_anim.setEasingCurve(QEasingCurve.OutQuad)
+        self._warn_anim.setStartValue(0.0)
+        self._warn_anim.setEndValue(1.0)
+        self._warn_anim.valueChanged.connect(self._set_warn)
+        self._warn_anim.finished.connect(lambda: self._set_warn(0.0))
+        self._last_v = self.value()
         self.valueChanged.connect(self._animate_to)
 
     # ---------------------------------------------------------------- animasyon
@@ -771,7 +972,22 @@ class SpeedBar(QSlider):
         self._hover = float(v)
         self.update()
 
+    def _set_warn(self, v):
+        if v is None:
+            return
+        self._warn_k = float(v)
+        self.update()
+
+    @property
+    def warn_pulsing(self) -> bool:
+        return self._warn_anim.state() == QVariantAnimation.Running
+
     def _animate_to(self, v: int):
+        crossed = self._last_v <= self.warn_above < v
+        self._last_v = v
+        if crossed and self.isVisible():
+            self._warn_anim.stop()
+            self._warn_anim.start()
         if self._dragging or not self.isVisible():
             self._val_anim.stop()
             self._set_shown(v)                 # sürüklerken parmağı gecikmesiz izle
@@ -877,6 +1093,18 @@ class SpeedBar(QSlider):
             p.setPen(QPen(QColor(theme.ACCENT_HI), 2))
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(c, self.KNOB_R_ACTIVE + 4, self.KNOB_R_ACTIVE + 4)
+        if 0.0 < self._warn_k < 1.0 and enabled:
+            ring = QColor(theme.WARN)
+            ring.setAlphaF(0.6 * (1.0 - self._warn_k))
+            p.setPen(QPen(ring, 2))
+            p.setBrush(Qt.NoBrush)
+            rr = self.KNOB_R + (self.HALO_R + 2 - self.KNOB_R) * self._warn_k
+            p.drawEllipse(c, rr, rr)
+            glow = QColor(theme.WARN)
+            glow.setAlphaF(0.25 * (1.0 - self._warn_k))
+            p.setPen(Qt.NoPen)
+            p.setBrush(glow)
+            p.drawRoundedRect(t.adjusted(-2, -2, 2, 2), r + 2, r + 2)
         kr = self.KNOB_R + (self.KNOB_R_ACTIVE - self.KNOB_R) * self._hover
         p.setPen(QPen(col, 3))
         p.setBrush(QColor(theme.TEXT))

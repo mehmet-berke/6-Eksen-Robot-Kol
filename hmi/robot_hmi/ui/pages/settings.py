@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import replace
+from typing import Optional
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from PySide6.QtWidgets import QButtonGroup, QSizePolicy, QStackedWidget
@@ -19,7 +20,7 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
-from .. import addons, icons, theme
+from .. import addons, icons, motion, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
@@ -45,11 +46,16 @@ MODEL_BUSY_TIP = "Program çalışıyor: kinematik ayarı değiştirmek için ö
 
 class _Masonry:
     """Kartları içerik boylarıyla sütunlara dağıtır (her kart en kısa sütuna). Sütun sayısı
-    genişliğe göre 2 ya da 3: geniş ekranda sayfa kaydırmadan sığar, kartlar arası boşluk kalmaz."""
+    görünen genişliğe ve kartların en küçük genişliğine göre 1–3: geniş ekranda sayfa kaydırmadan
+    sığar, dar ekranda ya da yüksek Windows ölçeğinde kartlar sağdan kesilmez.
+
+    Genişlik kaydırma alanının görünen kısmından okunur. Eskiden içerik genişliğinden okunuyordu;
+    içerik taşınca genişlik büyüyor, sütun sayısı düşmüyordu (%125'te 366 px kesik)."""
     COL_MIN = 430
 
-    def __init__(self, host: QWidget):
+    def __init__(self, host: QWidget, view: Optional[QScrollArea] = None):
         self.host = host
+        self.view = view
         self.row = QHBoxLayout(host)
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(theme.SPACE_2)
@@ -58,15 +64,19 @@ class _Masonry:
         self._n = 0
         self._sig = None
         host.installEventFilter(_ResizeHook(host, self.relayout))
+        if view is not None:
+            view.viewport().installEventFilter(_ResizeHook(view, self.relayout))
 
     def add(self, card: QWidget):
         self.cards.append(card)
         self.relayout(force=True)
 
     def relayout(self, force: bool = False):
-        w = self.host.width() or 1400
+        w = (self.view.viewport().width() if self.view is not None else self.host.width()) or 1400
+        sp = self.row.spacing()
+        need = max([self.COL_MIN] + [c.minimumSizeHint().width() for c in self.cards])
         # Tek kartlı kategoride kart yarım genişlikte kalsın (tam genişlikte satırlar okunmaz uzar)
-        n = max(1, min(3, w // self.COL_MIN, max(2, len(self.cards))))
+        n = max(1, min(3, (w + sp) // (need + sp), max(2, len(self.cards))))
         if n != self._n:
             force = True
         if not force:
@@ -137,11 +147,13 @@ class SettingsPage(Page):
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QScrollArea.NoFrame)
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            # Sütun sayısı görünen genişliğe uyar; yine de sığmayan (tek sütundan dar) ekranda
+            # kesmek yerine yatay kaydırma çıkar.
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             inner = QWidget()
             inner.setObjectName("page")
             # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
-            self.masonries[key] = _Masonry(inner)
+            self.masonries[key] = _Masonry(inner, scroll)
             scroll.setWidget(inner)
             self.cat_stack.addWidget(scroll)
         menu.addStretch(1)
@@ -225,6 +237,8 @@ class SettingsPage(Page):
         k.body.addLayout(row)
         self.kin_card = k
         self.b_save, self.b_rev = b_save, b_rev
+        # kaydedilmemiş değişiklik varken Kaydet düğmesinin kenarı yavaşça nabız atar (v1.13)
+        self.save_glow = motion.BorderGlow(b_save, theme.ACCENT_HI, radius=theme.RADIUS_MD)
         self._kin_loading = False
         self._kin_dirty = False
         for wdg in list(self.f.values()) + self.off:
@@ -322,6 +336,12 @@ class SettingsPage(Page):
         up.body.addWidget(self.chk_exit)
         self.lbl_update = label("—", "faint", wrap=True)
         up.body.addWidget(self.lbl_update)
+        # indirme ilerlemesi (v1.13): yalnız indirirken görünür, yüzdeye akarak dolar
+        self.update_bar = addons.ProgressBar()
+        self.update_bar.setRange(0, 100)
+        self.update_bar.setAccessibleName("Güncelleme indirme ilerlemesi")
+        self.update_bar.hide()
+        up.body.addWidget(self.update_bar)
         ru = QHBoxLayout()
         b_check = QPushButton("Şimdi kontrol et")
         b_check.clicked.connect(self._check_now)
@@ -484,6 +504,13 @@ class SettingsPage(Page):
     def update_status(self, text: str):
         self.lbl_update.setText(text)
 
+    def update_progress(self, pct: int):
+        """UpdateService.progress: indirme yüzdesi. %100'de kısa süre dolu kalır, sonra gizlenir."""
+        self.update_bar.show()
+        self.update_bar.setValue(int(pct))
+        if pct >= 100:
+            QTimer.singleShot(1200, self.update_bar.hide)
+
     def _channel_changed(self, idx: int):
         w = self.ctx.window
         if hasattr(w, "set_update_channel"):
@@ -595,12 +622,15 @@ class SettingsPage(Page):
             return
         self._kin_dirty = True
         self.kin_card.set_title_suffix("· kaydedilmedi")
+        self.save_glow.pulse()
         self._mark_cat("robot", True)
         set_role(self.b_save, "primary")
 
     def _clear_kin_dirty(self):
         self._kin_dirty = False
         self.kin_card.set_title_suffix("")
+        if hasattr(self, "save_glow"):
+            self.save_glow.stop()
         self._mark_cat("robot", False)
 
     @property
