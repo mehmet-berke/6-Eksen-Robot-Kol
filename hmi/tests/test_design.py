@@ -55,6 +55,8 @@ def test_contrast_helper_matches_known_values():
     (theme.ALARM_HI, theme.CARD, 4.5),
     (theme.ALARM_TEXT, theme.ALARM_DK, 4.5),
     (theme.WARN_TEXT, theme.WARN_DK, 4.5),
+    (theme.SIM_TEXT, theme.SIM_DK, 4.5),           # SİMÜLASYON rozeti
+    (theme.TEXT, theme.ACCENT_DK, 4.5),            # OTOMATİK rozeti
     (theme.TEXT, theme.ACCENT_DK, 4.5),
     (theme.TEXT, theme.OVERLAY, 4.5),
     (theme.TEXT, theme.HOVER, 4.5),
