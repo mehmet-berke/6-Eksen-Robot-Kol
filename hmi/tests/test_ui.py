@@ -249,7 +249,10 @@ def test_home_at_jogged_pose_is_kept(app, win):
     assert pump(app, 2, lambda: s().enabled and s().device_speed == 100)
     btn = w.control.rows[1].plus                                        # referans yokken J2'yi eğ
     QTest.mousePress(btn, Qt.LeftButton)
-    pump(app, 1.5)
+    # Sabit 1.5 sn yük altında yetmiyordu: arayüz takılınca jog tikleri 150 ms TTL'yi kaçırıp kol
+    # her seferinde S rampasıyla sıfırdan kalkıyor (Windows CI'da 0.5–2.7°). Eğim oluşana dek tut.
+    pump(app, 1.5)                      # normal hızda eskisi gibi ~15° (sonraki testler bu home'la başlar)
+    assert pump(app, 6.5, lambda: s().angles[1] > 6), f"jog yürümedi: {s().angles}"
     QTest.mouseRelease(btn, Qt.LeftButton)
     # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
     pump(app, 1.8)
@@ -317,6 +320,7 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     btn = w.control.cart_rows[2].plus
     QTest.mousePress(btn, Qt.LeftButton)
     pump(app, 0.8)
+    assert pump(app, 5.2, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)  # yük altında da yol alsın
     QTest.mouseRelease(btn, Qt.LeftButton)
     assert pump(app, 2, lambda: s().fsm == "READY")
     p = w.ctl.model.tcp(s().angles)
@@ -597,7 +601,11 @@ def test_page_switch_slides_in_and_settles(app, win):
     pump(app, 0.4)
     w._goto(1)
     page = w.stack.currentWidget()
-    assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
+    # Kayma animasyonu kuruldu mu: konumu örneklemek yavaş makinede tutmuyordu (ilk kare animasyon
+    # süresinden geç gelince sayfa doğrudan yerinde çizilir; Windows CI'da hep 0 okundu).
+    from PySide6.QtCore import QPropertyAnimation
+    anim = page.findChild(QPropertyAnimation, "fx_slide")
+    assert anim is not None and anim.startValue().x() > anim.endValue().x()   # sağdan kayarak giriyor
     assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
 
 

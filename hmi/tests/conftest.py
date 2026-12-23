@@ -4,6 +4,11 @@ import tempfile
 
 # Testler kullanıcının %APPDATA%'sına dokunmasın; arayüz testleri ekransız çalışsın.
 os.environ["ROBOT_HMI_DATA"] = tempfile.mkdtemp(prefix="robot_hmi_test_")
+# Testlerde otomatik güncelleme kapalı: açılan her pencere 4 sn sonra GitHub'a çıkıp yeni sürüm
+# bulursa ~60 MB kurulum indiriyordu. Windows CI'da bu yük zamanlamaya bağlı arayüz testlerini
+# (jog mesafesi, sayfa kayması) düşürüyordu. Güncelleyiciyi sınayan testler kendi sahte sunucusunu kurar.
+with open(os.path.join(os.environ["ROBOT_HMI_DATA"], "hmi.ini"), "w", encoding="utf-8") as _f:
+    _f.write("[update]\nauto=false\n")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if sys.platform == "win32":
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
