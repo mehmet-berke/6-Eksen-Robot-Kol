@@ -1,9 +1,11 @@
-"""Arayüz efektleri: buton parlaması ve sayfa geçişi (QPropertyAnimation / QVariantAnimation).
+"""Arayüz efektleri: buton parlaması, basma dalgası ve sayfa geçişi (QPropertyAnimation / QVariantAnimation).
 
 QSS renk geçişini canlandıramaz; bu yüzden efektler burada, temanın renkleriyle yapılır.
 - Buton parlaması: üzerine gelince butonun çevresinde yumuşak bir hale belirir, basınca kısa bir
   nabız atar. Efekt yalnızca gerektiği sürece takılı kalır (QGraphicsEffect ekran dışı çizim
   yapar; boşta yüzlerce butona sürekli takmak gereksiz yük olurdu).
+- Basma dalgası (v1.12): basılan noktadan butonun içine yayılan ve sönen bir dalga; düğmenin
+  "basıldı" hissini verir. Geçici bir çocuk widget çizer, fare olaylarını almaz, bitince silinir.
 - Sayfa geçişi: yeni sayfa birkaç piksel sağdan kayarak yerine oturur.
 
 Güvenlik: E-STOP, STOP ve jog butonlarına hiçbir efekt takılmaz; olaylar asla yutulmaz
@@ -11,8 +13,10 @@ Güvenlik: E-STOP, STOP ve jog butonlarına hiçbir efekt takılmaz; olaylar asl
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPropertyAnimation, QVariantAnimation
-from PySide6.QtGui import QColor
+import math
+
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QPushButton, QToolButton, QWidget
 
 from . import theme
@@ -26,6 +30,8 @@ HOVER_MS = 160
 PULSE_MS = 320
 SLIDE_MS = 190
 SLIDE_DX = 24
+RIPPLE_MS = 420
+RIPPLE_NAME = "fx_ripple"
 
 
 def _glow_color(btn: QWidget) -> QColor:
@@ -56,6 +62,10 @@ class ButtonGlow(QObject):
             self.animate(obj, 0.0, HOVER_MS)
         elif t == QEvent.MouseButtonPress and obj.isEnabled():
             self.pulse(obj)
+            try:
+                ripple(obj, ev.position())
+            except Exception:  # noqa: BLE001 (süs efekti asla hata fırlatmamalı)
+                pass
         return False
 
     # ------------------------------------------------------------ efekt yönetimi
@@ -129,6 +139,68 @@ def _apply(btn: QWidget, eff: QGraphicsDropShadowEffect, lvl: float):
     c.setAlpha(max(0, min(255, int(_peak_alpha(btn) * lvl))))
     eff.setColor(c)
     eff.setBlurRadius(6 + 16 * lvl)
+
+
+class _Ripple(QWidget):
+    """Butonun üstünde geçici katman: basılan noktadan büyüyen, sönen daire (köşeler butona kırpılır)."""
+
+    def __init__(self, btn: QWidget, at: QPointF):
+        super().__init__(btn)
+        self.setObjectName(RIPPLE_NAME)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setGeometry(btn.rect())
+        self._at = QPointF(at)
+        self._t = 0.0
+        w, h = float(btn.width()), float(btn.height())
+        far = max(math.hypot(x - self._at.x(), y - self._at.y()) for x in (0.0, w) for y in (0.0, h))
+        self._r_max = max(12.0, far * 0.85)
+        self._color = QColor(theme.TEXT_ON_ACCENT if btn.objectName() in ("primary", "danger") else theme.ACCENT_HI)
+        self.anim = QVariantAnimation(self)
+        self.anim.setObjectName(RIPPLE_NAME)
+        self.anim.setDuration(RIPPLE_MS)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.setStartValue(0.0)
+        self.anim.setEndValue(1.0)
+        self.anim.valueChanged.connect(self._step)
+        self.anim.finished.connect(self.deleteLater)
+
+    def _step(self, v):
+        if v is None:
+            return
+        self._t = float(v)
+        self.update()
+
+    def paintEvent(self, _e):  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), theme.RADIUS_MD, theme.RADIUS_MD)
+        p.setClipPath(clip)
+        c = QColor(self._color)
+        c.setAlphaF(0.30 * (1.0 - self._t))
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        r = 6.0 + (self._r_max - 6.0) * self._t
+        p.drawEllipse(self._at, r, r)
+        p.end()
+
+
+def ripple(btn: QWidget, at: QPointF | None = None) -> _Ripple | None:
+    """Butonda basma dalgası başlatır (SKIP listesindekilerde ve pasif butonda hiçbir şey yapmaz)."""
+    if btn.objectName() in SKIP or not btn.isEnabled() or not btn.isVisible() or btn.width() < 4:
+        return None
+    if at is None:
+        at = QPointF(btn.width() / 2.0, btn.height() / 2.0)
+    for old in btn.findChildren(_Ripple, RIPPLE_NAME, Qt.FindDirectChildrenOnly):
+        if old.anim.currentTime() > RIPPLE_MS * 0.5:   # üst üste basışta eski dalga hızla söner
+            old.anim.setCurrentTime(RIPPLE_MS)
+    rp = _Ripple(btn, at)
+    rp.show()
+    rp.raise_()
+    rp.anim.start()
+    return rp
 
 
 def install(app: QApplication | None = None) -> ButtonGlow | None:

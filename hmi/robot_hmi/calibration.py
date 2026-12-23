@@ -124,13 +124,14 @@ def limit_delta(res: LimitResult, joint_index: int) -> str:
 # ===================================================== 3. l3 ve yanal ofset, tek poz
 
 def l3_from_upright(tcp_height_mm: float, model: KinematicModel) -> float:
-    """Kol dik duruşta (0/0/0): TCP yüksekliği = h1 + l2 + l3  →  l3 = z - h1 - l2.
+    """Kol dik duruşta (0/0/0): TCP yüksekliği = h1 + l2 + (J3 -> TCP, ön kol boyunca)  →  l3 = z - h1 - l2 - bilek.
 
-    `tcp_height_mm` zeminden değil, tabanın oturduğu yüzeyden ölçülür (modelde h1 oradan başlar).
+    `tcp_height_mm` zeminden değil, tabanın oturduğu yüzeyden ölçülür (modelde h1 oradan başlar). Bilek ve takımın
+    ön kol boyunca katkısı (J4 servo üstünden TCP'ye, anlık J4/J5 açısıyla) çıkarılır: l3 = J3 -> J4 servo üstü.
     """
     if not math.isfinite(tcp_height_mm):
         raise ValueError("yükseklik sayı olmalı")
-    l3 = tcp_height_mm - model.h1 - model.l2
+    l3 = tcp_height_mm - model.h1 - model.l2 - _wrist_axial(model)
     if l3 <= 0:
         raise ValueError(f"l3 pozitif çıkmadı ({l3:.1f} mm): h1={model.h1:.0f}, l2={model.l2:.0f} doğru mu?")
     return l3
@@ -139,21 +140,28 @@ def l3_from_upright(tcp_height_mm: float, model: KinematicModel) -> float:
 def l3_from_folded(reach_mm: float, model: KinematicModel) -> float:
     """J3 = 90° iken (ön kol yatay) uç, taban ekseninden `reach_mm` kadar uzaktadır.
 
-    Yatay uzaklık = sqrt((a1 + l3)² + lateral²) olduğundan yanal ofset ve omuz ofseti çıkarılır.
+    Yatay uzaklık = sqrt((a1 + l3 + bilek)² + (lateral + bilek yanal)²) olduğundan yanal ofset, omuz ofseti ve
+    bileğin katkısı çıkarılır (bilek modülü: J6 ekseni J4 ekseninden kaçık, bkz. kinematics).
     """
     if not math.isfinite(reach_mm) or reach_mm <= 0:
         raise ValueError("uzaklık pozitif olmalı")
-    r2 = reach_mm ** 2 - model.lateral ** 2
+    lat = model.lateral_eff
+    r2 = reach_mm ** 2 - lat ** 2
     if r2 <= 0:
         raise ValueError("ölçülen uzaklık yanal ofsetten küçük: ölçümü veya ofseti kontrol edin")
-    l3 = math.sqrt(r2) - model.a1
+    l3 = math.sqrt(r2) - model.a1 - _wrist_axial(model)
     if l3 <= 0:
         raise ValueError(f"l3 pozitif çıkmadı ({l3:.1f} mm): ölçümü ve a1 ofsetini kontrol edin")
     return l3
 
 
-def lateral_from_upright(side_offset_mm: float) -> float:
-    """Kol dik ve J1 = 0 iken ucun taban ekseninden yana kaçıklığı doğrudan yanal ofsettir.
+def _wrist_axial(model: KinematicModel) -> float:
+    """Bileğin ve takımın ön kol boyunca katkısı (J4 servo üstünden TCP'ye), anlık bilek açılarıyla."""
+    return float(model.tool_vector()[2] - model.l3)
+
+
+def lateral_from_upright(side_offset_mm: float, model: Optional[KinematicModel] = None) -> float:
+    """Kol dik ve J1 = 0 iken ucun taban ekseninden yana kaçıklığı; bileğin yanal katkısı çıkarılınca yanal ofset.
 
     İşaret: kol ileri (+X) bakarken sola kaçıklık artı.
     """
@@ -161,6 +169,8 @@ def lateral_from_upright(side_offset_mm: float) -> float:
         raise ValueError("ofset sayı olmalı")
     if abs(side_offset_mm) > 300:
         raise ValueError("yanal ofset ±300 mm dışında: ölçü birimini (mm) kontrol edin")
+    if model is not None:
+        return side_offset_mm - float(model.tool_vector()[1])
     return side_offset_mm
 
 

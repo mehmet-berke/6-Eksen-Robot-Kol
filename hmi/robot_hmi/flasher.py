@@ -43,6 +43,10 @@ PROFILES = (
             "Varsayılanla aynı; ek olarak J4 bilek servosu (MG996R, GPIO23, ±90°) ve MG90S gripper (GPIO32, açık "
             "40°, kapalı 175°) açılır. Servo beslemesi ayrı 5 V regülatörden (MG996R için en az 2 A), GND ortak. "
             "Ayarlar > J4 ve Gripper kartları."),
+    Profile("esp32dev-6eksen", "6 eksen bilek (J4 GPIO23, J5 GPIO17, J6 GPIO5, gripper GPIO32)",
+            "Bilek ve gripper profiline ek olarak bilek modülü v3.1'in J5 (eğilme, GPIO17) ve J6 (dönme, GPIO5) "
+            "MG996R servoları açılır, ikisi de ±90°. Üç MG996R aynı anda kalkışta ~7 A çekebilir: servo hattını "
+            "en az 5 A'lik ayrı 5-6 V regülatörden besleyin, GND ortak. Kontrol sayfasında J5 ve J6 satırları."),
 )
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 # platformio.ini'deki esp32dev-diag profili listede yok: config.h içindeki DIAG_PINS yazılmadan

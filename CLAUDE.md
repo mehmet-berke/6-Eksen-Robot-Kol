@@ -4,11 +4,15 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 > **Bu dosya projenin ana dokümanıdır**; her bilgi buraya yazılır. `README.md` yalnızca GitHub ana sayfası için kısa tanıtımdır, ayrıntı içermez.
 
-## Kaldığımız yer (22 Aralık 2026)
+## Kaldığımız yer (23 Aralık 2026)
+
+**Bilek modülü v3.1 (J5 eğilme + J6 dönme, MG996R) firmware'e ve dijital ikize işlendi** (fw0.16 / HMI v1.13.0): kinematik 6 eksen (ileri kinematik, bilek sabitken 3R planlayıcılar, 6 eksen poz IK `ik_pose`), 3B ikizde bileğin gerçek parçaları J4/J5/J6 ile döner, gripper uç flanşında. Firmware yeni `esp32dev-6eksen` profilinde J5 (GPIO17) ve J6 (GPIO5, öneri) sürer; eski profiller değişmedi. Ayrıntı "Bilek modülü (J5, J6)" bölümünde. Kolun omuz yerleşimi ve dirsek halkası ortalaması Berke'nin kararıyla şimdilik değişmedi.
+
+**Arayüz animasyonları (HMI v1.12.0, PR #47 birleşti):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar ("Yapılanlar", 22 Aralık).
 
 **Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.11.9, firmware fw0.15, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.14.0, firmware fw0.16, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -24,6 +28,28 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Yapılanlar
 
+**23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**
+- [x] Robot kol arayüzleri araştırma raporunun 14.2 bölümündeki P1 maddeleri (#1, #3, #4, #5, #6). Kullanıcı: "Rapordaki HMI eksiklerini kontrol edelim."
+- [x] **Çalışma modu:** üst barda **MANUEL / OTOMATİK** düğmesi, geçiş onaylı; açılışta her zaman Manuel. Otomatik'te jog (eklem, XYZ, J4–J6), elle MoveJ/MoveL, referans alma, gripper ve J4 elle komutları reddedilir (seri konsol dahil), program düzenleme kilitli; yalnız program çalışır, **Home'a git** serbest. Program çalışırken veya kol hareket ederken mod değişmez. Denetim kontrol katmanında (`RobotController.set_op_mode`), arayüz düğmeleri de pasif. Manuel'de hız sınırı eklenmedi (jog ve testler %100 kullanıyor).
+- [x] **Simülasyon göstergesi:** MOCK'a bağlıyken pencerenin kenarında mor çerçeve ve durum çubuğunda **SİMÜLASYON · komutlar robota gitmiyor** rozeti; gerçek porta bağlıyken **GERÇEK ROBOT** rozeti.
+- [x] **Alarm neden ve çözüm:** her alarm öncelikli (Kritik kilitler / Uyarı kilitlemez), Olaylar'da "neden olabilir" ve "ne yapmalı" satırlarıyla, kritik olan üstte; alarm bandı önceliği yazar, nedeni ipucunda. Olaylar sayfasında **Alarm kodları** sekmesi bütün kodları (E1xx–E5xx, W1xx–W2xx) öncelik, neden ve çözümüyle listeler (`faults.py` tek kaynak).
+- [x] **3B'de tam program yolu:** Program sayfasındaki ikizde bütün hareket noktaları tablodaki satır numarasıyla, sıraya göre renkli; MoveJ kesikli eğri (eklem arası), MoveL düz çizgi; çalışan adım turuncu halkayla.
+- [x] **Ayarlar kategorileri:** soldaki menüde Robot (kinematik, tahrik) · Takım / Gripper · Hareket ve limitler · Sistem (firmware, güncelleme) · Dosyalar. 1366x768'de içerik görünür alanın ~3 katıydı, artık kaydırma yok; kaydedilmemiş kinematik değişiklik menüde nokta ile görünür, firmware önerisi gelince Sistem açılır.
+- [x] Açık kalan: #2 E-STOP butonuna "yazılım acil durdurma" alt yazısı (E-STOP tasarımı dalında), #6'daki rol koruması (P2 kullanıcı rolleriyle).
+- [x] Testler: `test_p1_hmi.py` (katalog, mod kilitleri, rozet ve çerçeve, alarm satırları, numaralı yol, kategoriler); ekran görüntüsü aracı her Ayarlar kategorisini ve Otomatik modu da çeker.
+
+**23 Aralık 2026: Bilek modülü v3.1 firmware'de ve dijital ikizde (fw0.16 / HMI v1.13.0)**
+- [x] Kaynak: `robot-kol/bilek-modulu/v3.1` (rulmansız; v4 rulmanlı aynı eksenlerde, flanş +5 mm). Bilek montajı J4 servo çerçevesinde; çerçeve `Montaj1.STEP`'ten (22 Ara): J4 servo üstü J3 ekseninden ön kol boyunca **251.1 mm**, ön kol ekseninde (yanal 40.97).
+- [x] Geometri: J5 ekseni J4 servo üstünden **41.0 mm** yukarıda J4 eksenini keser; J6 ekseni J5 ekseni boyunca **66.25 mm** kaçık, J5'i keser; flanş yüzü 80.75 mm (v4 85.75), gripper 77 mm. **J4 ile J6 kesişmez: bilek küresel değil**, konum q4 ve q5'e bağlı, q6'ya bağlı değil.
+- [x] Kinematik (`kinematics.py`): `WristGeometry`, `fk6` (6 eksen konum + takım yönü), bilek sabitken eşdeğer 3R (`_eff`: J3 → TCP boyu, yanal ofset, J3 açı kayması), böylece MoveL, XYZ jog, çalışma hacmi, zemin ve tekillik denetimleri bilek açılarıyla doğru. `ik_pose`: 6 eksen poz IK, analitik değil yarı analitik (J5 ekseni açısında 1-B tarama + ikiye bölme, her adımda analitik 3R); limit, zemin ve dal seçimi var.
+- [x] `l3` anlamı değişti: **J3 → J4 servo üstü** (251.1). Ayar dosyası `design_rev` 3; eski dosyadaki l3 (J3 → çene uçları) yüklenirken 82.4 mm (korna 5.4 + gripper 77) kısaltılır. Kalibrasyonun l3/yanal adımları bileğin katkısını çıkarır.
+- [x] 3B ikiz: bilek parçaları (J4 halkası, J5 gövdesi + halkası, J6 gövdesi + halkası, uç flanşı) mesh'e eklendi (`step_to_meshes.py` 3. argüman), J4/J5/J6 kendi eksenlerinde döner, gripper flanşta J6 ile döner. Ayar dosyasında `wrist.enabled` false ise eski görünüm (gripper J4 kornasında).
+- [x] Firmware fw0.16: J4 kodu üç servoluk diziye genelleştirildi. `J5`/`J6 a [v]`, `J5OFF`/`J6OFF`, `J5CAL`/`J6CAL`, `JOG 5`/`JOG 6`; telemetriye dört alan. Yeni profil `esp32dev-6eksen` (J4 + J5 + J6 + gripper); `esp32dev-gripper` değişmedi.
+- [x] HMI: MOCK J5/J6 (firmware ile satır satır aynı), Kontrol > Jog kartında J5 ve J6 satırları (cihaz bildirince görünür), J5/J6 hareketinde uç zemin payı denetimi, Ayarlar > Firmware yükleme'de "6 eksen bilek".
+- [x] Testler: `tests/test_wrist.py` (geometri, FK/IK, poz IK, MoveL, çalışma hacmi, kalibrasyon, mesh–kinematik örtüşmesi, firmware simülasyonu, MOCK sözleşmesi, controller). Eski 3R testleri `tests/kin3r.py` ile bileksiz modelde koşar.
+- [x] Nesne al planlayıcısı (`grasp.py`, #48) bilekle tutarlı: J4 artık ucu taşıdığı için J4 ve kol birlikte çözülür (J4 tahmini → IK → yeni J4), hesap modelin planlanan J4'lü kopyasında; plan J5 = J6 = 0° ister. `KinematicModel.tool_axis` takım eksenini verir. J5 ile dikey iniş (`ik_pose` hazır) sonraki adım.
+- Yapılmadı: program adımında J5/J6 (program yalnız J4 adımını biliyor), Ayarlar'da J5/J6 orta darbe kartı (şimdilik firmware varsayılanı 1500 µs, ±90°), J6 için kart v0.3'te başlık yok.
+
 **22 Aralık 2026: iPhone web kontrolü (esp32dev-wifi profili)**
 - [x] ESP32 Wi-Fi ile telefon (iPhone/Android) kontrolü: AP modu (varsayılan, `RobotKol` ağı) veya STA modu (ev Wi-Fi'ı). Erişim: `http://robotkol.local` (mDNS, her iki modda aynı). Safari'de "Ana Ekrana Ekle" ile PWA olarak çalışır.
 - [x] WebSocket (port 81) ile gerçek zamanlı haberleşme: mevcut ASCII protokol, heartbeat (200 ms), dead-man jog (touchend → STOP). Telefondan: Jog (J1–J4), MoveJ, hız, gripper, E-STOP. MoveL ve program yürütme yalnızca PC.
@@ -36,6 +62,18 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - Not: gerçek ESP32'de denenmedi; testler kaynak kodu analizi ve dosya doğrulaması ile koşuyor.
 
 **22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, dal `claude/nesne-al-dijital-ikiz`, birleştirilmedi)**
+
+**22 Aralık 2026: Arayüz animasyonları ve dış bileşen kütüphaneleri (HMI v1.12.0)**
+- [x] Kullanıcı: "barların yüzdelikli kısımları animasyonlu, butonlarda basma hissi, daha canlı bir arayüz; eklentileri kur ve uygula". Eklenen bağımlılıklar: **superqt** (BSD) ve **PySide6-Fluent-Widgets** (QFluentWidgets, **GPLv3**: kaynak açık dağıtımda ücretsiz, kapalı/ticari dağıtımda ücretli lisans gerekir). QtAwesome zaten vardı. **qt-material eklenmedi**: tek satırda bütün stil sayfasını kendi temasıyla değiştiriyor, token teması ve WCAG kontrast testleriyle (`test_design.py`) çakışıyor.
+- [x] Eklem çubukları (`LimitBar`): değer ve hedef çizgisi yeni açıya 140 ms'de kayar, hareket ederken topuzda hale yanar, limit uyarısı rengi yumuşak geçer. Sayısal okuma ve `value` animasyonsuz, gecikmesiz (yalnız çizim akar).
+- [x] Butonlarda basma dalgası (`fx.ripple`): basılan noktadan yayılıp sönen dalga, mevcut parlamanın üstüne. E-STOP, STOP, jog, segment, gezinme ve alarm bandı butonlarına efekt takılmaz; dalga fare olayı almaz, tıklama yutulmaz.
+- [x] Gripper kartının başlığında açıklık halkası (QFluentWidgets `ProgressRing`): yay yeni açıklığa akar, tutarken yeşil, gripper yokken gri.
+- [x] Firmware yükleme: çipe bağlanırken akan bekleme çubuğu, yazarken yüzdeye akarak dolan çubuk ve yanında yüzde; hata/iptal olursa çubuk kırmızı kalır, yeni denemede temizlenir. Yükle düğmesinde dönen ikon (QtAwesome Spin).
+- [x] Onay kutuları yerine kayan anahtar (superqt `QToggleSwitch`): Ayarlar'daki üç seçenek ve 3B kartındaki "Hedefi önizle". Klavye odağında tema halkası çizilir.
+- [x] Renkler tema token'larından (`ui/addons.py`); QFluentWidgets'ın kendi açık/koyu teması kullanılmaz. Kütüphaneler kurulu değilse arayüz çökmez, animasyonsuz yerleşik Qt yedeğine düşer. `run_hmi.bat` artık `requirements.txt` değişince eksik paketleri kendisi kurar. PyInstaller spec iki paketi pakete alır.
+- [x] 20 yeni test (`test_animations.py`): kütüphanelerin gerçekten yüklü olması, çubuğun akması ve gerçek değerin gecikmesizliği, dalganın silinmesi ve güvenlik butonlarında olmaması, tıklamanın yutulmaması, halka, anahtarların onay kutusu API'si, firmware çubuğunun bekleme/dolma/hata durumları.
+
+**22 Aralık 2026: Dijital ikizde nesneyi otomatik al (bitirme fikir 3, PR #48)**
 - [x] Kontrol > Hedefe git > **Nesne al** sekmesi: nesnenin yeri (X, Y, alt yüz Z) ve ölçüsü (genişlik, derinlik, yükseklik, dönme) girilir; nesne 3B ikizde kutu olarak çizilir, erişilemiyorsa kırmızı kutu + kırmızı çarpı + sebep.
 - [x] Plan `grasp.py` (saf numpy): yaklaşma (üst yüzün 60 mm üstü), tutma ve kaldırma (80 mm) noktaları, iki dirsek duruşundan takımı en dik olanı, ters kinematik, gripper açıklığı (dar kenar + 8 mm aç, − 1 mm tut), J4 ile çeneleri dar kenara hizalama. Plan sıradan bir program olur: Aç → Bileği çevir → Yaklaş (MoveJ) → İn (MoveL) → Tut → Kaldır (MoveL).
 - [x] **Önizle** yalnız 3B ikizde oynatır (gripper açılıp kapanır, J4 döner, tutulan kutu uçla taşınır). **Onayla ve al** yalnız mevcut pozdan önizlenmiş planda açılır; onaydan sonra `ProgramRunner` yürütür, her adım Safety Gate'ten geçer.
@@ -291,7 +329,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 ## Prototip 1 kapsamı
 
-İlk prototip yalnızca J1–J3 (NEMA17 + TMC2209). Servolar kapsam dışı; J4 bilek servosu ve gripper yine de `esp32dev-gripper` profilinde hazır (fw0.12). J5 yok. Kinematik 3R (J4 yalnız ucu döndürür).
+İlk prototip yalnızca J1–J3 (NEMA17 + TMC2209). Servolar kapsam dışı; J4 bilek servosu ve gripper `esp32dev-gripper` profilinde (fw0.12), bilek modülü J5/J6 `esp32dev-6eksen` profilinde (fw0.16) hazır. Kinematik 6 eksen; bilek sabitken J1–J3 planlayıcıları eşdeğer 3R ile çalışır (aşağıda "Bilek modülü").
 
 ## Repo yapısı
 
@@ -393,8 +431,10 @@ flowchart LR
 - [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
 - [x] (C) Firmware: J4 servo çıkışı (GPIO23, fw0.13'ten önce GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO32, önce GPIO22) fw0.11'de hazır.
-- [ ] (C) Firmware: J5 (GPIO17), eksen sayısı kesinleşirse.
-- [ ] (C) Kinematik: bilek eksenleri, uç yönelimi, 5 eksenli IK.
+- [x] (C) Firmware: J5 (GPIO17) ve J6 (GPIO5, öneri), `esp32dev-6eksen` profili (fw0.16).
+- [x] (C) Kinematik: bilek eksenleri, uç yönelimi, 6 eksen poz IK (`ik_pose`, v1.13.0).
+- [ ] (C) HMI: program adımına J5/J6 ve Kartezyen poz (konum + takım yönü) noktası; Ayarlar'da J5/J6 orta darbe ve sınır kartı.
+- [ ] (K) J6 sinyali için kart v0.4'e servo başlığı (GPIO5 öneri) ve üç MG996R için servo hattında ≥5 A.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
 - [x] (C) HMI: program adımına J4 açısı (`J4` adımı, şema v4).
 - [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
@@ -443,9 +483,10 @@ flowchart BT
     T["Taban: ESP32, güç, sürücüler"] --> J1["J1 Taban dönüşü<br/>NEMA17"]
     J1 --> J2["J2 Omuz<br/>NEMA17"]
     J2 --> J3["J3 Dirsek<br/>NEMA17"]
-    J3 -.-> J4["J4 Bilek 1<br/>MG996R (sonra)"]
-    J4 -.-> J5["J5 Bilek 2<br/>MG996R (sonra)"]
-    J5 -.-> G["Gripper<br/>MG90S (GPIO32)"]
+    J3 -.-> J4["J4 Bilek dönme<br/>MG996R (GPIO23)"]
+    J4 -.-> J5["J5 Bilek eğilme<br/>MG996R (GPIO17)"]
+    J5 -.-> J6["J6 Uç dönme<br/>MG996R (GPIO5, öneri)"]
+    J6 -.-> G["Gripper<br/>MG90S (GPIO32)"]
 ```
 
 ### Taban dişlisi (geçersiz)
@@ -504,7 +545,8 @@ E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının
 | DIR 1 / 2 / 3 | 26 / 13 / 19 | aynı |
 | EN 1 / 2 / 3 | 27 / 33 / 21 | aynı |
 | J4 servo / gripper | 23 / 32 | aynı |
-| J5 servo | 17 | kod yok |
+| J5 servo | 17 | aynı (`esp32dev-6eksen`, fw0.16) |
+| J6 servo | yok (öneri 5) | 5 (`esp32dev-6eksen`) |
 | E-STOP | 4 | aynı (`esp32dev-estop`) |
 | TMC UART TX / RX | 16 / 22 | kod yok |
 | Limit 1 / 2 / 3 | 34 / 35 / 39 | kod yok |
@@ -636,7 +678,7 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | Sürücü EN | her sürücüye ayrı, aktif LOW |
 | Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
 
-**J4 bilek servosu (MG996R) sinyali = 23**, **gripper servo sinyali = 32** (fw0.13; kartta GPIO16/22 yok, joystick söküldü); ikisi de yalnız `esp32dev-gripper` profilinde sürülür. J5 için öneri: 17.
+**J4 bilek servosu (MG996R) sinyali = 23**, **gripper servo sinyali = 32** (fw0.13; kartta GPIO16/22 yok, joystick söküldü); ikisi de yalnız `esp32dev-gripper` ve `esp32dev-6eksen` profillerinde sürülür. **J5 = 17**, **J6 = 5** (öneri; kart v0.3'te J6 başlığı yok) yalnız `esp32dev-6eksen` profilinde (fw0.16).
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -691,6 +733,7 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
 | `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO23) ve servo gripper (GPIO32) sürülür (aşağıda "Gripper" ve "J4") |
+| `pio run -e esp32dev-6eksen -t upload` | **6 eksen bilek:** bilek ve gripper profiline ek olarak bilek modülü J5 (GPIO17) ve J6 (GPIO5) servoları (aşağıda "Bilek modülü") |
 | `pio run -e esp32dev-wifi -t uploadfs && pio run -e esp32dev-wifi -t upload` | **Wi-Fi + telefon kontrolü:** gripper profili + Wi-Fi AP/STA + WebSocket + LittleFS web sunucu. İlk komut web dosyalarını, ikinci komut firmware'i yükler (aşağıda "Wi-Fi telefon kontrolü") |
 | `pio device monitor` | Seri ekran, 115200 |
 
@@ -834,7 +877,7 @@ ESP32'nin Wi-Fi özelliğiyle iPhone veya Android telefondan robot kontrolü. We
 **Yükleme:**
 1. `pio run -e esp32dev-wifi -t uploadfs` — web dosyalarını LittleFS'e yazar
 2. `pio run -e esp32dev-wifi -t upload` — firmware'i yazar
-3. Seri ekranda `BOOT robot-kol fw0.15 gripper-servo j4-servo wifi` görünmeli.
+3. Seri ekranda `BOOT robot-kol fw0.16 gripper-servo j4-servo wifi` görünmeli.
 4. Telefondan Wi-Fi ağına bağlan → Safari'de `http://robotkol.local` → "Paylaş > Ana Ekrana Ekle" (PWA).
 
 **Flash bütçesi:** 448 KB LittleFS, kullanılan ~71 KB (%16). Dosyalar gzip'li sunulur.
@@ -849,6 +892,31 @@ ESP32'nin Wi-Fi özelliğiyle iPhone veya Android telefondan robot kontrolü. We
 | `WIFISET STA <ssid> <pw>` | STA moduna geç ve yeniden başla |
 | `WIFISET AP` | AP moduna dön |
 | `WIFIAP <pw>` | AP şifresini değiştir (en az 8 karakter) |
+
+### Bilek modülü (J5, J6; fw0.16, varsayılan derlemede kapalı)
+
+Parça: bilek modülü v3.1 (`robot-kol/bilek-modulu/v3.1`, rulmanlı v4 aynı eksenlerde): J4 kornasına bağlı J5 gövdesinde J5 (eğilme) MG996R'si, J5 kornasına bağlı J6 gövdesinde J6 (dönme) MG996R'si, J6 kornasında uç flanşı. Ölçüler J4 servo çerçevesinde (orijin J4 mili ekseninde servo gövde üstü, z ön kol boyunca dışarı):
+
+| Ölçü | Değer |
+|---|---|
+| J3 ekseni → J4 servo üstü (ön kol boyunca, `l3`) | 251.1 mm (`Montaj1.STEP`, 22 Ara) |
+| J5 ekseni (J4 eksenini keser) | J4 servo üstünden 41.0 mm |
+| J6 ekseni (J5 eksenini keser) | J5 ekseni boyunca J4 ekseninden 66.25 mm |
+| Flanş yüzü (J5 = 0) | J4 servo üstünden 80.75 mm (v4: 85.75) |
+| Gripper (flanş → çene uçları) | 77 mm |
+| Sınırlar | J5 ±90°, J6 ±90° (servonun 180°'si; J5 mekanik olarak ±180° çarpmıyor) |
+
+**Kinematik:** J4–J5 ve J5–J6 kesişir, J4 ile J6 kesişmez (66.25 mm): bilek küresel değil, analitik Pieper çözümü yok. Konum J4 ve J5'e bağlıdır, J6 yalnız gripper'ı döndürür. Bilek sabitken (J1–J3 hareketleri) J3 → TCP vektörü ön kol çerçevesinde sabittir; `_eff` bunu eşdeğer 3R boyuna, yanal ofsete ve J3 açı kaymasına çevirir (bilek sıfırken 414.2 mm, 9.2°). Bu yüzden dik duruş (0/0/0) artık tekil değil; kol "düz" J3 ≈ -9.2°'de olur. 6 eksen poz IK (`ik_pose`): hedef konum + takım ekseni (+ isteğe bağlı çene yönü); J5/J6 kesişimi hedeften bilinir, J5 ekseni yönü takım eksenine dik düzlemde taranır ve her açıda J4/J5 kesişimine analitik 3R çözülür, ön kol ekseni ile J5 ekseninin dikliği ikiye bölmeyle sağlanır. Tüm çözümler limit ve zemine göre elenir, başlangıca en yakını döner.
+
+**Pozitif yönler:** üç servo da kendi mili yönünde sağ el kuralıyla (J4 ön kol boyunca, J5 J4 servo y'si, J6 flanştan dışarı). Gerçek servoda yön ters çıkarsa `robot_config.json`'da `wrist` geometrisi aynı kalır, yalnız sıfır/yön ayarı gerekir (Açık konular 8).
+
+**Donanım gelince:**
+1. Üç MG996R kalkışta birlikte ~7 A çekebilir: servo hattı en az 5 A'lik ayrı 5–6 V regülatörden, GND ortak.
+2. J5 sinyali **GPIO17** (kart v0.3'te başlığı var), J6 **GPIO5** (öneri, kartta başlık yok; başka pin `-DJ6_PIN=..`).
+3. `pio run -e esp32dev-6eksen -t upload` ya da Ayarlar > Firmware yükleme > "6 eksen bilek". Seri ekranda `BOOT robot-kol fw0.16 gripper-servo j4-servo j56-servo` görünmeli.
+4. Kontrol > Jog kartında J5 ve J6 satırları (cihaz J5/J6 bildirince görünür), altında **J5 J6 0°** ve **J5 J6 bırak**. J5/J6 komutları referans ve EN istemez; kol referanslıysa yeni açıda uç zemin payının altına inmez.
+
+**Güvenlik:** J4 ile aynı: STOP, E-STOP, `EN 0` ve heartbeat kaybı bulunduğu açıda tutar; kilitliyken `J5`/`J6` reddedilir, `J5OFF`/`J6OFF` çalışır; jog dead-man.
 
 ### Kullanım akışı
 
@@ -973,9 +1041,9 @@ Kısayollar: `Esc` / `Space` E-STOP (her yerde), `Ctrl+1..7` sayfa, `Ctrl+Z` / `
 | Program | Teach & Playback: mevcut pozu ekle (MOVE_J veya MOVE_L), WAIT, sırala/sil/düzenle, noktaya git; adım başına **köşe geçişi (blend)**; **Denetle** (kuru planlama: erişim, limit, tekillik, zemin, süre); **Önizle** (kuru koşu: yol 3B'de oynar, çarpışmalar işaretlenir); geri al/yinele (`Ctrl+Z` / `Ctrl+Y`); bir kez / döngü / adım adım; duraklat-devam; JSON kaydet/aç (atomik) |
 | İzleme | Eklem açıları grafiği (10/30 sn), TCP, CSV oturum kaydı (ayrı thread) |
 | Kayıt | Oturum kaydını aç ve oynat (0.25x–8x, sürükleme), açı / hız / ivme / tork grafiği, kayıttan sürülen 3B ikiz, kayıt özeti (en zorlanan eklem, alarm aralıkları) |
-| Olaylar | Aktif alarmlar (kod + "ne yapmalı" satırı), olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer), **Markdown rapor** |
+| Olaylar | Aktif alarmlar (öncelik, kod, "neden olabilir" ve "ne yapmalı" satırı), **Alarm kodları** sekmesi, olay geçmişi, seri konsol (komutlar Safety Gate'ten geçer), **Markdown rapor** |
 | Kalibrasyon | Altı adımlı sihirbaz: redüktör oranı, eklem limitleri, `l3` ve yanal ofset, çok noktalı uyum, özet ve kayıt |
-| Ayarlar | Kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), **güncellemeler** (kanal, otomatik kontrol, şimdi kontrol et), **firmware yükleme** (profil, port, ilerleme, iptal), tahrik bilgisi, dosya konumları |
+| Ayarlar | Soldaki menüde beş kategori (Robot · Takım / Gripper · Hareket ve limitler · Sistem · Dosyalar): kinematik model (link boyları, zemin, eklem yön/ofset), hareket (yumuşak MoveJ, S-curve/blend değerleri, çalışma hacmi özeti), **güncellemeler** (kanal, otomatik kontrol, şimdi kontrol et), **firmware yükleme** (profil, port, ilerleme, iptal), tahrik bilgisi, dosya konumları |
 
 Kullanıcı verisi: `%APPDATA%\RobotHMI\` (`robot_config.json`, `calibration.json`, `programs\`,
 `recordings\`, `reports\`, `logs\hmi.log`, `hmi.ini`).
@@ -989,6 +1057,7 @@ kinematik modeli, kalibrasyon ölçümlerini ve olay geçmişini tek dosyaya yaz
 
 ### Güvenlik davranışları (uygulanan)
 
+- **Çalışma modu:** açılışta Manuel. Otomatik'te jog, elle hareket, referans ve program düzenleme kontrol katmanında reddedilir; yalnız program ve Home'a git. Geçiş onaylı, hareket sürerken yok.
 - **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında; buton basıldığı anda (bırakmayı beklemez). Program durur → TX kuyruğu temizlenir → 3x `ESTOP` (P0).
 - **STOP:** kuyruktaki JOG/MOVEJ'ler iptal edilir, sonra P0 `STOP`; program da durur.
 - **Dead-man jog:** Basılıyken 75 ms'de bir `JOG` (TTL 150 ms). Bırakınca, pencere/sayfa odağı kaybında, limit/alarmda `STOP`.
@@ -1027,7 +1096,7 @@ adım yapılır, gerisi boş kalır. Ölçüm için bağlantı, açık motor ve 
 
 ### Kinematik ve 3B ikiz
 
-- Model: 3R kol (`kinematics.py`, saf numpy). FK ve analitik IK. z yukarı, q2 dikeyden ölçülür.
+- Model: 6 eksen (`kinematics.py`, saf numpy). J1–J3 için FK ve analitik IK, bilek sabitken eşdeğer 3R (yukarıda "Bilek modülü"); `fk6` ve `ik_pose` 6 eksen. z yukarı, q2 dikeyden ölçülür.
 - **Yanal ofset** (`lateral`, mm, + = kol ileri bakarken sol): kol düzleminin taban ekseninden kaçıklığı; FK, IK ve Jacobian'da var. Varsayılan **40.9 mm** (`Montaj1.STEP`: uç hattı, yani J4 mili); gerçek kolda Kalibrasyon sihirbazıyla teyit edilmeli.
 - **Tekillik:** det J = -L2·L3·sin(q3)·r. |q3| < 5° (kol düz, dik duruş dahil) veya uç taban eksenine < 20 mm iken MoveL ve XYZ jog reddedilir; MoveJ ve eklem jog serbest.
 - **MoveL** (`trajectory.py`): mevcut dirsek duruşunu korur, 1 mm'de bir IK + limit + tekillik + zemin denetimi, eklem hız/ivmesine göre hız profili; uç hızı en fazla 100 mm/s (hız çarpanıyla ölçeklenir).
@@ -1101,6 +1170,20 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.14.0 — 23 Aralık 2026**
+- Üst barda MANUEL / OTOMATİK düğmesi: Otomatik'te jog, elle hareket ve program düzenleme kilitli, yalnız program; Home'a git serbest.
+- MOCK'ta mor pencere çerçevesi ve SİMÜLASYON rozeti; gerçek bağlantıda GERÇEK ROBOT rozeti.
+- Alarmlar öncelik, neden ve çözümle; Olaylar > Alarm kodları sekmesi.
+- Program sayfasında 3B'de bütün noktalar numaralı, MoveJ eğri, MoveL düz; Ayarlar beş kategoride.
+
+**HMI v1.13.0 / fw0.16 — 23 Aralık 2026**
+- Bilek modülü v3.1: J5 (eğilme) ve J6 (dönme) firmware'de (`esp32dev-6eksen` profili), Kontrol sayfasında ve 3B ikizde. Kinematik 6 eksen; dik duruş artık tekil değil.
+- Ayar dosyası `design_rev` 3: `l3` = J3 → J4 servo üstü (251.1). Eski elle girilmiş l3 değeri 82.4 mm kısaltılarak çevrilir.
+
+**HMI v1.12.0 — 22 Aralık 2026**
+- Daha canlı arayüz: eklem çubukları akarak gider, butonlarda basma dalgası, gripper açıklık halkası, firmware yüklemede akan ilerleme çubuğu, onay kutuları yerine kayan anahtarlar.
+- Yeni bağımlılıklar: superqt, PySide6-Fluent-Widgets (GPLv3). `run_hmi.bat` ile açanlarda kendiliğinden kurulur.
 
 **HMI v1.11.6 / fw0.13 — 17 Aralık 2026**
 - Servo pinleri değişti: J4 bilek **GPIO23**, gripper **GPIO32** (kartta GPIO16/22 yok). Bilek ve gripper profilini yeniden yükleyin; kablolar da yeni pinlere.
@@ -1218,13 +1301,14 @@ Kurulumun kendisi yalnızca Windows'ta denenebilir.
 
 ## Açık konular
 
-1. **Eksen sayısı:** 3 NEMA17 + 3 servodan biri gripper ise kol 5 eksen + gripper olur.
+1. **Eksen sayısı:** 3 NEMA17 + J4/J5/J6 MG996R + gripper (bilek modülü v3.1, 22 Aralık): 6 eksen.
 2. **Omuz torku:** J2 payı sınırda (yukarıdaki tahmin varsayımlara bağlı). Gerçek link kütleleri ve yük gerekli.
 3. **Link boyları:** `Montaj1.STEP`'ten 162.8 / 248.2 mm, J3→TCP 333.5 mm, yanal 40.9 mm (gerçek kolda doğrulanmalı). Yanal ofset (kol dikken ucun taban ekseninden yana kaçıklığı) ölçülmeli. Ölçüm aracı hazır: Kalibrasyon sayfası 4. ve 5. adım.
 4. **HMI ve donanım uyumsuzluğu:** HMI spesifikasyonu limit switch bitmask, donanım E-Stop ve 6 motorlu yapı varsayıyor. Mevcut donanımda limit switch/enkoder yok, prototip 1'de 3 step motor var. Protokol bu donanıma göre uyarlandı (ASCII, 3 eksen); binary ICD sonraki faz.
 5. **Kütle verisi:** SolidWorks kütlesi güvenilmez (dolu parçalar, gerçek olmayan çark/motor). Tasarım bitince gerçek dolgu ve motor kütleleriyle yeniden alınmalı.
 6. **Donanım E-Stop:** varsayılan profilde kapalı; acil durdurma şu an USB + yazılıma bağlı. Buton bağlanınca `esp32dev-estop` profili yüklenir. İlk testte 24 V hattını kesen fiziksel anahtar kullanılmalı.
 7. **Home ve sıfır:** Açılar hep dik duruşa (0°) göredir; home ayrı bir pozdur ve `robot_config.json` içinde `home` olarak saklanır. Böylece home değişince limitler, zemin koruması ve kayıtlı programlar bozulmaz. Enkoder olmadığı için cihaz açılışta kolun dik olduğunu sanar; ekrandaki poz gerçek kolla uyuşmuyorsa "Burayı home yap" yanlış referans verir.
+8. **Bilek servolarının yönü ve sıfırı:** J4/J5/J6'nın pozitif yönü modelde sağ el kuralıyla varsayıldı; gerçek servoda 0° (1500 µs) ve yön, kornanın dişe oturuşuna göre kalibrasyonla teyit edilmeli. Bilek mesh'i ile kinematik arasında montaj kaynaklı ~0.7° eğiklik var (3B'de en çok ~2 mm).
 
 ## Eski plan (geçersiz)
 

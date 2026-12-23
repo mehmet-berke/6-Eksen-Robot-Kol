@@ -34,7 +34,7 @@ def test_test_workflow_runs_pytest_and_firmware_profiles(flows):
     assert "python -m pytest -q tests" in t and "working-directory: hmi" in t
     assert "QT_QPA_PLATFORM: offscreen" in t
     assert "libegl1" in t                                  # Qt ekransız çalışsın
-    for env in ("esp32dev", "esp32dev-estop", "esp32dev-akim-test", "esp32dev-gripper"):
+    for env in ("esp32dev", "esp32dev-estop", "esp32dev-akim-test", "esp32dev-gripper", "esp32dev-6eksen"):
         assert f"-e {env}" in t
 
 

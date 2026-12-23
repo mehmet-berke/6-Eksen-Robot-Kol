@@ -1,13 +1,15 @@
-"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi,
-firmware yükleme, dosya konumları."""
+"""Ayarlar sayfası: soldaki menüde beş kategori (Robot · Takım / Gripper · Hareket ve limitler · Sistem ·
+Dosyalar). Kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi, firmware yükleme,
+güncellemeler, dosya konumları."""
 from __future__ import annotations
 
 import os
 from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QButtonGroup, QSizePolicy, QStackedWidget
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
@@ -17,18 +19,28 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
-from .. import icons, theme
+from .. import addons, icons, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
+
+# Kategoriler (rapor 14.2 #6): anahtar, menü adı, alt yazı. Kartlar kategorisinin sayfasında, içerik boyunda.
+CATEGORIES = (("robot", "Robot", "Kinematik, tahrik"),
+              ("tool", "Takım / Gripper", "Gripper, J4 bilek"),
+              ("motion", "Hareket ve limitler", "MoveJ, S-curve, blend"),
+              ("system", "Sistem", "Firmware, güncelleme"),
+              ("files", "Dosyalar", "Klasörler"))
 
 FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("a1", "Omuz yatay ofseti", -1000, 1000),
           ("lateral", "Yanal ofset (kol düzlemi, + sol)", -300, 300),
           ("l2", "Üst kol J2 → J3", 1, 2000),
-          ("l3", "Ön kol J3 → TCP", 1, 2000),
+          ("l3", "Ön kol J3 → J4 servo üstü", 1, 2000),
           ("floor_z", "Zemin yüksekliği", -2000, 2000),
           ("clearance", "Zemin güvenlik payı", 0, 500))
+
+
+MODEL_BUSY_TIP = "Program çalışıyor: kinematik ayarı değiştirmek için önce programı durdurun."
 
 
 class _Masonry:
@@ -53,7 +65,8 @@ class _Masonry:
 
     def relayout(self, force: bool = False):
         w = self.host.width() or 1400
-        n = max(2, min(3, w // self.COL_MIN))
+        # Tek kartlı kategoride kart yarım genişlikte kalsın (tam genişlikte satırlar okunmaz uzar)
+        n = max(1, min(3, w // self.COL_MIN, max(2, len(self.cards))))
         if n != self._n:
             force = True
         if not force:
@@ -98,21 +111,55 @@ class SettingsPage(Page):
     def __init__(self, ctx: Ctx):
         super().__init__(ctx)
         self.header("Ayarlar", f"Robot Kol HMI v{VERSION}")
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        inner = QWidget()
-        inner.setObjectName("page")
-        # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
-        grid = self.masonry = _Masonry(inner)
-        scroll.setWidget(inner)
-        self.root.addWidget(scroll, 1)
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(theme.SPACE_2)
+        menu = QVBoxLayout()
+        menu.setContentsMargins(theme.SHADOW, theme.SHADOW, 0, 0)
+        menu.setSpacing(theme.SPACE_1)
+        self.cat_group = QButtonGroup(self)
+        self.cat_group.setExclusive(True)
+        self.cat_buttons: dict = {}
+        self.cat_stack = QStackedWidget()
+        self.cat_stack.setObjectName("pages")
+        self.masonries: dict = {}
+        self.categories = [key for key, _, _ in CATEGORIES]
+        for i, (key, text, sub) in enumerate(CATEGORIES):
+            b = QPushButton(f"{text}\n{sub}")
+            b.setObjectName("catbtn")
+            b.setCheckable(True)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setAccessibleName(f"Ayarlar: {text}")
+            b.setProperty("cat_text", text)
+            self.cat_group.addButton(b, i)
+            self.cat_buttons[key] = b
+            menu.addWidget(b)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            inner = QWidget()
+            inner.setObjectName("page")
+            # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
+            self.masonries[key] = _Masonry(inner)
+            scroll.setWidget(inner)
+            self.cat_stack.addWidget(scroll)
+        menu.addStretch(1)
+        self.cat_group.idClicked.connect(lambda i: self.set_category(self.categories[i]))
+        menu_host = QWidget()
+        menu_host.setObjectName("page")
+        menu_host.setLayout(menu)
+        menu_host.setFixedWidth(196)
+        body.addWidget(menu_host)
+        body.addWidget(self.cat_stack, 1)
+        self.root.addLayout(body, 1)
+        grid = self.masonry = self.masonries["robot"]
 
         # kinematik
         k = Card("Kinematik model")
         k.body.addWidget(label("3B ikiz, ters kinematik ve zemin koruması bu ölçüleri kullanır. "
-                               "Değerler STEP'ten alındı; J3 → TCP öneridir, gerçek ölçüyle güncelleyin.",
+                               "Kol boyları Montaj1.STEP'ten, bilek ölçüleri bilek modülü v3.1'den; "
+                               "gerçek ölçüyle güncelleyin.",
                                "faint", wrap=True))
         g = QGridLayout()
         g.setHorizontalSpacing(12)
@@ -170,6 +217,9 @@ class SettingsPage(Page):
         row.addWidget(b_def)
         row.addWidget(b_rev)
         row.addWidget(b_home)
+        # Program koşarken model değişirse kol hareketin ortasında başka kinematikle sürülür.
+        self._model_btns = [(b_def, b_def.toolTip()), (b_home, b_home.toolTip()), (b_save, "")]
+        self._model_busy = None
         row.addStretch(1)
         row.addWidget(b_save)
         k.body.addLayout(row)
@@ -209,10 +259,11 @@ class SettingsPage(Page):
                 gl.addWidget(label(t, "mono"), r, c)
         d.body.addLayout(gl)
         grid.add(d)
+        grid = self.masonries["motion"]
 
         # hareket / yörünge
         mv = Card("Hareket ve yörünge")
-        self.chk_smooth = QCheckBox("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
+        self.chk_smooth = addons.ToggleSwitch("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
         self.chk_smooth.setToolTip("MoveJ'yi firmware'in yamuk rampası yerine jerk sınırlı yörünge olarak "
                                    "planlar: daha az titreşim, biraz daha uzun süre.")
         self.chk_smooth.toggled.connect(self._smooth_changed)
@@ -230,6 +281,7 @@ class SettingsPage(Page):
         mv.body.addWidget(label("Erişilebilir çalışma hacmi", "cardtitle"))
         mv.body.addWidget(self.lbl_ws)
         grid.add(mv)
+        grid = self.masonries["system"]
 
         # güncellemeler
         up = Card("Güncellemeler")
@@ -261,10 +313,10 @@ class SettingsPage(Page):
         self.ed_token.editingFinished.connect(self._token_changed)
         gu.addWidget(self.ed_token, 2, 1)
         up.body.addLayout(gu)
-        self.chk_auto = QCheckBox("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
+        self.chk_auto = addons.ToggleSwitch("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
         self.chk_auto.toggled.connect(self._auto_changed)
         up.body.addWidget(self.chk_auto)
-        self.chk_exit = QCheckBox("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
+        self.chk_exit = addons.ToggleSwitch("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
         self.chk_exit.setToolTip("Kapalıysa yalnızca üst bardaki Güncelle düğmesiyle kurulur.")
         self.chk_exit.toggled.connect(self._exit_install_changed)
         up.body.addWidget(self.chk_exit)
@@ -283,6 +335,7 @@ class SettingsPage(Page):
         # firmware yükleme (esptool; ayrıntı robot_hmi/flasher.py)
         self.fw_card = FirmwareCard(ctx)
         grid.add(self.fw_card)
+        grid = self.masonries["files"]
 
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
@@ -307,6 +360,7 @@ class SettingsPage(Page):
                           else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.add(p)
+        grid = self.masonries["tool"]
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak hemen gönderilir (fw0.15: tutarken de)
         gc = Card("Gripper")
@@ -376,6 +430,7 @@ class SettingsPage(Page):
         self.lbl_j4 = label("", "faint", wrap=True)
         jc.body.addWidget(self.lbl_j4)
         grid.add(jc)
+        self.set_category("robot")
         self._narrow_inputs()
         for log in self.fw_card.findChildren(QPlainTextEdit):     # yükleme günlüğü kartı uzatmasın
             log.setMaximumHeight(120)
@@ -459,6 +514,12 @@ class SettingsPage(Page):
 
     def refresh(self, s):
         self.fw_card.refresh(s)
+        busy = self.ctx.ctl.runner.active
+        if busy != self._model_busy:
+            self._model_busy = busy
+            for b, tip in self._model_btns:
+                b.setEnabled(not busy)
+                b.setToolTip(MODEL_BUSY_TIP if busy else tip)
         if not s.connected:
             txt = "Bağlı değil: ayar bağlanınca cihaza gönderilir."
         elif not s.has_tlm:
@@ -513,22 +574,42 @@ class SettingsPage(Page):
         if prefs is not None:
             prefs.setValue("motion/smooth_movej", bool(on))
 
+    def set_category(self, key: str):
+        """Soldaki menüden kategori seç (ör. 'system': firmware önerisi gelince oraya açılır)."""
+        i = self.categories.index(key)
+        self.cat_stack.setCurrentIndex(i)
+        self.cat_buttons[key].setChecked(True)
+
+    @property
+    def category(self) -> str:
+        return self.categories[self.cat_stack.currentIndex()]
+
+    def _mark_cat(self, key: str, mark: bool):
+        """Kaydedilmemiş değişiklik olan kategorinin adının yanında nokta."""
+        b = self.cat_buttons[key]
+        text, sub = b.property("cat_text"), b.text().split("\n", 1)[1]
+        b.setText(f"{text}{'  •' if mark else ''}\n{sub}")
+
     def _mark_kin_dirty(self, *_):
         if self._kin_loading or self._kin_dirty:
             return
         self._kin_dirty = True
         self.kin_card.set_title_suffix("· kaydedilmedi")
+        self._mark_cat("robot", True)
         set_role(self.b_save, "primary")
 
     def _clear_kin_dirty(self):
         self._kin_dirty = False
         self.kin_card.set_title_suffix("")
+        self._mark_cat("robot", False)
 
     @property
     def kin_dirty(self) -> bool:
         return self._kin_dirty
 
     def _load_defaults(self):
+        if self._model_locked():
+            return
         if not self.ctx.confirm("Varsayılana dön",
                                 "Alanlar paketle gelen varsayılan ölçülere dönecek. Ölçülen değerler "
                                 "alanlardan silinir (kaydedene kadar dosyaya yazılmaz). Devam?",
@@ -588,14 +669,22 @@ class SettingsPage(Page):
 
     def _show_workspace(self, m: KinematicModel):
         sec = workspace_section(m)
-        inner, outer = abs(m.l2 - m.l3), m.l2 + m.l3
+        inner, outer = abs(m.l2 - m.l3_eff), m.l2 + m.l3_eff
         self.lbl_ws.setText(f"Omuzdan erişim {inner:.0f} … {outer:.0f} mm · taban dönüşü "
                             f"{JOINTS[0].min_deg:+.0f} … {JOINTS[0].max_deg:+.0f}° · "
                             f"kesit alanı {sec.area / 1e4:.0f} cm² · tekillikten uzak kesit "
                             f"{sec.safe.sum() / max(1, sec.reach.sum()) * 100:.0f}% "
                             f"(Kontrol sayfasında 3B 'Hacim' düğmesi)")
 
+    def _model_locked(self) -> bool:
+        if self.ctx.ctl.runner.active:
+            self.ctx.notify("warn", MODEL_BUSY_TIP)
+            return True
+        return False
+
     def _reset_home(self):
+        if self._model_locked():
+            return
         if not self.ctx.confirm("Home'u dik duruş yap",
                                 "Kayıtlı home pozu 0° / 0° / 0° olacak. Önceki home pozu kaybolur ve "
                                 "\"Home'a git\" bundan sonra dik duruşa gider. Devam?",
@@ -611,6 +700,8 @@ class SettingsPage(Page):
         self.ctx.notify("ok", "Home: dik duruş (0°)")
 
     def _save(self):
+        if self._model_locked():
+            return
         d = {key: sp.value() for key, sp in self.f.items()}
         d["maps"] = [{"sign": 1.0 if cb.currentIndex() == 0 else -1.0, "offset_deg": sp.value()}
                      for cb, sp in zip(self.sign, self.off)]

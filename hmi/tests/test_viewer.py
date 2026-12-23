@@ -58,9 +58,9 @@ def _mesh():
 
 def test_robot_meshes_small_and_valid():
     m = _mesh()
-    assert set(m.parts) == {"base", "link1", "link2", "link3"}
-    assert 15_000 < m.triangles < 30_000                # CAD üçgenlemesi seyreltmeden (yüzeyler köşeli olmasın)
-    assert os.path.getsize(MESH) < 300_000
+    assert set(m.parts) == {"base", "link1", "link2", "link3", "wrist0", "link4", "link5", "link6"}
+    assert 15_000 < m.triangles < 40_000                # CAD üçgenlemesi seyreltmeden (yüzeyler köşeli olmasın)
+    assert os.path.getsize(MESH) < 400_000              # 1.13.0: + bilek modülü (~7.7 bin üçgen)
     for v, f, mat in m.parts.values():
         assert np.isfinite(v).all() and f.min() >= 0 and f.max() < len(v) and set(np.unique(mat)) <= {0, 1, 2}
     assert set(m.normals) == set(m.parts)                 # köşe normalleri: pürüzsüz gölge
@@ -76,10 +76,11 @@ def test_robot_meshes_small_and_valid():
 
 
 def test_robot_meshes_match_kinematics():
-    """Mesh eklemleri ve J4 korna yüzü kinematik modelle aynı yerde: gripper kolun ucuna oturur, TCP gripper ucunda."""
+    """Mesh eklemleri ve J4 korna yüzü kinematik modelle aynı yerde: bileksiz kolda gripper J4 kornasına oturur,
+    TCP gripper ucunda. Bilekli model test_wrist.py'de."""
     from robot_hmi.config import J4_FLANGE_FROM_J3_MM, TOOL_LEN_MM
-    from robot_hmi.kinematics import KinematicModel
-    k, m = KinematicModel(), _mesh()
+    from robot_hmi.kinematics import KinematicModel, WristGeometry
+    k, m = KinematicModel(wrist=WristGeometry(enabled=False)), _mesh()
     assert m.shoulder[2] == pytest.approx(k.h1, abs=0.2) and abs(m.shoulder[0]) < 0.5
     assert np.linalg.norm(m.elbow - m.shoulder) == pytest.approx(k.l2, abs=0.2)
     assert m.flange[2] - m.elbow[2] == pytest.approx(J4_FLANGE_FROM_J3_MM, abs=0.5)

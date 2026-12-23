@@ -244,6 +244,24 @@ def main(argv=None) -> int:
         w._goto(i)
         shot(f"{i + 1:02d}-{k}", k)
 
+    # Ayarlar kategorileri (v1.13+): her kategori ayrı görüntü ve denetim
+    cats = getattr(w.settings, "categories", None)
+    if cats:
+        w._goto(keys.index("settings"))
+        for c in cats[1:]:
+            w.settings.set_category(c)
+            shot(f"{keys.index('settings') + 1:02d}-settings-{c}", f"settings/{c}")
+        w.settings.set_category(cats[0])
+
+    # Otomatik mod (v1.13+): Kontrol'de jog kilitli, Program'da düzenleme kilitli
+    if hasattr(w, "btn_mode") and hasattr(ctl, "set_op_mode"):
+        ctl.set_op_mode("AUTO")
+        w._goto(0)
+        shot("22-otomatik-kontrol", "otomatik kontrol")
+        w._goto(keys.index("program"))
+        shot("23-otomatik-program", "otomatik program")
+        ctl.set_op_mode("MANUAL")
+
     w._goto(0)
     w.do_estop()
     pump(1.0)
