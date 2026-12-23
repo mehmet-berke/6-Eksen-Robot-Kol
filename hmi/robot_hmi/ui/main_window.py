@@ -696,7 +696,7 @@ class MainWindow(QMainWindow):
             self._busy_link = False
             return
         self.prefs.setValue("link/port", port)
-        tr = MockRobotTransport(gripper=True, j4=True) if port == MOCK else SerialTransport(port)   # MOCK: gripper ve J4 de var
+        tr = MockRobotTransport(gripper=True, j56=True) if port == MOCK else SerialTransport(port)   # MOCK: 6 eksen bilek profili (gripper, J4, J5, J6)
         self.events.add("info", f"{port} bağlanıyor…")
         threading.Thread(target=self._link_job, args=(tr,), daemon=True).start()
 
