@@ -236,6 +236,12 @@ QPushButton#mode_manual:hover {{ border-color: {WARN_TEXT}; }}
 QPushButton#mode_auto {{ background: {ACCENT_DK}; border: 1px solid {ACCENT_HI}; color: {TEXT};
     {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
 QPushButton#mode_auto:hover {{ border-color: {TEXT}; }}
+QPushButton#role_op {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; color: {TEXT_DIM};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 8px; min-height: 20px; }}
+QPushButton#role_op:hover {{ border-color: {TEXT}; color: {TEXT}; }}
+QPushButton#role_eng {{ background: {SIM_DK}; border: 1px solid {SIM}; color: {SIM_TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 8px; min-height: 20px; }}
+QPushButton#role_eng:hover {{ border-color: {TEXT}; }}
 QLabel#sim_badge {{ background: {SIM_DK}; color: {SIM_TEXT}; border: 1px solid {SIM}; border-radius: {RADIUS_SM}px;
     padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
 QLabel#real_badge {{ background: {GLASS_BTN}; color: {TEXT}; border-radius: {RADIUS_SM}px;
@@ -269,6 +275,12 @@ QPushButton#primary:disabled {{ background: rgba(255,255,255,0.04); border-color
 QPushButton#danger {{ background: {ALARM_DK}; border-color: {ALARM}; color: {ALARM_TEXT}; }}
 QPushButton#danger:hover {{ background: #5c1d1b; border-color: {ALARM_HI}; }}
 QPushButton#danger:focus {{ background: #5c1d1b; border-color: {ALARM_TEXT}; }}
+
+/* Reset (CLEAR FAULT): IEC 60073 mavisi, kırmızı yalnız acil durum için */
+QPushButton#reset {{ background: {ACCENT_SOLID}; border: 1px solid {ACCENT_HI}; color: {TEXT_ON_ACCENT}; }}
+QPushButton#reset:hover {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#reset:focus {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#reset:disabled {{ background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; color: {TEXT_FAINT}; }}
 
 QPushButton#seg, QPushButton#seg_first, QPushButton#seg_last {{
     {_t('sm')} font-weight: 600; padding: 6px 12px; min-height: {HIT_MIN - 14}px;
