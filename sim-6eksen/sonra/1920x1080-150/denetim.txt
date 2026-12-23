@@ -1,0 +1,25 @@
+[kurulum rehberi] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 507 px, içerik 633 px (+126)
+[control] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 507 px, içerik 609 px (+102)
+[program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 549 px (+107)
+[monitor] sorun yok
+[record] 2 sorun
+  - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (153, 9, 220, 150) > EmptyArm#emptyoverlay 527x120
+  - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 509x30 (gereken yükseklik 38)
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 802 px (+360)
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 783 px (+341)
+[settings/files] sorun yok
+[otomatik kontrol] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 507 px, içerik 609 px (+102)
+[otomatik program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 549 px (+107)
+[acil durum] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 457 px, içerik 614 px (+157)
