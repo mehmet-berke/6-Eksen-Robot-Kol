@@ -251,7 +251,8 @@ def test_home_at_jogged_pose_is_kept(app, win):
     QTest.mousePress(btn, Qt.LeftButton)
     # Sabit 1.5 sn yük altında yetmiyordu: arayüz takılınca jog tikleri 150 ms TTL'yi kaçırıp kol
     # her seferinde S rampasıyla sıfırdan kalkıyor (Windows CI'da 0.5–2.7°). Eğim oluşana dek tut.
-    assert pump(app, 8, lambda: s().angles[1] > 6), f"jog yürümedi: {s().angles}"
+    pump(app, 1.5)                      # normal hızda eskisi gibi ~15° (sonraki testler bu home'la başlar)
+    assert pump(app, 6.5, lambda: s().angles[1] > 6), f"jog yürümedi: {s().angles}"
     QTest.mouseRelease(btn, Qt.LeftButton)
     # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
     pump(app, 1.8)
@@ -318,7 +319,8 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     z0 = w.ctl.model.tcp(s().angles)[2]
     btn = w.control.cart_rows[2].plus
     QTest.mousePress(btn, Qt.LeftButton)
-    assert pump(app, 6, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)    # yük altında da yol alsın
+    pump(app, 0.8)
+    assert pump(app, 5.2, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)  # yük altında da yol alsın
     QTest.mouseRelease(btn, Qt.LeftButton)
     assert pump(app, 2, lambda: s().fsm == "READY")
     p = w.ctl.model.tcp(s().angles)
