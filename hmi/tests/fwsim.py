@@ -124,7 +124,7 @@ class FirmwareSimTransport(ITransport):
 
     # -- test yardımcıları ------------------------------------------------
     def set_pin(self, gpio: int, level: int) -> None:
-        """Fiziksel buton/pin seviyesi (E-STOP için GPIO4: basılı = 1)."""
+        """Fiziksel buton/pin seviyesi (E-STOP için GPIO34: basılı = 1)."""
         self.write(f"!PIN {gpio} {level}")
 
     def pull_cable(self) -> None:

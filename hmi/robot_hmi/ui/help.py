@@ -20,10 +20,11 @@ PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("J1 STEP / DIR / EN", "25 / 26 / 27", "TMC2209 #1; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
     ("J2 STEP / DIR / EN", "14 / 13 / 33", "TMC2209 #2; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
     ("J3 STEP / DIR / EN", "18 / 19 / 21", "TMC2209 #3; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
-    ("Donanım E-STOP", "4", "NC buton → GND, INPUT_PULLUP; `esp32dev-estop` profili"),
+    ("Donanım E-STOP", "34", "NC buton → GND; GPIO34 yalnız giriş, iç pull-up yok: 3V3'e dış pull-up şart "
+     "(elle kablolamada 10 kΩ, kartta 4.7 kΩ + RC filtre); `esp32dev-estop` profili (fw0.17+)"),
     ("Servo J4 (bilek)", "23", "MG996R, `esp32dev-gripper` profili (fw0.12+); servo beslemesi ayrı 5 V regülatör (en az 2 A), GND ortak"),
     ("Servo J5 (bilek eğilme)", "17", "MG996R, `esp32dev-6eksen` profili (fw0.16+); kart v0.3'te J5 başlığı"),
-    ("Servo J6 (uç dönme)", "5", "MG996R, `esp32dev-6eksen` profili (fw0.16+); öneri, kart v0.3'te başlık yok. "
+    ("Servo J6 (uç dönme)", "4", "MG996R, `esp32dev-6eksen` profili (fw0.17+); kart v0.4'te J6 başlığı. "
      "Üç MG996R için servo hattı en az 5 A"),
     ("Gripper (servo sinyali)", "32", "MG90S, `esp32dev-gripper` profili (fw0.11+); servo beslemesi J4 ile aynı 5 V, GND ortak"),
 )
@@ -43,7 +44,7 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.16` görünmeli.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.17` görünmeli.",
     "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
@@ -197,9 +198,10 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.16 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.16` satırını arayın."),
+             "Firmware fw0.17 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.17` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
-             "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin."),
+             "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin. "
+             "Buton bağlıysa GPIO34'teki dış pull-up direncini kontrol edin (yoksa pin yüzer)."),
             ("MoveL / XYZ jog reddediliyor",
              "Tekillik: kol neredeyse düz (|J3| < 5°) veya uç taban eksenine çok yakın. Dirseği kırın."),
             ("Hareket komutu 'Referans yok' diyor",

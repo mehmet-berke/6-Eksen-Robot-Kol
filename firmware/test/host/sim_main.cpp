@@ -121,6 +121,7 @@ static int interactive() {
 
 int main(int argc, char** argv) {
   for (int& a : sim::analog_level) a = 4095;   // joystick takılı değil: pin rayda/yüzüyor
+  sim::pin_level[ESTOP_PIN] = HIGH;            // GPIO34'teki dış pull-up: buton bağlı değilken pin HIGH (fw0.17)
 #ifndef _WIN32
   if (argc > 1 && !strcmp(argv[1], "-i")) return interactive();
 #else

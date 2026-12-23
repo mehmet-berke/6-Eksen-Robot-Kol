@@ -311,7 +311,7 @@ class MockRobotTransport(ITransport):
         self._report_last()
 
     def _boot_line(self) -> str:
-        return ("BOOT mock fw0.16" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
+        return ("BOOT mock fw0.17" + (" gripper-servo" if self.gripper else "") + (" j4-servo" if self.j4 else "")
                 + (" j56-servo" if self.j56 else "") + " NEEDS_HOME")
 
     def wrist_us(self, joint: int) -> Optional[float]:

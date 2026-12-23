@@ -335,12 +335,12 @@ def test_traj_size_matches_hmi():
     assert f"TRAJ_MAX        = {TRAJ_MAX_POINTS};" in src
 
 
-# ---------------------------------------------------------------- fiziksel E-STOP butonu (GPIO4, NC: basılı = HIGH)
-REL = "0 !PIN 4 0\n"
+# ---------------------------------------------------------------- fiziksel E-STOP butonu (GPIO34, NC: basılı = HIGH)
+REL = "0 !PIN 34 0\n"
 
 
 def test_hw_estop_at_standstill_cuts_drivers_and_reference(sim_hw):
-    r = sim_hw(REL + START + "100 !PIN 4 1\n200 \n")
+    r = sim_hw(REL + START + "100 !PIN 34 1\n200 \n")
     assert r.has("ALARM ESTOP HW") and r.has("WARN HOME_LOST HW_ESTOP") and r.en_pin == 1
     assert r.tlm[-1]["state"] == "ESTOP" and not r.tlm[-1]["homed"] and not r.tlm[-1]["en"]
     assert r.msgs().count("ALARM ESTOP HW") == 1
@@ -350,34 +350,35 @@ def test_hw_estop_while_moving_stops_at_once(sim_hw):
     m, p, a, b = _plan()
     s, t = _load(p.points, 50)
     for move, at in (("50 MOVEJ 60 20 60\n", 900), (s, t + 700)):
-        r = sim_hw(REL + START + move + f"{at} !PIN 4 1\n{at + 1} STAT\n{at + 800} \n")
+        r = sim_hw(REL + START + move + f"{at} !PIN 34 1\n{at + 1} STAT\n{at + 800} \n")
         pos = [x["a"] for x in r.tlm if x["ms"] > at]
         assert pos[0] == pos[-1] and r.en_pin == 1 and not r.tlm[-1]["homed"]
 
 
 def test_hw_estop_release_needs_clear_enable_and_home(sim_hw):
-    r = sim_hw(REL + START + "100 !PIN 4 1\n150 CLEAR\n160 EN 1\n200 !PIN 4 0\n250 MOVEJ 10 20 60\n300 \n")
+    r = sim_hw(REL + START + "100 !PIN 34 1\n150 CLEAR\n160 EN 1\n200 !PIN 34 0\n250 MOVEJ 10 20 60\n300 \n")
     assert r.has("ERR HW_ESTOP_PRESSED") and r.msgs().count("ERR LATCHED") == 2 and r.en_pin == 1
-    r = sim_hw(REL + START + "100 !PIN 4 1\n200 !PIN 4 0\n250 CLEAR\n260 MOVEJ 10 20 60\n300 \n")
+    r = sim_hw(REL + START + "100 !PIN 34 1\n200 !PIN 34 0\n250 CLEAR\n260 MOVEJ 10 20 60\n300 \n")
     assert r.has("ERR NOT_HOMED") and r.en_pin == 1                           # kendiliğinden enerjilenmez
-    r = sim_hw(REL + START + "100 !PIN 4 1\n200 !PIN 4 0\n250 CLEAR\n260 EN 1\n270 ZERO 0 20 60\n"
+    r = sim_hw(REL + START + "100 !PIN 34 1\n200 !PIN 34 0\n250 CLEAR\n260 EN 1\n270 ZERO 0 20 60\n"
                "300 MOVEJ 10 20 60\n3000 \n")
     assert r.en_pin == 0 and abs(r.deg[0] - 10) < 0.01
 
 
 def test_hw_estop_after_software_estop_still_cuts_drivers(sim_hw):
-    r = sim_hw(REL + START + "100 ESTOP\n150 STAT\n200 !PIN 4 1\n250 !PIN 4 0\n300 CLEAR\n350 \n")
+    r = sim_hw(REL + START + "100 ESTOP\n150 STAT\n200 !PIN 34 1\n250 !PIN 34 0\n300 CLEAR\n350 \n")
     assert r.has("STAT ESTOP homed=1 en=1") and r.has("WARN HOME_LOST HW_ESTOP")
     assert r.en_pin == 1 and r.tlm[-1]["state"] == "NEEDS_HOME"
 
 
 def test_hw_estop_open_wire_at_boot_is_alarm(sim_hw):
+    """Buton kopuk/takılı değil: dış pull-up GPIO34'ü HIGH tutar (sim açılışta öyle başlatır) = alarm."""
     r = sim_hw("0 TLM 20\n5 EN 1\n100 \n")
     assert r.has("ALARM ESTOP HW") and r.has("ERR LATCHED") and r.en_pin == 1
 
 
 def test_hw_estop_disabled_by_default(sim):
-    r = sim(START + "100 !PIN 4 1\n200 \n")
+    r = sim(START + "100 !PIN 34 1\n200 \n")
     assert r.tlm[-1]["state"] == "READY" and not r.has("ALARM ESTOP HW")
 
 
@@ -489,14 +490,14 @@ def sim_akim_all(tmp_path_factory):
 def test_default_firmware_never_releases(sim):
     r = sim(HOMED + "5000 \n")
     assert r.en_pins == [0, 0, 0]                                    # eski davranış aynen: tork hep tutulur
-    assert r.has("BOOT robot-kol fw0.16 NEEDS_HOME")                 # etiket yok
+    assert r.has("BOOT robot-kol fw0.17 NEEDS_HOME")                 # etiket yok
 
 
 def test_idle_release_only_j1(sim_akim):
     r = sim_akim(HOMED + "1900 \n")
     assert r.en_pins == [0, 0, 0]                                    # 2 s dolmadan bırakılmaz
     r = sim_akim(HOMED + "2100 STAT\n2200 \n")
-    assert r.has("BOOT robot-kol fw0.16 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
+    assert r.has("BOOT robot-kol fw0.17 akim-test NEEDS_HOME")       # hangi imaj yüklü, arayüzde görünür
     assert r.en_pins == [1, 0, 0]                                    # J1 bırakıldı, J2/J3 tork tutuyor
     assert r.has("STAT READY homed=1 en=1")                          # mantıksal olarak açık, referans korunur
     assert not r.has("WARN HOME_LOST") and r.tlm[-1]["en"] and r.tlm[-1]["homed"]
