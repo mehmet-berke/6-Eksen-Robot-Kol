@@ -1,8 +1,7 @@
 ## 1366x768 (ölçek %100, pencere 1366x698)
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 549 px (+59)
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
@@ -31,8 +30,7 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @123,99 1818x879
+[otomatik program] sorun yok
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
