@@ -157,14 +157,15 @@ def test_step_jog_and_movej_and_ik(app, win):
     QTest.mouseClick(w.control.rows[1].plus, Qt.LeftButton)
     assert pump(app, 4, lambda: abs(s().angles[1] - 1.0) < 0.05 and s().fsm == "READY")
     w.control.spins[0].setValue(5)
-    pump(app, 0.1)
+    # Git düğmesi önceki hareket bitince bir sonraki UI karesinde açılır; CI'da kare gecikebilir.
+    assert pump(app, 2, lambda: w.control.btn_go.isEnabled())
     QTest.mouseClick(w.control.btn_go, Qt.LeftButton)
     assert pump(app, 6, lambda: abs(s().angles[0] - 5) < 0.05 and s().fsm == "READY")
     w.control.tabs.setCurrentIndex(1)
     for sp, v in zip(w.control.xyz, (200, 0, 450)):
         sp.setValue(v)
     w.control.elbow.setCurrentIndex(1)                                  # yukarı
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_ik.isEnabled())
     QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
     assert pump(app, 15, lambda: s().fsm == "READY" and
                 abs(w.ctl.model.tcp(s().angles)[2] - 450) < 1 and abs(w.ctl.model.tcp(s().angles)[0] - 200) < 1)
