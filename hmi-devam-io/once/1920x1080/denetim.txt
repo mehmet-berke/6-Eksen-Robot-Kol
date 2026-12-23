@@ -1,0 +1,16 @@
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] sorun yok
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] sorun yok
+[settings/files] sorun yok
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
+[acil durum] sorun yok
