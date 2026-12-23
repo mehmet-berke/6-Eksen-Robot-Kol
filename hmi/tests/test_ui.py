@@ -601,9 +601,11 @@ def test_page_switch_slides_in_and_settles(app, win):
     pump(app, 0.4)
     w._goto(1)
     page = w.stack.currentWidget()
-    seen = []                           # yük altında ilk kare geç gelebilir: kaymayı süre boyunca izle
-    pump(app, 0.6, lambda: seen.append(page.pos().x()) or False)
-    assert max(seen) > 0                                                # kayarak giriyor
+    # Kayma animasyonu kuruldu mu: konumu örneklemek yavaş makinede tutmuyordu (ilk kare animasyon
+    # süresinden geç gelince sayfa doğrudan yerinde çizilir; Windows CI'da hep 0 okundu).
+    from PySide6.QtCore import QPropertyAnimation
+    anim = page.findChild(QPropertyAnimation, "fx_slide")
+    assert anim is not None and anim.startValue().x() > anim.endValue().x()   # sağdan kayarak giriyor
     assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
 
 
