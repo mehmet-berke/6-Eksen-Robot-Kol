@@ -341,8 +341,8 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.control._copy_tcp()
     w.control.motion.setCurrentIndex(1)
     w.control.xyz[1].setValue(60)
-    pump(app, 0.3)
-    assert "Düz çizgi" in w.control.lbl_ik.text()
+    # Önizleme 120 ms gecikmeli: yük altında sabit 0.3 sn yetmiyor, sekme açılışındaki (0, 0, 0) notu kalıyordu
+    assert pump(app, 3, lambda: "Düz çizgi" in w.control.lbl_ik.text()), w.control.lbl_ik.text()
     QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
     assert pump(app, 8, lambda: s().fsm == "READY" and not s().loading
                 and abs(w.ctl.model.tcp(s().angles)[1] - 60) < 0.2)
@@ -808,6 +808,41 @@ def test_j4_jog_row_drives_mock_j4(app, win):
     assert pump(app, 1, lambda: not row.isVisible())
     c.jog_frame.group.button(0).click()
     assert pump(app, 1, lambda: row.isVisible())
+
+
+def test_simulation_shows_and_drives_j5_j6(app, win):
+    """MOCK (simülasyon) 6 eksen bilek profiliyle açılır: J5/J6 satırları ve düğmeleri görünür, kolu sürer."""
+    w = win
+    s = w.store.snapshot
+    c = w.control
+    pump(app, 0.2)
+    assert not any(r.isVisible() for r in c.wr_rows.values())          # bağlı değilken gizli
+    bring_up(app, w)
+    w.speed.setValue(100)
+    assert pump(app, 2, lambda: s().has_j56 and all(r.isVisible() for r in c.wr_rows.values())), \
+        "simülasyonda J5/J6 satırları görünmedi"
+    assert c.wr_bar.isVisible() and c.btn_wr_zero.isVisible() and c.btn_wr_off.isVisible()
+    assert c.j4_row.y() < c.wr_rows[5].y() < c.wr_rows[6].y()          # J4'ün altında, sırayla
+    assert (c.wr_rows[5].joint.name, c.wr_rows[6].joint.name) == ("Bilek eğ.", "Bilek dön.")
+    assert s().j5_state == "R" and s().j6_state == "R"                 # açılışta serbest
+    assert pump(app, 2, lambda: c.btn_wr_zero.isEnabled())
+    QTest.mouseClick(c.btn_wr_zero, Qt.LeftButton)
+    assert pump(app, 4, lambda: s().j5 == 0 and s().j6 == 0 and s().j5_state == "H" and s().j6_state == "H")
+    c.jog_mode.group.button(3).click()                                  # 5° adım
+    row5 = c.wr_rows[5]
+    assert pump(app, 2, lambda: row5.plus.isEnabled())
+    QTest.mouseClick(row5.plus, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().j5 == 5 and s().j5_state == "H")
+    assert pump(app, 1, lambda: row5.readout.text() == "+5.00°")
+    assert pump(app, 1, lambda: c.viewer.wrist_deg[1] == 5)              # 3B ikizde bilek döner
+    row6 = c.wr_rows[6]
+    QTest.mouseClick(row6.minus, Qt.LeftButton)
+    assert pump(app, 3, lambda: s().j6 == -5 and s().j6_state == "H")
+    assert pump(app, 2, lambda: c.btn_wr_off.isEnabled())
+    QTest.mouseClick(c.btn_wr_off, Qt.LeftButton)
+    assert pump(app, 2, lambda: s().j5_state == "R" and s().j6_state == "R")
+    c.jog_frame.group.button(1).click()                                 # XYZ çerçevesinde J5/J6 satırı yok
+    assert pump(app, 1, lambda: not any(r.isVisible() for r in c.wr_rows.values()))
 
 
 def test_j4_card_hidden_without_j4(app, win, monkeypatch):

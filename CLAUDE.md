@@ -14,7 +14,7 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 **Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 bu pinlerle çizildi.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.15.2, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.15.3, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -29,6 +29,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**23 Aralık 2026: Simülasyon 6 eksenli açılıyor (HMI v1.15.3)**
+- [x] Kullanıcı: "Simülasyonda da göster" (J5/J6). MOCK, arayüzde J4'lü profil gibi açılıyordu (`gripper=True, j4=True`), J5/J6 satırları hiç görünmüyordu. Artık `esp32dev-6eksen` gibi (`gripper=True, j56=True`): Kontrol > Jog'da J5 "Bilek eğ." ve J6 "Bilek dön." satırları, "J5 J6 0°" ve "J5 J6 bırak" düğmeleri simülasyonda görünür ve çalışır; 3B ikizde bilek döner.
+- [x] Test: `test_ui.py::test_simulation_shows_and_drives_j5_j6` (görünürlük, 0°, adım jog, 3B ikiz, bırak, XYZ'de gizlenme).
+- [x] Bilinen etki: 1366x768 ve %150 ölçekte Kontrol sayfasının sağ sütunu ~40–60 px kaydırma istiyor (iki satır daha). Gerçek 6 eksen kartında da aynı.
 
 **23 Aralık 2026: Simülasyonda mor pencere çerçevesi kaldırıldı (HMI v1.15.2)**
 - [x] Kullanıcı: "mor çerçeveyi iptal edelim". MOCK'a bağlıyken pencereyi saran 3 px mor kenar (v1.14.0) kaldırıldı; durum çubuğundaki **SİMÜLASYON · komutlar robota gitmiyor** rozeti aynen duruyor. Test çerçevenin artık gelmediğini denetler.
@@ -1157,6 +1162,9 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.15.3 — 23 Aralık 2026**
+- Simülasyon (MOCK) 6 eksen bilek profiliyle açılır: Kontrol > Jog'da J5 ve J6 satırları, "J5 J6 0°" ve "J5 J6 bırak" görünür ve çalışır.
 
 **HMI v1.15.2 — 23 Aralık 2026**
 - Simülasyonda (MOCK) pencereyi saran mor çerçeve kaldırıldı; SİMÜLASYON rozeti duruyor.
