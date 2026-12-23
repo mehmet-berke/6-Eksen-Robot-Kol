@@ -9,7 +9,7 @@
 constexpr uint8_t STEP_PIN[3]  = {25, 14, 18};   // J1, J2, J3 (GPIO14 açılışta kısa PWM verir: EN pull-up şart)
 constexpr uint8_t DIR_PIN[3]   = {26, 13, 19};
 constexpr uint8_t EN_PIN[3]    = {27, 33, 21};   // her sürücüye ayrı, aktif LOW, 10 kΩ pull-up 3V3'e
-constexpr uint8_t ESTOP_PIN    = 4;              // NC buton -> GND, INPUT_PULLUP (ÖNERİ)
+constexpr uint8_t ESTOP_PIN    = 34;             // NC buton -> GND, DIŞ pull-up 3V3'e (fw0.17; 34 yalnız giriş, iç pull-up yok)
 
 // Donanım E-Stop butonu bağlı değilse false bırak (açık pin = acil durum sayılır).
 // Buton bağlanınca kaynağı değiştirmeye gerek yok: `pio run -e esp32dev-estop -t upload`.
@@ -241,13 +241,13 @@ constexpr uint8_t  J4_LEDC_CH       = 1;            // kanal 0 gripper'da; ikisi
 #endif
 static_assert(!(J56_SERVO && !J4_SERVO), "J56_SERVO=1 icin J4_SERVO=1 gerekir");
 constexpr bool J56_ENABLED = J56_SERVO != 0;
-// J5: kontrol kartı v0.3'teki J5 servo başlığı (GPIO17). J6: ÖNERİ GPIO5 (kart v0.3'te J6 başlığı yok; GPIO5
-// açılışta kısa süre PWM verebilen bir strapping pinidir, servo sinyali için sorun değil). Başka pin: -DJ6_PIN=..
+// J5: kontrol kartı v0.3'teki J5 servo başlığı (GPIO17). J6: GPIO4 (fw0.17, kart v0.4'te J6 başlığı; eskiden
+// GPIO5'ti: strapping pini açılışta kısa PWM verip servoyu seğirtebiliyordu, E-STOP GPIO34'e taşındı). Başka pin: -DJ6_PIN=..
 #ifndef J5_PIN
 #define J5_PIN 17
 #endif
 #ifndef J6_PIN
-#define J6_PIN 5
+#define J6_PIN 4
 #endif
 #ifndef J5_MIN_DEG
 #define J5_MIN_DEG -90

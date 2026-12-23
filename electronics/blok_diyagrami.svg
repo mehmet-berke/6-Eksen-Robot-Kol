@@ -62,7 +62,7 @@
 <text x="114" y="780" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">config.h içinde aç</text>
 <polyline points="300,740 390,740" fill="none" stroke="#1f6fd1" stroke-width="3" stroke-linejoin="round" stroke-dasharray="7 4" />
 <polygon points="390.0,740.0 381.0,734.6 381.0,745.4" fill="#1f6fd1"/>
-<text x="404" y="745" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GPIO4</text>
+<text x="404" y="745" font-size="14" fill="#16202c" font-weight="400" text-anchor="start">GPIO34 · 10k pull-up 3V3</text>
 <polyline points="261,810 279,810" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
 <polyline points="264,814 276,814" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
 <polyline points="267,818 273,818" fill="none" stroke="#16202c" stroke-width="2" stroke-linejoin="round" />
@@ -72,7 +72,7 @@
 <text x="114" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">isteğe bağlı, kapalı</text>
 <polyline points="300,915 390,915" fill="none" stroke="#5a6775" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 4" />
 <polygon points="390.0,915.0 381.0,909.6 381.0,920.4" fill="#5a6775"/>
-<text x="404" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">GPIO34 (X) · 35 (Y) · 32 (SW)</text>
+<text x="404" y="920" font-size="14" fill="#5a6775" font-weight="400" text-anchor="start">fw0.13'te kaldırıldı</text>
 <rect x="940" y="430" width="260" height="185" rx="10" fill="#ffffff" stroke="#7b3fb5" stroke-width="2" />
 <text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start"></text>
 <text x="954" y="457" font-size="18" fill="#7b3fb5" font-weight="700" text-anchor="start">TMC2209 · J1</text>

@@ -6,13 +6,15 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 ## Kaldığımız yer (23 Aralık 2026)
 
-**Bilek modülü v3.1 (J5 eğilme + J6 dönme, MG996R) firmware'e ve dijital ikize işlendi** (fw0.16 / HMI v1.13.0): kinematik 6 eksen (ileri kinematik, bilek sabitken 3R planlayıcılar, 6 eksen poz IK `ik_pose`), 3B ikizde bileğin gerçek parçaları J4/J5/J6 ile döner, gripper uç flanşında. Firmware yeni `esp32dev-6eksen` profilinde J5 (GPIO17) ve J6 (GPIO5, öneri) sürer; eski profiller değişmedi. Ayrıntı "Bilek modülü (J5, J6)" bölümünde. Kolun omuz yerleşimi ve dirsek halkası ortalaması Berke'nin kararıyla şimdilik değişmedi.
+**Bilek modülü v3.1 (J5 eğilme + J6 dönme, MG996R) firmware'e ve dijital ikize işlendi** (fw0.16 / HMI v1.13.0): kinematik 6 eksen (ileri kinematik, bilek sabitken 3R planlayıcılar, 6 eksen poz IK `ik_pose`), 3B ikizde bileğin gerçek parçaları J4/J5/J6 ile döner, gripper uç flanşında. Firmware yeni `esp32dev-6eksen` profilinde J5 (GPIO17) ve J6 (GPIO4, fw0.17) sürer; eski profiller değişmedi. Ayrıntı "Bilek modülü (J5, J6)" bölümünde. Kolun omuz yerleşimi ve dirsek halkası ortalaması Berke'nin kararıyla şimdilik değişmedi.
 
 **Arayüz animasyonları (HMI v1.12.0 ve v1.15.0):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar (v1.12). v1.15'te 30 hareketli öğe daha (nabızlar, bildirimler, ilerleme halkaları, kamera geçişi, boş durum animasyonu, açılış ekranı) ve sarı-siyah şeritli, animasyonsuz yeni E-STOP ("Yapılanlar", 22 Aralık).
 
 **Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.15.0, firmware fw0.16, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 için PCB değişiklik listesi "Kontrol kartı v0.4" bölümünde; PCB dosyaları henüz v0.3.
+
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.15.1, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -27,6 +29,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**23 Aralık 2026: E-STOP GPIO34'e, J6 GPIO4'e (fw0.17 / HMI v1.15.1)**
+- [x] Kullanıcı: "Firmware'i 34/4'e çek". J6 GPIO5'teydi; GPIO5 strapping pini, açılışta kısa PWM verip bilek servosunu seğirtebilir. Boş çıkış pini kalmadığı için E-STOP (yalnız giriş) GPIO34'e, J6 boşalan GPIO4'e alındı.
+- [x] Firmware: `ESTOP_PIN = 34`, `pinMode(ESTOP_PIN, INPUT)` (34–39'da iç pull-up yok; dış pull-up 3V3'e: elle kablolamada 10 kΩ, kartta 4.7 kΩ + 1 kΩ/100 nF filtre). Mantık aynı: NC kontak GND'ye, açık = alarm. `J6_PIN = 4`. Varsayılan ve diğer profillerde E-STOP yine kapalı; şu an buton yok, E-STOP yazılımsal.
+- [x] Arayüz: F1 pin haritası, Ayarlar > Firmware yükleme profil adları ve notları, sorun giderme satırı. Test: hiçbir pin çakışmıyor, strapping pini (0, 2, 5, 12, 15) kullanılmıyor, E-STOP `INPUT` ile okunuyor. Simülatör açılışta GPIO34'ü dış pull-up gibi HIGH başlatır.
+- [ ] (K) Kart v0.4: PCB'de E-STOP GPIO34'e, Limit 1 GPIO36'ya, J6 başlığı GPIO4'e (aşağıda "Kontrol kartı v0.4"). Bu oturumda KiCad 10 kurulamadı; PCB ve Gerber dosyaları v0.3 olarak kaldı.
 
 **23 Aralık 2026: 30 hareketli öğe ve yeni E-STOP tasarımı (HMI v1.15.0)**
 - [x] Kullanıcı: "daha fazla GIF ya da widget tarzı şey", 30 öneriden "hepsini yap", "e-stoplara da güzel vurgulu bir tasarım". Ortak parçalar `ui/motion.py`: nabız noktası, kendini çizen tik, kenar parlaması (bir kez / sürekli), düğme üstü ilerleme halkası, bildirim yığını, sayı rozeti, adım şeridi, döngülü kol çizimi (GIF yerine canlı çizim), pencere belirmesi, açılış ekranı.
@@ -399,7 +407,7 @@ flowchart LR
 - [ ] (K) fw0.11'i yükle: **Ayarlar > Firmware yükleme** kartından `esp32dev` profili (buton henüz bağlı değil), ya da `cd firmware && pio run -t upload`. Seri ekranda / Olaylar konsolunda `BOOT robot-kol fw0.11` görünmeli.
 - [ ] (K) HMI ile bağlan: telemetri ~40 Hz, durum "Referans yok".
 - [ ] (K) EN pinini ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, **Motorları kapat** sonrası ~3.3 V.
-- [ ] (K) E-STOP butonunun 2. kontağını GPIO4–GND'ye bağla, sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
+- [ ] (K) E-STOP butonunun 2. kontağını GPIO34–GND'ye bağla, GPIO34'ten 3V3'e 10 kΩ pull-up ekle (kartta hazır), sonra `esp32dev-estop` profilini yükle (arayüzden ya da `pio run -e esp32dev-estop -t upload`) (buton takılı değilken bu profil sürekli alarm verir; kaynak dosyada değişiklik gerekmez).
 - [ ] (K) Buton testi: bas → alarm, EN ~3.3 V; bırak → motorlar kendiliğinden açılmaz; CLEAR FAULT → Motorları aç → home ile geri gelir.
 - [ ] (K) İsteğe bağlı: TMC2209 `DIAG` pinlerini üç boş GPIO'ya bağla, `config.h` içinde `DIAG_PINS` yaz ve `pio run -e esp32dev-diag -t upload` (sürücü arızası alarmı için).
 - [ ] (K) Üç sürücünün Vref'ini ~1.1 V'a ayarla (0.11 Ω sense dirençli modül; kendi modülünü kontrol et).
@@ -441,10 +449,10 @@ flowchart LR
 - [ ] (K) Eksen sayısını kesinleştir (Açık konular 1) ve bilek mekaniğini tasarla.
 - [ ] (K) XL4016'yı 5.5 V'a ayarla; ayrı 3 A sigorta, çıkışta ≥1000 µF, besleme E-STOP'tan geçer.
 - [x] (C) Firmware: J4 servo çıkışı (GPIO23, fw0.13'ten önce GPIO16), hız sınırlı hareket, E-STOP'ta tutarak duruş (fw0.12). Gripper servosu (GPIO32, önce GPIO22) fw0.11'de hazır.
-- [x] (C) Firmware: J5 (GPIO17) ve J6 (GPIO5, öneri), `esp32dev-6eksen` profili (fw0.16).
+- [x] (C) Firmware: J5 (GPIO17) ve J6 (GPIO4, fw0.17; önce GPIO5), `esp32dev-6eksen` profili (fw0.16).
 - [x] (C) Kinematik: bilek eksenleri, uç yönelimi, 6 eksen poz IK (`ik_pose`, v1.13.0).
 - [ ] (C) HMI: program adımına J5/J6 ve Kartezyen poz (konum + takım yönü) noktası; Ayarlar'da J5/J6 orta darbe ve sınır kartı.
-- [ ] (K) J6 sinyali için kart v0.4'e servo başlığı (GPIO5 öneri) ve üç MG996R için servo hattında ≥5 A.
+- [ ] (K) J6 sinyali için kart v0.4'e servo başlığı (GPIO4) ve üç MG996R için servo hattında ≥5 A.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
 - [x] (C) HMI: program adımına J4 açısı (`J4` adımı, şema v4).
 - [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
@@ -495,7 +503,7 @@ flowchart BT
     J2 --> J3["J3 Dirsek<br/>NEMA17"]
     J3 -.-> J4["J4 Bilek dönme<br/>MG996R (GPIO23)"]
     J4 -.-> J5["J5 Bilek eğilme<br/>MG996R (GPIO17)"]
-    J5 -.-> J6["J6 Uç dönme<br/>MG996R (GPIO5, öneri)"]
+    J5 -.-> J6["J6 Uç dönme<br/>MG996R (GPIO4)"]
     J6 -.-> G["Gripper<br/>MG90S (GPIO32)"]
 ```
 
@@ -520,7 +528,7 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 ![Prototip 1 blok diyagramı](electronics/blok_diyagrami.svg)
 
-- Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez, böylece basınca bağlantı ve alarm bilgisi korunur. 2. kontak GPIO4'e gider.
+- Motor 24 V hattı E-STOP butonunun 1. kontağından geçer; ESP32 beslemesi geçmez, böylece basınca bağlantı ve alarm bilgisi korunur. 2. kontak GPIO34'e gider (dış pull-up 3V3'e; fw0.17'den önce GPIO4).
 - ESP32, HMI kullanılırken USB'den beslenir. USB ile LM2596 aynı anda beslemesin: USB takılıyken **JP1 sökülü** (bazı kartlarda koruma diyodu yok).
 - TMC2209: `MS1`, `MS2`, `PDN` → VIO (3.3 V). PDN yüksek: dururken akım düşürme kapalı, tutma torku korunur (motor daha çok ısınır).
 - **Öneri (cızırtı/ısınma görülürse):** `PDN`'i GND'ye bağla. Sürücü dururken akımı kendisi yarının biraz üstüne indirir, duruş ısısı üçte birin altına düşer; üç eklem de tutmaya devam eder (38.4:1 redüktör tutma torkunu çarpar). UART'a geçilirse aynı pin UART olur ve akım firmware'den ayarlanır. Bu değişiklik yapılana kadar akım test yazılımı yalnızca J1'i boşta bırakır.
@@ -549,17 +557,24 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının tamamını taşır: en az 24 V DC 5 A (DC-13), değilse araya röle.
 
-| Sinyal | Kart v0.3 | Firmware fw0.15 |
+| Sinyal | Kart v0.3 | Firmware fw0.17 |
 |---|---|---|
 | STEP 1 / 2 / 3 | 25 / 14 / 18 | aynı |
 | DIR 1 / 2 / 3 | 26 / 13 / 19 | aynı |
 | EN 1 / 2 / 3 | 27 / 33 / 21 | aynı |
 | J4 servo / gripper | 23 / 32 | aynı |
 | J5 servo | 17 | aynı (`esp32dev-6eksen`, fw0.16) |
-| J6 servo | yok (öneri 5) | 5 (`esp32dev-6eksen`) |
-| E-STOP | 4 | aynı (`esp32dev-estop`) |
+| J6 servo | yok (v0.4: 4) | 4 (`esp32dev-6eksen`) |
+| E-STOP | 4 (v0.4: 34) | 34 (`esp32dev-estop`) |
 | TMC UART TX / RX | 16 / 22 | kod yok |
-| Limit 1 / 2 / 3 | 34 / 35 / 39 | kod yok |
+| Limit 1 / 2 / 3 | 34 / 35 / 39 (v0.4: 36 / 35 / 39) | kod yok |
+
+**Kontrol kartı v0.4 (yapılacak, PCB dosyaları henüz v0.3):** fw0.17 pinleriyle uyum için.
+- E-STOP algılama devresi (J13, R26 4.7 kΩ pull-up, R27 1 kΩ, C25 100 nF) GPIO4'ten **GPIO34**'e. Pull-up kartta zaten var, ayrıca 10 kΩ gerekmez; buton takılmazsa J13 boş kalabilir (varsayılan firmware okumaz).
+- Limit 1 devresi GPIO34'ten **GPIO36**'ya (VP; yalnız giriş, kartta boştaydı). Limit kodu yok, firmware etkilenmez.
+- **J6 servo başlığı** (4. servo çıkışı, `SERVO4`): GPIO4 → 10 kΩ pull-down + 330 Ω seri → 3 pinli başlık; + ucu `+5V_SERVO`, 100 nF, GND ortak (J4/gripper/J5 başlıklarıyla aynı devre, onların yanına).
+- Servo hattı: `+5V_SERVO` bakır dolgu (pour), F3 T6.3A, XL4016 (soğutuculu). Üç MG996R kalkışta ~7 A'e çıkabilir; F3 ve XL4016 sınırda, gerekirse sigorta 8 A.
+- Kurulum: `make_sch.py` (pin etiketleri ve 4. servo), `make_pcb.py` (yerleşim), `route.py`, `finish.sh`; ERC/DRC 0, yeni Gerber `robot-kart-gerber-v0.4.zip`.
 
 İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken LM2596'yı 5,0 V'a, XL4016'yı 5,0-5,5 V'a ayarla.
 
@@ -628,7 +643,7 @@ Kablo kesitleri:
 | 24 V ve GND ana hat | 0.75 mm² (18 AWG) | Kırmızı / siyah |
 | Sürücü VM ve GND, LM2596 giriş/çıkış | 0.5 mm² (20 AWG) | Kırmızı / siyah, 5 V turuncu |
 | Motor (4 damar, esnek) | 0.34 mm² (22 AWG) | Bobin çifti kendi arasında bükülü |
-| STEP, DIR, EN, 3.3 V, GPIO4 | 0.14–0.25 mm² (26–24 AWG) | Serbest; kart üstünde en fazla 20 cm |
+| STEP, DIR, EN, 3.3 V, GPIO34 | 0.14–0.25 mm² (26–24 AWG) | Serbest; kart üstünde en fazla 20 cm |
 
 **Güç**
 
@@ -668,10 +683,11 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 
 | No | Nereden | Nereye |
 |---|---|---|
-| K1 | ESP32 GPIO4 | S1 kontak 2 (NC) |
+| K1 | ESP32 GPIO34 (+ 10 kΩ pull-up 3V3'e) | S1 kontak 2 (NC) |
 | K2 | S1 kontak 2 diğer uç | ESP32 GND |
 | K3 | ESP32 3V3 | R1, R2, R3 (10 kΩ) → EN hatları (GPIO27, GPIO33, GPIO21) |
 | K5 | J4 servo sinyali / gripper servo sinyali | GPIO23 / GPIO32 (servo beslemesi ayrı 5 V, GND ortak) |
+| K6 | J5 / J6 servo sinyali | GPIO17 / GPIO4 (`esp32dev-6eksen`) |
 | K4 | PC | ESP32 USB (veri destekli kablo) |
 
 **Motor kablo boyları (tahmin, montajda ölç):** J1 ~0.5 m, J2 ~0.8 m, J3 ~1.2 m. J1 ±170° döndüğü için tabanda gevşek bir halka bırak.
@@ -686,9 +702,9 @@ VIO kesinlikle 3.3 V, 5 V değil. Pin sırası üreticiye göre değişir: modü
 | J2 STEP / DIR / EN | 14 / 13 / 33 |
 | J3 STEP / DIR / EN | 18 / 19 / 21 |
 | Sürücü EN | her sürücüye ayrı, aktif LOW |
-| Donanım E-Stop (NC → GND, INPUT_PULLUP) | 4 (şimdilik kapalı) |
+| Donanım E-Stop (NC → GND, dış pull-up 3V3'e) | 34 (şimdilik kapalı; fw0.17'den önce 4) |
 
-**J4 bilek servosu (MG996R) sinyali = 23**, **gripper servo sinyali = 32** (fw0.13; kartta GPIO16/22 yok, joystick söküldü); ikisi de yalnız `esp32dev-gripper` ve `esp32dev-6eksen` profillerinde sürülür. **J5 = 17**, **J6 = 5** (öneri; kart v0.3'te J6 başlığı yok) yalnız `esp32dev-6eksen` profilinde (fw0.16).
+**J4 bilek servosu (MG996R) sinyali = 23**, **gripper servo sinyali = 32** (fw0.13; kartta GPIO16/22 yok, joystick söküldü); ikisi de yalnız `esp32dev-gripper` ve `esp32dev-6eksen` profillerinde sürülür. **J5 = 17**, **J6 = 4** (fw0.17; kart v0.3'te J6 başlığı yok, v0.4'te eklenecek) yalnız `esp32dev-6eksen` profilinde.
 
 Aynı pin haritası ve aşağıdaki ilk enerji sırası **uygulama içinde F1 → "Pin ve kablolama"** altında da
 durur; `hmi/tests/test_report.py` yardımdaki pinlerin `firmware/src/config.h` ile aynı kaldığını denetler,
@@ -740,10 +756,10 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | Komut | Ne zaman |
 |---|---|
 | `pio run -t upload` | Varsayılan (`esp32dev`): fiziksel E-STOP butonu bağlı değil |
-| `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO4'e bağlandıktan sonra (Aşama 3) |
+| `pio run -e esp32dev-estop -t upload` | E-STOP butonu GPIO34'e (dış pull-up ile) bağlandıktan sonra (Aşama 3) |
 | `pio run -e esp32dev-akim-test -t upload` | **Akım test yazılımı:** varsayılanla aynı, boşta kalan J1'in sürücüsü 2 s sonra bırakılır (duruşta cızırtı/ısınma denemesi) |
 | `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO23) ve servo gripper (GPIO32) sürülür (aşağıda "Gripper" ve "J4") |
-| `pio run -e esp32dev-6eksen -t upload` | **6 eksen bilek:** bilek ve gripper profiline ek olarak bilek modülü J5 (GPIO17) ve J6 (GPIO5) servoları (aşağıda "Bilek modülü") |
+| `pio run -e esp32dev-6eksen -t upload` | **6 eksen bilek:** bilek ve gripper profiline ek olarak bilek modülü J5 (GPIO17) ve J6 (GPIO4) servoları (aşağıda "Bilek modülü") |
 | `pio device monitor` | Seri ekran, 115200 |
 
 Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
@@ -884,8 +900,8 @@ Parça: bilek modülü v3.1 (`robot-kol/bilek-modulu/v3.1`, rulmanlı v4 aynı e
 
 **Donanım gelince:**
 1. Üç MG996R kalkışta birlikte ~7 A çekebilir: servo hattı en az 5 A'lik ayrı 5–6 V regülatörden, GND ortak.
-2. J5 sinyali **GPIO17** (kart v0.3'te başlığı var), J6 **GPIO5** (öneri, kartta başlık yok; başka pin `-DJ6_PIN=..`).
-3. `pio run -e esp32dev-6eksen -t upload` ya da Ayarlar > Firmware yükleme > "6 eksen bilek". Seri ekranda `BOOT robot-kol fw0.16 gripper-servo j4-servo j56-servo` görünmeli.
+2. J5 sinyali **GPIO17** (kart v0.3'te başlığı var), J6 **GPIO4** (fw0.17; kart v0.4'te başlık; başka pin `-DJ6_PIN=..`).
+3. `pio run -e esp32dev-6eksen -t upload` ya da Ayarlar > Firmware yükleme > "6 eksen bilek". Seri ekranda `BOOT robot-kol fw0.17 gripper-servo j4-servo j56-servo` görünmeli.
 4. Kontrol > Jog kartında J5 ve J6 satırları (cihaz J5/J6 bildirince görünür), altında **J5 J6 0°** ve **J5 J6 bırak**. J5/J6 komutları referans ve EN istemez; kol referanslıysa yeni açıda uç zemin payının altına inmez.
 
 **Güvenlik:** J4 ile aynı: STOP, E-STOP, `EN 0` ve heartbeat kaybı bulunduğu açıda tutar; kilitliyken `J5`/`J6` reddedilir, `J5OFF`/`J6OFF` çalışır; jog dead-man.

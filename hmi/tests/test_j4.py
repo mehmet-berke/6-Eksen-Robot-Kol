@@ -117,7 +117,7 @@ def test_default_firmware_rejects_j4_and_keeps_old_jog(exe_plain):
 
 def test_j4_only_build_reports_no_gripper(exe_j4):
     r = _runner(exe_j4)("0 TLM 100\n10 GRIP 50\n250 \n")
-    assert r.has("BOOT robot-kol fw0.16 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
+    assert r.has("BOOT robot-kol fw0.17 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
     t = [ln.partition(" ")[2] for ln in r.lines[:-1] if ln.partition(" ")[2].startswith("T,")]
     assert t and all(x.split(",")[9:] == ["-1", "N", "0.0", "R"] for x in t)
     m = pr.parse_line(t[0]).tlm
@@ -127,7 +127,7 @@ def test_j4_only_build_reports_no_gripper(exe_j4):
 # ------------------------------------------------------------------ J4'lü firmware
 def test_boot_released_until_first_command(jsim):
     r = jsim("0 TLM 100\n5 !LEDC 1\n250 \n")
-    assert r.has("BOOT robot-kol fw0.16 gripper-servo j4-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.17 gripper-servo j4-servo NEEDS_HOME")
     assert ledc1(r) == [(-1, 0)]
     assert all(s == "R" for _, _, s in j4_tlm(r))
 

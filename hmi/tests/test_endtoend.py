@@ -48,7 +48,7 @@ def rig(waiter):
 
 def connect(c, st, waiter, exe, pose=HOME, hw_estop=False):
     # init_lines: süreç açılır açılmaz butonu "bırakılmış" konuma al (NC kontak -> GND = LOW)
-    t = FirmwareSimTransport(exe, init_lines=("!PIN 4 0",) if hw_estop else ())
+    t = FirmwareSimTransport(exe, init_lines=("!PIN 34 0",) if hw_estop else ())
     assert c.connect(t).ok
     assert waiter(lambda: st.snapshot().has_tlm and not st.snapshot().tlm_stale), "telemetri gelmedi"
     if hw_estop:                                             # açılışta pin kısa süre yüksekti: alarmı temizle
@@ -139,14 +139,14 @@ def test_estop_latches_and_clear_recovers(rig, fw_exe):
 def test_hw_estop_button_cuts_drivers_and_needs_clear(rig, fw_exe_hw):
     c, st, ev, log, w = rig
     t = connect(c, st, w, fw_exe_hw, hw_estop=True)
-    t.set_pin(4, 1)                                          # mantar butona basıldı
+    t.set_pin(34, 1)                                          # mantar butona basıldı
     assert w(lambda: st.snapshot().fsm == "ESTOP", timeout=2)
     assert w(lambda: not st.snapshot().enabled and not st.snapshot().homed, timeout=2)
     assert "Referans kayboldu (HW_ESTOP)" in texts(ev), texts(ev)
     c.clear_fault()                                          # buton basılıyken reddedilir
     assert w(lambda: "donanım E-Stop butonu basılı" in texts(ev), timeout=2), texts(ev)
     assert st.snapshot().fsm == "ESTOP"
-    t.set_pin(4, 0)                                          # buton bırakıldı
+    t.set_pin(34, 0)                                          # buton bırakıldı
     c.clear_fault()
     assert w(lambda: st.snapshot().fsm == "NEEDS_HOME" and not st.snapshot().alarms, timeout=3)
     assert not st.snapshot().enabled                         # kendiliğinden enerjilenmez
