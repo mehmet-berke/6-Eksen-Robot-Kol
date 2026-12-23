@@ -225,7 +225,9 @@ class TestWebFiles:
             orig_data = f.read()
         with gzip.open(gz, "rb") as f:
             gz_data = f.read()
-        assert orig_data == gz_data, f"{fname}.gz açılmış hali orijinalle eşleşmiyor"
+        # Windows'ta git checkout \r\n'e çevirir ama .gz içinde \n kalır
+        orig_norm = orig_data.replace(b"\r\n", b"\n")
+        assert orig_norm == gz_data, f"{fname}.gz açılmış hali orijinalle eşleşmiyor"
 
     def test_total_gzip_size_under_budget(self):
         """Toplam gzip boyutu LittleFS bölümüne (448 KB) sığmalı."""
