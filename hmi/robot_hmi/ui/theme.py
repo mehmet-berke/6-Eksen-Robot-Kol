@@ -236,6 +236,12 @@ QPushButton#mode_manual:hover {{ border-color: {WARN_TEXT}; }}
 QPushButton#mode_auto {{ background: {ACCENT_DK}; border: 1px solid {ACCENT_HI}; color: {TEXT};
     {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
 QPushButton#mode_auto:hover {{ border-color: {TEXT}; }}
+QPushButton#role_op {{ background: {GLASS_BTN}; border: 1px solid {GLASS_EDGE}; color: {TEXT_DIM};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 8px; min-height: 20px; }}
+QPushButton#role_op:hover {{ border-color: {TEXT}; color: {TEXT}; }}
+QPushButton#role_eng {{ background: {SIM_DK}; border: 1px solid {SIM}; color: {SIM_TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 8px; min-height: 20px; }}
+QPushButton#role_eng:hover {{ border-color: {TEXT}; }}
 QLabel#sim_badge {{ background: {SIM_DK}; color: {SIM_TEXT}; border: 1px solid {SIM}; border-radius: {RADIUS_SM}px;
     padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
 QLabel#real_badge {{ background: {GLASS_BTN}; color: {TEXT}; border-radius: {RADIUS_SM}px;

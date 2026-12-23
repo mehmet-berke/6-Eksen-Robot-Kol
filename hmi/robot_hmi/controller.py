@@ -13,7 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import faults, protocol as pr, speedcap
+from . import faults, protocol as pr, roles, speedcap
 from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, GRIPPER_TOUCH_LEAD_PCT, GRIPPER_TOUCH_PCT_S,
                      GRIPPER_US_MAX, GRIPPER_US_MIN,
                      GRIPPER_US_MIN_SPAN, J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MIN_DEG,
@@ -111,6 +111,7 @@ class RobotController:
         self.op_mode = MANUAL              # Manuel / Otomatik (set_op_mode)
         self.manual_limit = MANUAL_TCP_MAX_MM_S   # Manuel'de uç hızı sınırı, mm/s (speedcap.py)
         self.speed_note = ""               # son hareketi sınır kıstıysa kısa açıklama (arayüz ipucu)
+        self.role = roles.START_ROLE        # Operatör / Mühendis (roles.py); PIN denetimi arayüzde
         self.runner = ProgramRunner(self._move_j_internal, self._stop_motion, store.snapshot, self.events.add,
                                     move_l=self._move_l_to_pose, move_chain=self._move_chain,
                                     gripper=lambda pct: self._gripper_internal(pct, GRIPPER_PROGRAM_PCT_S), j4=self._j4_internal)
@@ -278,7 +279,27 @@ class RobotController:
         self.op_mode = mode
         self.events.add("info", f"Çalışma modu: {MODE_TEXT[mode]}" +
                         (" (jog ve elle hareket kilitli; yalnız program)" if mode == AUTO else ""))
+        if mode == AUTO and self.role == roles.ENGINEER:
+            self.set_role(roles.OPERATOR, "Otomatik'e geçildi")
         return OK
+
+    # ---- roller (fark analizi #7) ----
+    def set_role(self, role: str, why: str = "") -> Result:
+        """Rolü değiştirir. PIN denetimi arayüzün işidir (Mühendis'e yalnız doğru PIN'le çağrılır)."""
+        if role not in roles.ROLE_TEXT:
+            return Result(False, f"Bilinmeyen rol: {role}")
+        if role != self.role:
+            self.role = role
+            self.events.add("info", f"Rol: {roles.ROLE_TEXT[role].capitalize()}" + (f" ({why})" if why else ""))
+        return OK
+
+    @property
+    def engineer(self) -> bool:
+        return self.role == roles.ENGINEER
+
+    def role_block(self, action: str) -> str:
+        """Mühendis gerektiren işlem: Operatör'deyse açıklama, değilse boş metin."""
+        return "" if self.engineer else roles.needs_engineer(action)
 
     @property
     def auto(self) -> bool:
@@ -776,6 +797,9 @@ class RobotController:
         if not text:
             return Result(False, "")
         head, args = pr.head_of(text), text.split()[1:]
+        # Otomatik'te zaten yalnız tanınan, hareket dışı komutlar geçer (her biri AUTO_LOCKED denetiminde)
+        if self.op_mode == MANUAL and head not in roles.SAFE_CONSOLE and not self.engineer:
+            return Result(False, roles.needs_engineer("seri konsoldan komut (Operatör yalnız ESTOP, STOP, STAT, CLEAR)"))
         try:
             if head == "ESTOP":
                 self.estop(); return Result(True)

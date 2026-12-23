@@ -4,14 +4,15 @@ from __future__ import annotations
 import os
 import threading
 import time
+from typing import Optional
 
 from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QInputDialog, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .. import faults, flasher
+from .. import faults, flasher, roles
 from ..config import APP_NAME, VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
 from ..controller import AUTO, MANUAL, MODE_TEXT, RobotController
 from ..updater import (CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable,
@@ -40,8 +41,11 @@ class GlobalKeyFilter(QObject):
     def __init__(self, on_estop):
         super().__init__()
         self._on_estop = on_estop
+        self.last_input = time.monotonic()      # Mühendis rolünün boşta süresi için
 
     def eventFilter(self, obj, ev):
+        if ev.type() in (QEvent.KeyPress, QEvent.MouseButtonPress, QEvent.Wheel):
+            self.last_input = time.monotonic()
         if ev.type() == QEvent.KeyPress and isinstance(ev, QKeyEvent) and ev.key() in (Qt.Key_Escape, Qt.Key_Space):
             if ev.key() == Qt.Key_Space and isinstance(QApplication.focusWidget(),
                                                        (QLineEdit, QAbstractSpinBox, QPlainTextEdit)):
@@ -369,7 +373,22 @@ class MainWindow(QMainWindow):
         self.btn_mode.clicked.connect(self._toggle_mode)
         self.btn_mode.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.btn_mode.setFixedHeight(24)
-        state_col.addWidget(self.btn_mode)
+        # Rol (Operatör / Mühendis): mod düğmesinin yanında; Mühendis'e geçiş PIN ister
+        self.btn_role = QPushButton(roles.ROLE_TEXT[roles.OPERATOR])
+        self.btn_role.setObjectName("role_op")
+        self.btn_role.setFocusPolicy(Qt.TabFocus)
+        self.btn_role.setAccessibleName("Kullanıcı rolü")
+        self.btn_role.clicked.connect(self._toggle_role)
+        self.btn_role.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_role.setFixedHeight(24)
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(3)
+        mode_row.addWidget(self.btn_mode, 3)
+        mode_row.addWidget(self.btn_role, 2)
+        state_col.addLayout(mode_row)
+        self._role_key = None
+        self._pin_fails = 0
+        self._pin_lock_until = 0.0
         h.addLayout(state_col)
         self._mode_key = None
         leds = QVBoxLayout()
@@ -619,6 +638,82 @@ class MainWindow(QMainWindow):
         self.control.release_all()
         self.ctx.report(self.ctl.set_op_mode(to))
 
+    # ================================================================= roller (fark analizi #7)
+    def ask_pin(self, title: str, text: str) -> Optional[str]:
+        """PIN sorar (gizli giriş). Vazgeçilirse None. Testler bunu değiştirir."""
+        pin, ok = QInputDialog.getText(self, title, text, QLineEdit.Password)
+        return pin.strip() if ok else None
+
+    def set_role(self, role: str, why: str = ""):
+        self.ctl.set_role(role, why)
+        self._refresh_role()
+
+    def request_engineer(self, action: str = "") -> bool:
+        """Mühendis'e geç: PIN doğruysa True. PIN hiç belirlenmemişse önce belirletir."""
+        if self.ctl.engineer:
+            return True
+        now = time.monotonic()
+        if now < self._pin_lock_until:
+            self._show_msg("warn", f"Çok fazla yanlış PIN: {self._pin_lock_until - now:.0f} sn bekleyin")
+            return False
+        why = f"\n\n{roles.needs_engineer(action)}." if action else ""
+        stored = str(self.prefs.value(roles.PIN_PREF, "") or "")
+        if not stored:
+            pin = self.ask_pin("Mühendis PIN'i belirle",
+                               f"Mühendis PIN'i henüz yok. Yeni PIN ({roles.PIN_MIN}–{roles.PIN_MAX} rakam):{why}")
+            if pin is None:
+                return False
+            bad = roles.pin_problem(pin)
+            if bad:
+                self._show_msg("warn", bad)
+                return False
+            again = self.ask_pin("Mühendis PIN'i belirle", "PIN'i tekrar girin:")
+            if again != pin:
+                self._show_msg("warn", "PIN'ler aynı değil; PIN belirlenmedi")
+                return False
+            self.prefs.setValue(roles.PIN_PREF, roles.hash_pin(pin))
+            self.prefs.sync()
+            self.events.add("ok", "Mühendis PIN'i belirlendi")
+        else:
+            pin = self.ask_pin("Mühendis", f"Mühendis PIN'i:{why}")
+            if pin is None:
+                return False
+            if not roles.verify_pin(pin, stored):
+                self._pin_fails += 1
+                if self._pin_fails >= 5:
+                    self._pin_fails = 0
+                    self._pin_lock_until = time.monotonic() + 60.0
+                    self.events.add("warn", "5 kez yanlış Mühendis PIN'i: 60 sn kilitlendi")
+                self._show_msg("warn", "PIN yanlış")
+                return False
+        self._pin_fails = 0
+        self._key_filter.last_input = time.monotonic()
+        self.set_role(roles.ENGINEER, action)
+        return True
+
+    def _toggle_role(self):
+        if self.ctl.engineer:
+            self.set_role(roles.OPERATOR, "elle")
+        else:
+            self.request_engineer()
+
+    def _refresh_role(self):
+        eng = self.ctl.engineer
+        if eng and time.monotonic() - self._key_filter.last_input > roles.ENGINEER_IDLE_S:
+            self.ctl.set_role(roles.OPERATOR, f"{roles.ENGINEER_IDLE_S // 60} dk işlem yok")
+            eng = False
+        if eng == self._role_key:
+            return
+        self._role_key = eng
+        self.btn_role.setText(roles.ROLE_TEXT[roles.ENGINEER if eng else roles.OPERATOR])
+        set_role(self.btn_role, "role_eng" if eng else "role_op")
+        self.btn_role.setToolTip(
+            "MÜHENDİS: ayar kaydetme, kalibrasyonu ayara yazma, home pozu, firmware, geri yükleme, seri konsol "
+            f"açık. Otomatik'e geçince ve {roles.ENGINEER_IDLE_S // 60} dk dokunulmazsa Operatör'e döner. "
+            "Tıklayın: Operatör'e dön" if eng else
+            "OPERATÖR: bağlanma, referans, jog, program çalıştırma, alarm temizleme. Ayar ve firmware için "
+            "tıklayıp Mühendis PIN'ini girin.")
+
     def _refresh_mode(self, s):
         auto = self.ctl.auto
         sim = s.connected and s.port == MOCK
@@ -809,6 +904,7 @@ class MainWindow(QMainWindow):
                 "Otomatik modda sınır yok." if self.ctl.speed_capped else "")
         self.btn_stop.setEnabled(s.connected)
         self._refresh_mode(s)
+        self._refresh_role()
 
         # alarm bandı
         key = (tuple((a.code, a.text) for a in s.alarms), s.connected)

@@ -488,6 +488,13 @@ class SettingsPage(Page):
 
     def load_prefs(self):
         """Tercihlerden (hmi.ini) gripper, J4, hareket ve güncelleme ayarlarını yükler ve cihaza uygular."""
+        self._loading_prefs = True
+        try:
+            self._load_prefs()
+        finally:
+            self._loading_prefs = False
+
+    def _load_prefs(self):
         ctx = self.ctx
         prefs = getattr(ctx.window, "prefs", None)
         closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
@@ -610,6 +617,8 @@ class SettingsPage(Page):
             self.lbl_j4.setText(txt)
 
     def _j4_apply(self):
+        if not self.ctx.require_engineer("J4 ayarı"):
+            return
         c, mn, mx = self.sp_j4_center.value(), self.sp_j4_min.value(), self.sp_j4_max.value()
         r = self.ctx.ctl.set_j4_cal(c, mn, mx)
         if not self.ctx.report(r, f"J4: orta {c} µs, sınır {mn}..{mx}°"):
@@ -625,6 +634,8 @@ class SettingsPage(Page):
         self.lbl_grip_us.setText(f"kapalı {grip_deg_to_us(c)} µs, açık {grip_deg_to_us(o)} µs")
 
     def _grip_apply(self):
+        if not self.ctx.require_engineer("gripper ayarı"):
+            return
         c, o = self.sp_grip_closed.value(), self.sp_grip_open.value()
         r = self.ctx.ctl.set_gripper_cal(grip_deg_to_us(c), grip_deg_to_us(o))
         if not self.ctx.report(r, f"Gripper açıları: kapalı {c}°, açık {o}°"):
@@ -635,6 +646,11 @@ class SettingsPage(Page):
             prefs.setValue("gripper/open_deg", o)
 
     def _smooth_changed(self, on: bool):
+        if not getattr(self, "_loading_prefs", False) and not self.ctx.require_engineer("hareket ayarı"):
+            self.chk_smooth.blockSignals(True)
+            self.chk_smooth.setChecked(not on)
+            self.chk_smooth.blockSignals(False)
+            return
         self.ctx.ctl.smooth_movej = bool(on)
         prefs = getattr(self.ctx.window, "prefs", None)
         if prefs is not None:
@@ -698,10 +714,11 @@ class SettingsPage(Page):
 
     def restore_from(self, path: str) -> bool:
         """Yedeği doğrular, onay ister, yazar; model ve tercihler hemen uygulanır."""
-        why = self._restore_blocked() or (self.ctx.ctl.role_block("Yedekten geri yükleme")
-                                          if hasattr(self.ctx.ctl, "role_block") else "")
+        why = self._restore_blocked()
         if why:
             self.ctx.notify("warn", why)
+            return False
+        if not self.ctx.require_engineer("yedekten geri yükleme"):
             return False
         info = backup.inspect_backup(path)
         if not info.ok:
@@ -768,7 +785,7 @@ class SettingsPage(Page):
         return self._kin_dirty
 
     def _load_defaults(self):
-        if self._model_locked():
+        if self._model_locked() or not self.ctx.require_engineer("kinematik ayarı"):
             return
         if not self.ctx.confirm("Varsayılana dön",
                                 "Alanlar paketle gelen varsayılan ölçülere dönecek. Ölçülen değerler "
@@ -843,7 +860,7 @@ class SettingsPage(Page):
         return False
 
     def _reset_home(self):
-        if self._model_locked():
+        if self._model_locked() or not self.ctx.require_engineer("home pozunu değiştirmek"):
             return
         if not self.ctx.confirm("Home'u dik duruş yap",
                                 "Kayıtlı home pozu 0° / 0° / 0° olacak. Önceki home pozu kaybolur ve "
@@ -860,7 +877,7 @@ class SettingsPage(Page):
         self.ctx.notify("ok", "Home: dik duruş (0°)")
 
     def _save(self):
-        if self._model_locked():
+        if self._model_locked() or not self.ctx.require_engineer("kinematik ayarı kaydetmek"):
             return
         d = {key: sp.value() for key, sp in self.f.items()}
         d["maps"] = [{"sign": 1.0 if cb.currentIndex() == 0 else -1.0, "offset_deg": sp.value()}
