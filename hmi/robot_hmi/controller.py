@@ -20,7 +20,7 @@ from .config import (GRIPPER_CLOSED_US, GRIPPER_OPEN_US, GRIPPER_PROGRAM_PCT_S, 
                      J4_SPAN_MIN_DEG, J4_US_CENTER_DEFAULT,
                      N_JOINTS, HB_PERIOD_S, J4_JOG_TTL_MS, JOG_TTL_MS, SPEED_MAX_PCT, SPEED_MIN_PCT, TLM_PERIOD_MS,
                      TLM_STALE_S, TX_QUEUE_LIMIT)
-from .kinematics import KinematicModel
+from .kinematics import WRIST_LIMITS, KinematicModel
 from .program import ProgramRunner
 from .recorder import CsvRecorder
 from .safety import OK, Result, SafetyValidator
@@ -98,6 +98,7 @@ class RobotController:
                                     gripper=lambda pct: self._gripper_internal(pct, GRIPPER_PROGRAM_PCT_S), j4=self._j4_internal)
         self.grip_cal = (GRIPPER_CLOSED_US, GRIPPER_OPEN_US)   # servo darbesi (µs): kapalı, açık
         self.j4_cal = (J4_US_CENTER_DEFAULT, J4_MIN_DEG, J4_MAX_DEG)   # J4: orta darbe (µs), sınırlar (°)
+        self.wrist_cal = {j: (J4_US_CENTER_DEFAULT, *WRIST_LIMITS[j - 4]) for j in (5, 6)}   # bilek modülü J5/J6
         self._tx = TxQueue()
         self._transport: Optional[ITransport] = None
         self._thread: Optional[threading.Thread] = None
@@ -126,6 +127,7 @@ class RobotController:
         self._boot_seen = False
         self._grip_cal_pending = True          # gripper serbestken (telemetri "R") GRIPCAL gönderilecek
         self._j4_cal_pending = True            # J4 serbestken J4CAL gönderilecek
+        self._wrist_cal_pending = {5: True, 6: True}
 
     @property
     def model(self) -> KinematicModel:
@@ -167,7 +169,8 @@ class RobotController:
         self.store.update(connected=True, port=transport.name, fsm="BOOT", enabled=False, homed=False,
                           tlm_stale=True, has_tlm=False, device_speed=None, tlm_hz=0.0, loading=False,
                           last_pose=None, last_clean=True, fw="", has_gripper=False, gripper=None,
-                          grip_state="", has_j4=False, j4=None, j4_state="")
+                          grip_state="", has_j4=False, j4=None, j4_state="", has_j56=False, j5=None,
+                          j5_state="", j6=None, j6_state="")
         self._tx.put(pr.P3, pr.tlm(TLM_PERIOD_MS))
         self._tx.put(pr.P2, pr.speed(self.store.snapshot().speed_pct))
         self.log.add(f"— {transport.name} bağlandı")
@@ -347,7 +350,7 @@ class RobotController:
 
     def _j4_internal(self, deg: float, speed: Optional[float] = None) -> Result:
         """Program adımı ve Kontrol kartı için ortak J4 gönderimi (güvenlik denetimiyle)."""
-        r = self.validator.check_j4(self.store.snapshot(), deg, self.j4_limits)
+        r = self.validator.check_wrist(self.store.snapshot(), 4, deg, self.j4_limits)
         if r.ok:
             try:
                 line = pr.j4(deg, speed)
@@ -400,6 +403,86 @@ class RobotController:
         if cal != self.j4_cal:
             self.j4_cal = cal
             self._j4_cal_pending = True
+        return Result(True)
+
+    # ---- bilek modülü J5 (eğilme) ve J6 (dönme), fw0.16: J4 ile aynı akış ----
+    def wrist_limits(self, joint: int) -> tuple:
+        if joint == 4:
+            return self.j4_limits
+        c = self.wrist_cal[joint]
+        return (float(c[1]), float(c[2]))
+
+    def wrist_move(self, joint: int, deg: float, speed: Optional[float] = None) -> Result:
+        """J4/J5/J6'yı açıya götür (°, 0 = servo ortası)."""
+        if joint == 4:
+            return self.j4_move(deg, speed)
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        r = self.validator.check_wrist(self.store.snapshot(), joint, deg, self.wrist_limits(joint))
+        if r.ok:
+            try:
+                line = pr.wrist(joint, deg, speed)
+            except ValueError as e:
+                return Result(False, str(e))
+            self._queue(line)
+        return r
+
+    def wrist_jog(self, joint: int, direction: int) -> Result:
+        """Dead-man J4/J5/J6 jog tik'i. Konum bilinmeden (serbest) kullanılamaz."""
+        if joint == 4:
+            return self.j4_jog(direction)
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        s = self.store.snapshot()
+        r = self.validator.check_wrist(s, joint)
+        if not r.ok:
+            return r
+        if s.wrist_angle(joint) is None:
+            return Result(False, f"J{joint} serbest: önce bir açıya gönderin (ör. 0°)")
+        lo, hi = self.wrist_limits(joint)
+        ahead = max(lo, min(hi, s.wrist_angle(joint) + direction * 5.0))   # jog bir tikte ~5° gidebilir
+        r = self.validator.check_wrist(s, joint, ahead, (lo, hi))
+        if not r.ok:
+            return r
+        self._tx.put(pr.P2, pr.jog(joint - 1, float(direction), J4_JOG_TTL_MS))
+        return r
+
+    def wrist_jog_release(self, joint: int):
+        if joint == 4:
+            return self.j4_jog_release()
+        s = self.store.snapshot()
+        if s.connected and s.has_j56:
+            self._tx.put(pr.P2, pr.jog(joint - 1, 0.0, JOG_TTL_MS))
+
+    def wrist_release(self, joint: int) -> Result:
+        if joint == 4:
+            return self.j4_release()
+        s = self.store.snapshot()
+        if not s.connected:
+            return Result(False, "Bağlı değil")
+        if not s.has_j56:
+            return Result(False, f"Cihazda J{joint} yok (6 eksen bilek profilini yükleyin)")
+        if self.runner.active:
+            return Result(False, "Program çalışıyor")
+        self._queue(pr.wrist_off(joint))
+        return Result(True)
+
+    def set_wrist_cal(self, joint: int, center_us: int, min_deg: float, max_deg: float) -> Result:
+        """J5/J6 orta darbesi ve sınırları. Cihaza, servo serbestken gönderilir."""
+        if joint == 4:
+            return self.set_j4_cal(center_us, min_deg, max_deg)
+        center_us, min_deg, max_deg = int(center_us), round(float(min_deg)), round(float(max_deg))
+        lo, hi = WRIST_LIMITS[joint - 4]
+        if not J4_CENTER_MIN <= center_us <= J4_CENTER_MAX:
+            return Result(False, f"Orta darbe {J4_CENTER_MIN}..{J4_CENTER_MAX} µs olmalı")
+        if min_deg < lo or max_deg > hi:
+            return Result(False, f"J{joint} sınırı {lo:.0f}..{hi:.0f}° içinde olmalı")
+        if max_deg - min_deg < J4_SPAN_MIN_DEG:
+            return Result(False, f"J{joint} aralığı en az {J4_SPAN_MIN_DEG:.0f}° olmalı")
+        cal = (center_us, float(min_deg), float(max_deg))
+        if cal != self.wrist_cal[joint]:
+            self.wrist_cal[joint] = cal
+            self._wrist_cal_pending[joint] = True
         return Result(True)
 
     def jog_release(self):
@@ -576,6 +659,12 @@ class RobotController:
                 return self.j4_release()
             if head == "J4CAL":
                 return Result(False, "J4 ayarı Ayarlar > J4 kartından yapılır")
+            if head in ("J5", "J6") and len(args) in (1, 2):
+                return self.wrist_move(int(head[1]), float(args[0]), float(args[1]) if len(args) == 2 else None)
+            if head in ("J5OFF", "J6OFF") and not args:
+                return self.wrist_release(int(head[1]))
+            if head in ("J5CAL", "J6CAL"):
+                return Result(False, "J5/J6 sınırları Ayarlar > Bilek kartından yapılır")
         except ValueError:
             return Result(False, "Argümanlar sayı olmalı")
         if not self.store.snapshot().connected:
@@ -692,6 +781,8 @@ class RobotController:
             self._grip_cal_pending = True          # tutarken gönderildi: serbest kalınca yeniden
         elif msg.kind == "ERR" and msg.text.startswith("J4_ACTIVE"):
             self._j4_cal_pending = True
+        elif msg.kind == "ERR" and msg.text[:9] in ("J5_ACTIVE", "J6_ACTIVE"):
+            self._wrist_cal_pending[int(msg.text[1])] = True
         elif msg.kind == "ERR":
             self.events.add("warn", f"Cihaz reddetti: {pr.explain_err(msg.text)}")
             self.runner.on_device_error(msg.text)
@@ -764,13 +855,19 @@ class RobotController:
                               device_speed=t.speed, tlm_stale=False, has_tlm=True,
                               has_gripper=t.grip_state is not None, gripper=t.gripper,
                               grip_state=t.grip_state or "", has_j4=t.j4_state is not None, j4=t.j4,
-                              j4_state=t.j4_state or "")
+                              j4_state=t.j4_state or "", has_j56=t.j5_state is not None, j5=t.j5,
+                              j5_state=t.j5_state or "", j6=t.j6, j6_state=t.j6_state or "")
+        self.model.set_wrist(*(0.0 if a is None else a for a in (t.j4, t.j5, t.j6)))   # bilinmiyorsa 0 (3B ile aynı)
         if t.grip_state in ("R", "H", "M") and self._grip_cal_pending:   # fw0.15: tutarken de hemen geçer
             self._grip_cal_pending = False
             self._queue(pr.grip_cal(*self.grip_cal))
         if t.j4_state == "R" and self._j4_cal_pending:          # J4 ayarı da yalnız serbestken
             self._j4_cal_pending = False
             self._queue(pr.j4_cal(*self.j4_cal))
+        for j, st in ((5, t.j5_state), (6, t.j6_state)):
+            if st == "R" and self._wrist_cal_pending[j]:
+                self._wrist_cal_pending[j] = False
+                self._queue(pr.wrist_cal(j, *self.wrist_cal[j]))
         if s.loading and self._traj is None and (t.state != "READY" or now - self._run_t > 0.3):
             self.store.update(loading=False)
         if self._zero_verify:

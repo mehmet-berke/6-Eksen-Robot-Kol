@@ -230,8 +230,9 @@ def joint_torques(model: KinematicModel, angles_deg: np.ndarray, params: TorqueP
     sign = np.array([mp.sign for mp in model.maps], float)
     off = np.array([mp.offset_deg for mp in model.maps], float)
     q = np.radians((a - off) * sign)                        # (N,3) radyan, model açıları
-    q2, q3 = q[:, 1], q[:, 2]
-    l2, l3 = model.l2 / 1000.0, model.l3 / 1000.0           # m
+    l3e, _, phi = model._eff()                              # bilek sabit: J3 -> TCP eşdeğer boy ve açı kayması
+    q2, q3 = q[:, 1], q[:, 2] + phi
+    l2, l3 = model.l2 / 1000.0, l3e / 1000.0                # m
     m = np.array([params.upper_arm_g, params.forearm_g, params.j3_motor_g,
                   params.wrist_g, params.payload_g]) / 1000.0
     m_ua, m_fa, m_m3, m_wr, m_pl = m

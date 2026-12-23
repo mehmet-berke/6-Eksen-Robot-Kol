@@ -12,6 +12,7 @@ from robot_hmi.program import Program, Step
 from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from robot_hmi.trajectory import AMAX, HI, LO, VMAX, plan_linear, plan_xyz_jog
 from robot_hmi.transport import MockRobotTransport
+from tests.kin3r import KM
 
 START = (0.0, 20.0, 60.0)
 
@@ -25,7 +26,7 @@ def line_dev(P, a, b):
 
 @pytest.mark.parametrize("lateral", [0.0, 50.0, -35.0])
 def test_lateral_offset_fk_ik_and_jacobian(lateral):
-    m = KinematicModel(lateral=lateral, a1=2.6, clearance=-1e9,
+    m = KM(lateral=lateral, a1=2.6, clearance=-1e9,
                        maps=(JointMap(-1, 5), JointMap(1, -4), JointMap(-1, 3)))
     rng = np.random.default_rng(3)
     for _ in range(400):
@@ -38,13 +39,13 @@ def test_lateral_offset_fk_ik_and_jacobian(lateral):
 
 
 def test_lateral_offset_direction_and_inner_hole():
-    m = KinematicModel(h1=163, l2=246, lateral=50, l3=190)
+    m = KM(h1=163, l2=246, lateral=50, l3=190)
     assert np.allclose(m.tcp([0, 90, 0]), [436, 50, 163]) and np.allclose(m.tcp([90, 90, 0]), [-50, 436, 163])
     assert "yanal ofset" in m.ik_solve([10, 0, 400], [0, 0, 0]).reason
 
 
 def test_singularity_messages():
-    m = KinematicModel(lateral=0.0)          # yanal ofsetle TCP taban eksenine hiç gelemez
+    m = KM(lateral=0.0)          # yanal ofsetle TCP taban eksenine hiç gelemez
     assert "Kol düz" in m.singularity([0, 0, 0]) and "Kol düz" in m.singularity([30, 45, 2])
     assert not m.singularity(START)
     q = m.ik_solve([5, 0, 450], [0, 0, 0]).solution
@@ -52,7 +53,7 @@ def test_singularity_messages():
 
 
 def test_plan_is_straight_and_within_limits():
-    m = KinematicModel(lateral=50, l3=190)
+    m = KM(lateral=50, l3=190)
     for pct in (10, 25, 100):
         target = m.tcp(START) + [40, 120, -80]
         p = plan_linear(m, START, target, pct)
@@ -66,7 +67,7 @@ def test_plan_is_straight_and_within_limits():
 
 
 def test_plan_refuses_bad_paths():
-    m = KinematicModel()
+    m = KM()
     assert "tekillik" in plan_linear(m, (0, 0, 0), [200, 0, 400], 50).reason
     tcp = m.tcp(START)
     assert "erişim" in plan_linear(m, START, tcp + [400, 0, 0], 50).reason
@@ -76,7 +77,7 @@ def test_plan_refuses_bad_paths():
 
 
 def test_xyz_jog_velocity_direction():
-    m = KinematicModel(lateral=20)
+    m = KM(lateral=20)
     for axis in range(3):
         d = np.eye(3)[axis]
         p = plan_xyz_jog(m, START, d, m.tcp(START), 25)
@@ -90,7 +91,7 @@ def test_xyz_jog_velocity_direction():
 @pytest.fixture
 def rig(waiter):
     st, ev, log = RobotStateStore(), EventBuffer(), LogBuffer()
-    c = RobotController(st, RingBuffer(), log, ev, KinematicModel(lateral=50))
+    c = RobotController(st, RingBuffer(), log, ev, KM(lateral=50))
     c.set_speed(100)
     m = MockRobotTransport()
     c.connect(m)

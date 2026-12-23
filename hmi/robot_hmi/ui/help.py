@@ -22,7 +22,9 @@ PIN_MAP: Tuple[Tuple[str, str, str], ...] = (
     ("J3 STEP / DIR / EN", "18 / 19 / 21", "TMC2209 #3; EN aktif LOW, 10 kΩ pull-up 3V3'e"),
     ("Donanım E-STOP", "4", "NC buton → GND, INPUT_PULLUP; `esp32dev-estop` profili"),
     ("Servo J4 (bilek)", "23", "MG996R, `esp32dev-gripper` profili (fw0.12+); servo beslemesi ayrı 5 V regülatör (en az 2 A), GND ortak"),
-    ("Servo J5", "17", "öneri, prototip 2, henüz kullanılmıyor"),
+    ("Servo J5 (bilek eğilme)", "17", "MG996R, `esp32dev-6eksen` profili (fw0.16+); kart v0.3'te J5 başlığı"),
+    ("Servo J6 (uç dönme)", "5", "MG996R, `esp32dev-6eksen` profili (fw0.16+); öneri, kart v0.3'te başlık yok. "
+     "Üç MG996R için servo hattı en az 5 A"),
     ("Gripper (servo sinyali)", "32", "MG90S, `esp32dev-gripper` profili (fw0.11+); servo beslemesi J4 ile aynı 5 V, GND ortak"),
 )
 
@@ -41,7 +43,7 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.15` görünmeli.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.16` görünmeli.",
     "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
@@ -195,7 +197,7 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.15 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.15` satırını arayın."),
+             "Firmware fw0.16 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.16` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
              "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin."),
             ("MoveL / XYZ jog reddediliyor",

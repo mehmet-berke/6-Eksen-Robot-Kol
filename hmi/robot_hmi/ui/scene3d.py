@@ -4,6 +4,7 @@ OpenGL yok; üçgenler numpy dizileridir, viewer3d bunları raster.py ile piksel
 exe her Windows'ta sürücü derdi olmadan çalışır ve başsız test edilebilir.
 """
 from __future__ import annotations
+import math
 import struct
 import numpy as np
 
@@ -98,22 +99,33 @@ class RobotMeshes:
     """Gerçek tasarımın parça mesh'leri (mechanical/step_to_meshes.py, Montaj1.STEP'ten), sıfır (dik) duruşta,
     model çerçevesinde mm: base (sabit), link1 (J1), link2 (üst kol, J2), link3 (ön kol + J4 yuvası, J3).
     malzeme: 0 gövde, 1 eklem/yuva, 2 motor. joints: J2 ekseni noktası S, J3 ekseni noktası E0, J4 korna yüzü.
-    normals: link -> köşe normalleri (M,3,3) ya da None (eski dosya: düz gölge)."""
+    normals: link -> köşe normalleri (M,3,3) ya da None (eski dosya: düz gölge).
+    Bilek modülü (varsa): wrist0 (J4 halkası, ön kola bağlı), link4 (J4), link5 (J5), link6 (J6, uç flanşı);
+    wrist = J4 servo çerçevesi (orijin, x, y, z) sıfır duruşta, wrist_dims = (J5 yüksekliği, J6 kaçıklığı, flanş)."""
     LINKS = ("base", "link1", "link2", "link3")
+    WRIST_LINKS = ("wrist0", "link4", "link5", "link6")
 
-    def __init__(self, parts: dict, shoulder, elbow, flange, normals: dict | None = None):
+    def __init__(self, parts: dict, shoulder, elbow, flange, normals: dict | None = None,
+                 wrist=None, wrist_dims=None):
         self.parts = parts                      # link -> (V (N,3), F (M,3), M (M,))
         self.normals = normals or {}
         self.shoulder = np.asarray(shoulder, float)
         self.elbow = np.asarray(elbow, float)
         self.flange = np.asarray(flange, float)
+        self.wrist = None if wrist is None else np.asarray(wrist, float)          # (4,3): o, x, y, z
+        self.wrist_dims = None if wrist_dims is None else np.asarray(wrist_dims, float)
+
+    @property
+    def has_wrist(self) -> bool:
+        return self.wrist is not None and all(k in self.parts for k in self.WRIST_LINKS)
 
     @property
     def triangles(self) -> int:
         return sum(len(f) for _, f, _ in self.parts.values())
 
-    def poses(self, q1: float, q2: float, q3: float) -> dict:
-        """Eklem açıları (model, radyan) -> her parçanın (R, t) dönüşümü: dünya = R @ yerel + t."""
+    def poses(self, q1: float, q2: float, q3: float, q4: float = 0.0, q5: float = 0.0, q6: float = 0.0) -> dict:
+        """Eklem açıları (model, radyan) -> her parçanın (R, t) dönüşümü: dünya = R @ yerel + t.
+        J4/J5/J6 bilek modülünün kendi eksenlerinde (sağ el kuralı, servo mili yönünde) döndürür."""
         c, s = np.cos(q1), np.sin(q1)
         r1 = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
@@ -124,7 +136,26 @@ class RobotMeshes:
         t2 = r1 @ (self.shoulder - ry(q2) @ self.shoulder)
         r3 = r2 @ ry(q3)
         t3 = r2 @ (self.elbow - ry(q3) @ self.elbow) + t2
-        return {"base": (np.eye(3), np.zeros(3)), "link1": (r1, np.zeros(3)), "link2": (r2, t2), "link3": (r3, t3)}
+        out = {"base": (np.eye(3), np.zeros(3)), "link1": (r1, np.zeros(3)), "link2": (r2, t2), "link3": (r3, t3)}
+        if self.has_wrist:
+            o, x, y, z = self.wrist
+            h5, j6, _ = self.wrist_dims
+            out["wrist0"] = (r3, t3)
+            R, t = r3, t3
+            for link, (p, d), a in (("link4", (o, z), q4), ("link5", (o + h5 * z, y), q5),
+                                    ("link6", (o + j6 * y, z), q6)):
+                Ra = axis_rot(d, a)                                   # yerel (sıfır duruş) eksen etrafında
+                R, t = R @ Ra, R @ (p - Ra @ p) + t
+                out[link] = (R, t)
+        return out
+
+
+def axis_rot(d, a: float) -> np.ndarray:
+    """Birim d ekseni etrafında a radyan (Rodrigues)."""
+    d = np.asarray(d, float)
+    d = d / np.linalg.norm(d)
+    K = np.array([[0.0, -d[2], d[1]], [d[2], 0.0, -d[0]], [-d[1], d[0], 0.0]])
+    return np.eye(3) + math.sin(a) * K + (1.0 - math.cos(a)) * (K @ K)
 
 
 def load_robot_meshes(path) -> "RobotMeshes | None":
@@ -132,7 +163,9 @@ def load_robot_meshes(path) -> "RobotMeshes | None":
     try:
         with np.load(path) as z:
             parts, normals = {}, {}
-            for link in RobotMeshes.LINKS:
+            wrist = ("wrist" in z.files and "wrist_dims" in z.files
+                     and all(k + "_v" in z.files for k in RobotMeshes.WRIST_LINKS))
+            for link in RobotMeshes.LINKS + (RobotMeshes.WRIST_LINKS if wrist else ()):
                 v = np.asarray(z[link + "_v"], float)
                 f = np.asarray(z[link + "_f"], int)
                 m = np.asarray(z[link + "_m"], int)
@@ -148,7 +181,12 @@ def load_robot_meshes(path) -> "RobotMeshes | None":
             j = np.asarray(z["joints"], float)
             if j.shape != (3, 3) or not np.isfinite(j).all():
                 return None
-        return RobotMeshes(parts, j[0], j[1], j[2], normals)
+            wf = wd = None
+            if wrist:
+                wf, wd = np.asarray(z["wrist"], float), np.asarray(z["wrist_dims"], float)
+                if wf.shape != (4, 3) or wd.shape != (3,) or not (np.isfinite(wf).all() and np.isfinite(wd).all()):
+                    return None
+        return RobotMeshes(parts, j[0], j[1], j[2], normals, wf, wd)
     except (OSError, KeyError, ValueError):
         return None
 
