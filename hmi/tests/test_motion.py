@@ -54,7 +54,7 @@ def test_estop_renders_hazard_stripes_and_text_contrast(app):
 def test_telemetry_led_beats_with_data_and_greys_out(app, win):
     w = win
     bring_up(app, w)
-    assert pump(app, 2, lambda: w.led_tlm.dot.beating)
+    assert pump(app, motion.PulseDot.BEAT_GAP_S + 2, lambda: w.led_tlm.dot.beating)   # nabız en sık 3 sn'de bir
     w.ctl.disconnect()
     assert pump(app, 3, lambda: not w.store.snapshot().connected)
     assert pump(app, 1, lambda: w.led_tlm.dot._to == QColor(theme.IDLE_LED))
