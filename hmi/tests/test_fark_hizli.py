@@ -192,6 +192,8 @@ def test_settings_backup_and_restore_ui(app, win, tmp_path):
         assert "✓" in page.lbl_integrity.text()
     finally:
         save_model(original, source="test")
+        win.prefs.remove("gripper/closed_deg")             # paylaşılan hmi.ini: sonraki testler varsayılanı görsün
+        win.prefs.sync()
 
 
 def test_restore_blocked_while_program_runs(app, win, tmp_path, monkeypatch):
