@@ -772,9 +772,10 @@ Hangi profili yükleyeceğin donanımın hazırlık aşamasına bağlıdır; **k
 | `pio run -e esp32dev-gripper -t upload` | **Bilek ve gripper:** varsayılanla aynı, ek olarak J4 servosu (GPIO23) ve servo gripper (GPIO32) sürülür (aşağıda "Gripper" ve "J4") |
 | `pio run -e esp32dev-6eksen -t upload` | **6 eksen bilek:** bilek ve gripper profiline ek olarak bilek modülü J5 (GPIO17) ve J6 (GPIO4) servoları (aşağıda "Bilek modülü") |
 | `pio run -e esp32dev-wifi -t uploadfs && pio run -e esp32dev-wifi -t upload` | **Wi-Fi + telefon kontrolü:** gripper profili + Wi-Fi AP/STA + WebSocket + LittleFS web sunucu. İlk komut web dosyalarını, ikinci komut firmware'i yükler (aşağıda "Wi-Fi telefon kontrolü") |
+| `pio run -e esp32dev-wifi-estop -t uploadfs && pio run -e esp32dev-wifi-estop -t upload` | **Wi-Fi + fiziksel E-STOP:** Wi-Fi profili ile aynı, ek olarak fiziksel E-STOP butonu (GPIO34) açık. **Telefonla kontrol ederken fiziksel acil durdurma butonu da çalışır.** Buton bağlı değilken pin yüzer ve firmware sürekli alarm verir |
 | `pio device monitor` | Seri ekran, 115200 |
 
-Buton bağlı değilken E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
+Buton bağlı değilken E-STOP veya Wi-Fi+E-STOP profilini yüklemek sürekli alarm verir (açık pin = basılı sayılır). Testler profillerin hepsinin uyarısız derlendiğini denetler.
 
 **Platform sürümü sabit:** `platform = espressif32@6.9.0` (Arduino core 2.0.17). Sürümsüz bırakılınca
 PlatformIO 9.0.0'ı (Arduino core 4.x) çekiyor ve FastAccelStepper 0.31.4 onunla derlenmiyor
@@ -893,7 +894,7 @@ Parça: **MG996R**, ön kolun ucunda gripper'ı ön kol ekseni etrafında dönd�
 
 **3B görünüm:** J4 yuvası silindir, gripper **sade model** (taban 50×32×42 mm, iki çene 35×15×5 mm, en geniş açıklık ~40 mm tahmini); J4 açısıyla döner, açıklık gripper telemetrisinden. Gerçek gripper modeli (MakerWorld) lisans gereği repoya konmadı.
 
-### Wi-Fi telefon kontrolü (esp32dev-wifi profili; varsayılan derlemede kapalı)
+### Wi-Fi telefon kontrolü (esp32dev-wifi / esp32dev-wifi-estop profili; varsayılan derlemede kapalı)
 
 ESP32'nin Wi-Fi özelliğiyle iPhone veya Android telefondan robot kontrolü. Web arayüzü ESP32'nin flash'ında (LittleFS) tutulur; telefon Safari/Chrome ile bağlanır, uygulama indirmek gerekmez.
 
@@ -916,6 +917,8 @@ ESP32'nin Wi-Fi özelliğiyle iPhone veya Android telefondan robot kontrolü. We
 2. `pio run -e esp32dev-wifi -t upload` — firmware'i yazar
 3. Seri ekranda `BOOT robot-kol fw0.16 gripper-servo j4-servo wifi` görünmeli.
 4. Telefondan Wi-Fi ağına bağlan → Safari'de `http://robotkol.local` → "Paylaş > Ana Ekrana Ekle" (PWA).
+
+**Fiziksel E-STOP ile birlikte kullanım:** `esp32dev-wifi-estop` profili Wi-Fi ile fiziksel E-STOP butonunu birleştirir. Yükleme aynı: `pio run -e esp32dev-wifi-estop -t uploadfs && pio run -e esp32dev-wifi-estop -t upload`. E-STOP butonu GPIO34'e bağlı ve dış pull-up 3V3'e takılı olmalıdır (GPIO34 iç pull-up desteklemez). **Buton bağlı değilken bu profil yüklenmemelidir:** GPIO34 yüzer, firmware açık pini "basılı" sayar ve sürekli alarm verir. Telefonla kontrol ederken fiziksel acil durdurma butonu da çalışır; buton 24 V hattını keser ve firmware `WARN HOME_LOST HW_ESTOP` gönderir.
 
 **Flash bütçesi:** 448 KB LittleFS, kullanılan ~71 KB (%16). Dosyalar gzip'li sunulur.
 

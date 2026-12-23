@@ -37,7 +37,7 @@ jobs:
       - name: Profilleri derle
         working-directory: firmware
 
-        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-akim-test -e esp32dev-gripper -e esp32dev-6eksen -e esp32dev-wifi
+        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-akim-test -e esp32dev-gripper -e esp32dev-6eksen -e esp32dev-wifi -e esp32dev-wifi-estop
       - name: Birleşik imaj + manifest
         run: python firmware/tools/merge_bin.py --out out/firmware
       - name: Sürümü oku
