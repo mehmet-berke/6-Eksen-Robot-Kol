@@ -40,6 +40,15 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] İşlemci yükü: telemetri nabzı en sık 3 sn'de bir ve 8 kademeyle (her karede yarı saydam üst bar ve pencere yeniden boyanıyordu), uç izi sönerken 3B saniyede ~8 kare, program sayfasında Duraklat düğmesi her karede yeniden kurulmuyor. Boşta işlemci kullanımı önceki sürümle aynı; yük altında jog tikleri gecikmesin diye.
 - [x] 31 yeni test (`test_motion.py`).
 
+**23 Aralık 2026: HMI denetimi düzeltmeleri (PR #46, #49, #51, #52, #56)**
+- [x] Kullanıcı: arayüz için ajan ekibiyle uzun süreli test. 1. tur kod + ekran görüntüleri, 2. tur MOCK ile canlı (14 durum, 144 düğme). Raporlar: `/mnt/project-files/hmi-denetim/` (tur1, tur2).
+- [x] **Jog (kritik, #46):** ilk tiki reddedilen basılı tut jog'da zamanlayıcı açık kalıyordu; düğme bırakıldıktan sonra kol 14.7 mm gitti, STOP durdurmadı. Zamanlayıcı artık tikten önce başlar.
+- [x] **Ayarlar kalibrasyonu ezmez (#49):** model başka yerde değişince (Kalibrasyon "Ayara yaz", uyum) Ayarlar alanları tazelenir; kaydedilmemiş elle düzenleme varsa yalnız değişen alanlar güncellenir.
+- [x] **Program koşarken model değişmez (#51):** Ayarlar "Kaydet ve uygula" / "Home'u dik duruş yap" / "Varsayılana dön", Kalibrasyon "Ayara yaz" / "Uyumu ayara yaz" ve Kontrol "Programa ekle" pasif; ipucu nedenini söyler.
+- [x] **Ayarlar sığar, oklar görünür (#52):** sütun sayısı kaydırma alanının görünen genişliğinden ve kartların en küçük genişliğinden (1–3); %125'te 366 px, %150'de 104 px kesik kalıyordu. Açılır kutu / sayı kutusu okları `assets/ui/*.svg`.
+- [x] **Windows CI kararlılığı (#56):** testlerde otomatik güncelleme kapalı (`conftest.py`), yük altında jog/sayfa kayması testleri zamanlamadan bağımsız.
+- [ ] **Açık (karar kullanıcıda):** arayüz takılınca (yavaş/meşgul PC) eklem jog tikleri 150 ms TTL'yi kaçırıyor, kol S rampasıyla her seferinde sıfırdan kalkıyor ve çok yavaş ilerliyor (yük altında 6 sn'de 0.4°). J4'teki gibi `JOG_TTL_MS` 300 ms öneri; bırakınca zaten açık STOP gidiyor, TTL yalnız arayüz donarsa devreye girer.
+
 **23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**
 - [x] Robot kol arayüzleri araştırma raporunun 14.2 bölümündeki P1 maddeleri (#1, #3, #4, #5, #6). Kullanıcı: "Rapordaki HMI eksiklerini kontrol edelim."
 - [x] **Çalışma modu:** üst barda **MANUEL / OTOMATİK** düğmesi, geçiş onaylı; açılışta her zaman Manuel. Otomatik'te jog (eklem, XYZ, J4–J6), elle MoveJ/MoveL, referans alma, gripper ve J4 elle komutları reddedilir (seri konsol dahil), program düzenleme kilitli; yalnız program çalışır, **Home'a git** serbest. Program çalışırken veya kol hareket ederken mod değişmez. Denetim kontrol katmanında (`RobotController.set_op_mode`), arayüz düğmeleri de pasif. Manuel'de hız sınırı eklenmedi (jog ve testler %100 kullanıyor).

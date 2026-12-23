@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import replace
+from typing import Optional
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
@@ -45,11 +46,16 @@ MODEL_BUSY_TIP = "Program çalışıyor: kinematik ayarı değiştirmek için ö
 
 class _Masonry:
     """Kartları içerik boylarıyla sütunlara dağıtır (her kart en kısa sütuna). Sütun sayısı
-    genişliğe göre 2 ya da 3: geniş ekranda sayfa kaydırmadan sığar, kartlar arası boşluk kalmaz."""
+    görünen genişliğe ve kartların en küçük genişliğine göre 1–3: geniş ekranda sayfa kaydırmadan
+    sığar, dar ekranda ya da yüksek Windows ölçeğinde kartlar sağdan kesilmez.
+
+    Genişlik kaydırma alanının görünen kısmından okunur. Eskiden içerik genişliğinden okunuyordu;
+    içerik taşınca genişlik büyüyor, sütun sayısı düşmüyordu (%125'te 366 px kesik)."""
     COL_MIN = 430
 
-    def __init__(self, host: QWidget):
+    def __init__(self, host: QWidget, view: Optional[QScrollArea] = None):
         self.host = host
+        self.view = view
         self.row = QHBoxLayout(host)
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(theme.SPACE_2)
@@ -58,15 +64,19 @@ class _Masonry:
         self._n = 0
         self._sig = None
         host.installEventFilter(_ResizeHook(host, self.relayout))
+        if view is not None:
+            view.viewport().installEventFilter(_ResizeHook(view, self.relayout))
 
     def add(self, card: QWidget):
         self.cards.append(card)
         self.relayout(force=True)
 
     def relayout(self, force: bool = False):
-        w = self.host.width() or 1400
+        w = (self.view.viewport().width() if self.view is not None else self.host.width()) or 1400
+        sp = self.row.spacing()
+        need = max([self.COL_MIN] + [c.minimumSizeHint().width() for c in self.cards])
         # Tek kartlı kategoride kart yarım genişlikte kalsın (tam genişlikte satırlar okunmaz uzar)
-        n = max(1, min(3, w // self.COL_MIN, max(2, len(self.cards))))
+        n = max(1, min(3, (w + sp) // (need + sp), max(2, len(self.cards))))
         if n != self._n:
             force = True
         if not force:
@@ -137,11 +147,13 @@ class SettingsPage(Page):
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QScrollArea.NoFrame)
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            # Sütun sayısı görünen genişliğe uyar; yine de sığmayan (tek sütundan dar) ekranda
+            # kesmek yerine yatay kaydırma çıkar.
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             inner = QWidget()
             inner.setObjectName("page")
             # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
-            self.masonries[key] = _Masonry(inner)
+            self.masonries[key] = _Masonry(inner, scroll)
             scroll.setWidget(inner)
             self.cat_stack.addWidget(scroll)
         menu.addStretch(1)
