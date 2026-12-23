@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
 
 from ...config import JOINTS
 from ...replay import Session, TorqueParams, list_recordings, load_csv, recordings_dir, speed_envelope
-from .. import icons, theme
+from .. import addons, icons, motion, theme
 from ..viewer3d import Viewer3D
 from ..widgets import Card, label
 from .base import Ctx, Page
@@ -87,6 +87,10 @@ class RecordPage(Page):
         f.body.addLayout(fl)
         self.info = label("Kayıt klasöründeki bir dosyayı seçip Yükle'ye basın.", "faint", wrap=True)
         f.body.addWidget(self.info)
+        self.load_bar = addons.IndeterminateBar()          # okunurken akan çubuk (v1.13)
+        self.load_bar.setAccessibleName("Kayıt yükleniyor")
+        self.load_bar.hide()
+        f.body.addWidget(self.load_bar)
         self.root.addWidget(f)
 
         # ---- orta: 3B ikiz + grafik
@@ -96,6 +100,9 @@ class RecordPage(Page):
         self.viewer = Viewer3D(ctx.ctl.model, show_buttons=True)
         self.viewer.setMinimumSize(240, 120)
         vc.body.addWidget(self.viewer, 1)
+        # boş durum: kayıt yokken 3B alanında döngüyle hareket eden küçük kol ve "Kayıt aç" (v1.13)
+        self.empty = motion.EmptyArm(self.viewer, "Henüz bir kayıt açılmadı. İzleme sayfasında kayıt alıp\n"
+                                                  "buradan oynatabilirsiniz.", "Kayıt aç", self._open_any)
         mid.addWidget(vc, 1)
 
         gc = Card("Çözümleme")
@@ -153,6 +160,7 @@ class RecordPage(Page):
         self.slider.sliderPressed.connect(lambda: setattr(self, "_scrub", True))
         self.slider.sliderReleased.connect(self._scrub_end)
         self.slider.valueChanged.connect(self._scrub_move)
+        self.slider_glow = motion.BorderGlow(self.slider, theme.ALARM, radius=theme.RADIUS_SM)
         self.pos_lbl = label("—", "readout_sm")
         self.pos_lbl.setMinimumWidth(120)
         self.pos_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -193,6 +201,13 @@ class RecordPage(Page):
                               f"({recordings_dir()}).")
         self.b_load.setEnabled(self.files.count() > 0)
 
+    def _open_any(self):
+        """Boş durum düğmesi: listede kayıt varsa seçiliyi yükler, yoksa dosya seçtirir."""
+        if self.files.count() and self.files.currentData():
+            self._load_selected()
+        else:
+            self._browse()
+
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(self, "Kayıt aç", recordings_dir(), "CSV (*.csv)")
         if path:
@@ -209,6 +224,8 @@ class RecordPage(Page):
         self._stop_play()
         self.info.setText(f"Yükleniyor: {os.path.basename(path)} …")
         self.b_load.setEnabled(False)
+        self.load_bar.show()
+        self.load_bar.start()
         params = TorqueParams()
         self._loader = _Loader(path, self.ctx.ctl.model, params)
         self._thread = QThread(self)
@@ -224,6 +241,8 @@ class RecordPage(Page):
             self._thread = None
         self._loader = None
         self.b_load.setEnabled(self.files.count() > 0)
+        self.load_bar.stop()
+        self.load_bar.hide()
         if session is None:
             self.session = None
             self._set_enabled(False)
@@ -231,6 +250,8 @@ class RecordPage(Page):
             self.ctx.notify("error", f"Kayıt okunamadı: {err}")
             return
         self.session = session
+        self._spans = session.alarm_spans()
+        self.empty.hide()
         self._graph_cache = {}
         self._set_enabled(True)
         env = speed_envelope(session)
@@ -362,6 +383,11 @@ class RecordPage(Page):
             self.slider.blockSignals(True)
             self.slider.setValue(int(1000 * t_s / max(s.duration, 1e-6)))
             self.slider.blockSignals(False)
+        in_alarm = any(a <= t_s <= b for a, b in getattr(self, "_spans", ()))
+        if in_alarm:
+            self.slider_glow.pulse(theme.ALARM)               # alarm aralığında oynatma çubuğu kırmızı atar
+        elif self.slider_glow.pulsing:
+            self.slider_glow.stop()
         vals = "  ".join(f"{j.key} {s.angles[i, k]:+.1f}°" for k, j in enumerate(JOINTS))
         self.pos_lbl.setText(f"{t_s:6.2f} / {s.duration:.2f} sn   ·   {s.state_at(i)}   ·   {vals}")
 

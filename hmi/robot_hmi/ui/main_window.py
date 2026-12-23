@@ -18,7 +18,7 @@ from ..updater import (CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_m
                        install_setup, setup_running)
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from ..transport import MockRobotTransport, SerialTransport, list_serial_ports
-from . import fx, icons, theme, window_chrome
+from . import fx, icons, motion, theme, window_chrome
 from .help import HelpDialog
 from .pages.base import Ctx
 from .pages.calibration import CalibrationPage
@@ -28,9 +28,10 @@ from .pages.monitor import MonitorPage
 from .pages.program import ProgramPage
 from .pages.record import RecordPage
 from .pages.settings import SettingsPage
-from .widgets import SpeedBar, StatePill, StatusLed, label, set_css, set_role, vsep
+from .widgets import EStopButton, SpeedBar, StatePill, StatusLed, label, set_css, set_role, vsep
 
 MOCK = "MOCK"
+ToastHostMax = 3
 SIM_EDGE = 3        # simülasyonda pencerenin mor kenarı (px); theme: QWidget#root[sim="true"]
 
 
@@ -120,6 +121,13 @@ class MainWindow(QMainWindow):
         self.control.model_changed.connect(self._apply_model)
         self.calib.model_changed.connect(self._apply_model)
         self._build_statusbar()
+        # Sağ altta kayarak gelen bildirimler (fare olayı almaz, düğmeleri kapatmaz) ve Olaylar rozeti.
+        self.toasts = motion.ToastHost(root)
+        self.events_badge = motion.CountBadge(self.nav_group.button(self.index_of("events")))
+        self._unseen = 0
+        self._tlm_total = -1
+        self._was_connected = False
+        self._link_phase = "off"
 
         self._key_filter = GlobalKeyFilter(self.do_estop)
         QApplication.instance().installEventFilter(self._key_filter)
@@ -168,6 +176,7 @@ class MainWindow(QMainWindow):
         self.updates.failed.connect(self._update_failed)
         self.updates.deferred.connect(self._update_deferred)
         self.updates.uptodate.connect(self._update_uptodate)
+        self.updates.progress.connect(self.settings.update_progress)
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(int(CHECK_PERIOD_S * 1000))
         self._update_timer.timeout.connect(lambda: self.check_updates(manual=False))
@@ -367,7 +376,7 @@ class MainWindow(QMainWindow):
         self.led_home = StatusLed("Referans yok", small=True)
         self.led_tlm = StatusLed("Telemetri —", small=True)
         for led in (self.led_motor, self.led_home, self.led_tlm):
-            led.setMinimumWidth(112)
+            led.setMinimumWidth(122)       # 1366 genişlikte 'Referans gerekli' kırpılmasın
             leds.addWidget(led)
         h.addLayout(leds)
         # Program çalışırken üst barda görünür çip (eskiden yalnız gezinme çubuğunun dibindeydi)
@@ -427,10 +436,8 @@ class MainWindow(QMainWindow):
         self.btn_stop.clicked.connect(self._stop)
         h.addWidget(self.btn_stop)
         h.addSpacing(theme.SPACE_6)   # yanlış basmayı önlemek için E-STOP'tan uzak
-        self.btn_estop = QPushButton("E-STOP\nEsc · Space")
-        self.btn_estop.setObjectName("estop")
+        self.btn_estop = EStopButton("E-STOP\nEsc · Space")
         self.btn_estop.setToolTip("Acil durdurma: anında durur, alarm kilitlenir (CLEAR FAULT gerekir)")
-        self.btn_estop.setFocusPolicy(Qt.NoFocus)
         self.btn_estop.pressed.connect(self.do_estop)          # bırakmayı beklemez
         h.addWidget(self.btn_estop)
         # Pencere düğmeleri Windows'taki gibi sağ üst köşede; E-STOP'tan ayrı dursun diye arada boşluk.
@@ -461,6 +468,8 @@ class MainWindow(QMainWindow):
             dlg = self._help = HelpDialog(self, topic)
         elif topic:
             dlg.show_topic(topic)
+        if not dlg.isVisible():
+            motion.fade_in_window(dlg)                    # yumuşakça belirir (v1.13)
         dlg.show()
         dlg.raise_()
         dlg.activateWindow()
@@ -553,6 +562,9 @@ class MainWindow(QMainWindow):
         if old != idx:
             fx.slide_in(self.stack.currentWidget())
         self.nav_group.button(idx).setChecked(True)
+        if idx == self.index_of("events") and hasattr(self, "events_badge"):
+            self._unseen = 0
+            self.events_badge.set_count(0)
         self.pages[idx].on_shown(True)
         for i, p in enumerate(self.pages):
             if i != idx:
@@ -698,6 +710,22 @@ class MainWindow(QMainWindow):
         finally:
             self._busy_link = False
 
+    def _connect_icon(self, s):
+        """Bağlanırken dönen ikon, bağlanınca tik çizilir, kesilince fiş ikonu (v1.13)."""
+        phase = "on" if s.connected else ("busy" if self._busy_link else "off")
+        if phase == getattr(self, "_link_phase", None):
+            return
+        prev, self._link_phase = getattr(self, "_link_phase", None), phase
+        plug = icons.icon("plug", theme.TEXT)
+        if phase == "busy":
+            self.btn_connect.setIcon(icons.spin_icon(self.btn_connect))
+        elif phase == "on" and prev is not None:
+            motion.play_tick_icon(self.btn_connect, theme.OK_LED, restore=icons.icon("link-off", theme.TEXT_DIM))
+        elif phase == "on":
+            self.btn_connect.setIcon(icons.icon("link-off", theme.TEXT_DIM))
+        else:
+            self.btn_connect.setIcon(plug)
+
     def mock_transport(self):
         t = self.ctl.transport
         return t if isinstance(t, MockRobotTransport) else None
@@ -729,12 +757,21 @@ class MainWindow(QMainWindow):
         if new:
             ev = new[-1]
             self._show_msg(ev.level, ev.text)
+            for e in new[-ToastHostMax:]:
+                self.toasts.show(e.level, e.text)
+            if self.stack.currentWidget() is not self.events_page:
+                bad = [e for e in new if e.level in ("warn", "error")]
+                if bad:
+                    self._unseen += len(bad)
+                    worst = theme.ALARM if any(e.level == "error" for e in bad) else theme.WARN
+                    self.events_badge.set_count(self._unseen, worst)
         elif self._msg_until and time.monotonic() > self._msg_until:
             self._msg_until = 0.0
             set_css(self.msg_text, f"color:{theme.TEXT_FAINT};")
 
         # üst bar
         self.btn_connect.setText("Bağlantıyı kes" if s.connected else ("Bekleyin…" if self._busy_link else "Bağlan"))
+        self._connect_icon(s)
         self.btn_connect.setEnabled(not self._busy_link)
         set_role(self.btn_connect, "" if s.connected else "primary")
         self.port_combo.setEnabled(not s.connected and not self._busy_link)
@@ -746,6 +783,7 @@ class MainWindow(QMainWindow):
         else:
             fsm_text, fsm_col, _ = theme.state_info(fsm)
         self.pill.set_state(fsm_text, fsm_col)
+        self.pill.set_moving(s.connected and s.moving and not s.tlm_stale)
         self.led_motor.set(theme.OK_LED if s.enabled else theme.IDLE_LED, "Motor açık" if s.enabled else "Motor kapalı")
         if not s.connected:
             self.led_home.set(theme.IDLE_LED, "Referans yok")
@@ -753,6 +791,10 @@ class MainWindow(QMainWindow):
             self.led_home.set(theme.OK_LED if s.homed else theme.WARN, "Referans tamam" if s.homed else "Referans gerekli")
         if s.connected and not s.tlm_stale:
             self.led_tlm.set(theme.OK_LED, f"Telemetri {s.tlm_hz:.0f} Hz")
+            total = self.ring.total
+            if total != self._tlm_total:                  # yeni örnek geldi: nokta nabız atar
+                self._tlm_total = total
+                self.led_tlm.beat()
         elif s.connected:
             self.led_tlm.set(theme.ALARM, "Telemetri yok")
         else:

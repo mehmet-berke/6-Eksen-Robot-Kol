@@ -101,6 +101,8 @@ ALARM_TEXT = "#ffd7d4"
 DANGER_SOLID = "#d70015"   # E-STOP zemini; beyaz yazıyla 5.4:1
 DANGER_SOLID_HI = "#ea1b2c"
 DANGER_SOLID_DOWN = "#a8000f"
+HAZARD = "#ffc400"          # E-STOP çevresindeki sarı-siyah uyarı şeridi (endüstriyel mantar buton tabanı)
+HAZARD_DARK = "#17181c"
 IDLE_LED = "#5a5b63"
 # Simülasyon (MOCK) işareti: alarm/uyarı/tamam renklerinden ayrı, mor (IEC 60073'te anlamı yok)
 SIM = "#bf5af2"            # pencere kenarı (simülasyonda)
@@ -204,6 +206,7 @@ QLabel#warntext {{ color: {WARN}; }}
 QLabel#alarmtext {{ color: {ALARM_HI}; }}
 QLabel#oktext {{ color: {OK_LED}; }}
 QLabel#empty {{ color: {TEXT_FAINT}; {_t('md')} }}
+QLabel#toasttext {{ color: {TEXT}; {_t('sm')} background: transparent; }}
 QLabel#fielderror {{ color: {ALARM_HI}; {_t('sm')} }}
 
 /* Kart: cam yüzey (gölgeyi widgets.Card çizer; margin gölgenin payıdır) */
@@ -288,7 +291,7 @@ QPushButton#jog[driving="true"] {{ background: {ACCENT}; color: {TEXT_ON_ACCENT}
 QPushButton#estop {{
     background: {DANGER_SOLID}; color: {TEXT_ON_DANGER}; {_t('estop')} letter-spacing: 1px;
     border: 2px solid {DANGER_SOLID_HI}; border-radius: 12px;
-    min-width: 128px; min-height: 44px; padding: 4px 14px;
+    min-width: 140px; min-height: 48px; padding: 4px 18px;
 }}
 QPushButton#estop:hover {{ background: {DANGER_SOLID_HI}; }}
 QPushButton#estop:pressed {{ background: {DANGER_SOLID_DOWN}; }}

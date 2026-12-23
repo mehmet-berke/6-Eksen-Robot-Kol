@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
 from .. import flasher
 from ..flasher import PROFILES, FlashJob, Image
 from ..transport import SerialTransport, list_serial_ports
-from . import addons, icons, theme
+from . import addons, icons, motion, theme
 from .widgets import WARNTEXT, Card, label
 
 WARN = ("Yükleme sırasında ESP32 yeniden başlar: sürücüler kapanır, kol tork kaybeder ve referans silinir. "
@@ -107,6 +107,7 @@ class FirmwareCard(Card):
         brow.addWidget(self.bar_wait, 1)
         brow.addWidget(self.lbl_pct)
         self.body.addLayout(brow)
+        self.done_glow = motion.BorderGlow(self, theme.OK_LED, inset=theme.SHADOW)   # bitince bir kez yeşil
         self.lbl_state = label("Hazır.", "dim", wrap=True)
         self.body.addWidget(self.lbl_state)
         self.out = QPlainTextEdit()
@@ -318,6 +319,7 @@ class FirmwareCard(Card):
             if prefs is not None and self._file is None:
                 prefs.setValue("firmware/profile", self.cb_profile.currentData())
             self._bar_show(100)
+            self.done_glow.flash(theme.OK_LED)
             self.lbl_state.setText(f"Yükleme tamam{chip}. Bağlanıp seri konsolda BOOT satırını doğrulayın.")
             self.ctx.notify("ok", f"Firmware yüklendi{chip}.")
             if self._reconnect:
