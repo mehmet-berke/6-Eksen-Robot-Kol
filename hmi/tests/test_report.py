@@ -120,16 +120,19 @@ def test_help_pin_map_matches_firmware_config():
     j6 = re.search(r"#define J6_PIN (\d+)", src).group(1)
     assert pins["Servo J5 (bilek eğilme)"] == j5 and pins["Servo J6 (uç dönme)"] == j6
 
-    # Aynı GPIO iki işe verilmemeli; 34-39 yalnızca giriş, strapping pinleri (0, 2, 5, 12, 15) kullanılmamalı.
-    # Tek istisna J6 = GPIO5 (fw0.16): kartta başka boş çıkış pini kalmadı; 5 yalnız SDIO zamanlamasını seçer
-    # ve açılışta kısa PWM verir, servo sinyali için zararsız. 0/2/12/15 açılış kipini bozabilir: hiç kullanılmaz.
+    # Aynı GPIO iki işe verilmemeli; 34-39 yalnızca giriş, strapping pinleri (0, 2, 5, 12, 15) hiç kullanılmaz
+    # (fw0.17: J6 GPIO5'ten GPIO4'e alındı, açılışta servo seğirmesin; E-STOP yalnız giriş olan GPIO34'e).
     outs = [int(v) for v in step + dirs + ens] + [int(grip), int(j4), int(j5), int(j6)]
     ins = [int(scalar("ESTOP_PIN"))]
     assert len(set(outs + ins)) == len(outs + ins)
     assert int(grip) == 32 and int(j4) == 23              # Berke'nin kartında GPIO16/22 yok (17 Ara 2026)
-    assert int(j5) == 17 and int(j6) == 5                  # J5 kart v0.3 başlığında; J6 öneri
+    assert int(j5) == 17 and int(j6) == 4                  # J5 kart v0.3 başlığında; J6 kart v0.4 başlığında
+    assert ins == [34]                                      # E-STOP yalnız giriş pininde
     assert "JOY_" not in src                                # joystick sökülü: GPIO32 gripper'ın
-    assert all(p < 34 for p in outs) and not set(outs + ins) - {int(j6)} & {0, 2, 5, 12, 15}
+    assert all(p < 34 for p in outs) and not set(outs + ins) & {0, 2, 5, 12, 15}
+    # 34-39'da iç pull-up yok: INPUT_PULLUP orada sessizce işe yaramaz, dış pull-up varsayılır.
+    main = open(os.path.join(os.path.dirname(os.path.abspath(FW_CONFIG)), "main.cpp"), encoding="utf-8").read()
+    assert "pinMode(ESTOP_PIN, INPUT)" in main and "pinMode(ESTOP_PIN, INPUT_PULLUP)" not in main
 
 
 def test_help_markdown_covers_every_topic_and_current_limits():

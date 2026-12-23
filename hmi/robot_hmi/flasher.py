@@ -35,7 +35,8 @@ PROFILES = (
     Profile("esp32dev", "Varsayılan — E-STOP kapalı",
             "Donanım E-STOP butonu henüz bağlı değilse bunu yükleyin (Aşama 3 başı)."),
     Profile("esp32dev-estop", "Fiziksel E-STOP açık",
-            "Buton GPIO4–GND arasına bağlı olmalı. Bağlı değilken firmware sürekli alarm verir."),
+            "Buton GPIO34–GND arasına bağlı olmalı, GPIO34'ten 3V3'e dış pull-up (10 kΩ) ile. Bağlı değilken "
+            "firmware sürekli alarm verir."),
     Profile("esp32dev-akim-test", "Akım test yazılımı",
             "Varsayılanla aynı; ek olarak boşta kalan J1'in sürücüsü 2 sn sonra bırakılır (cızırtı/ısınma "
             "denemesi). Bırakılmışken J1'i elle itmeyin. J2/J3 bırakılmaz."),
@@ -43,8 +44,8 @@ PROFILES = (
             "Varsayılanla aynı; ek olarak J4 bilek servosu (MG996R, GPIO23, ±90°) ve MG90S gripper (GPIO32, açık "
             "40°, kapalı 175°) açılır. Servo beslemesi ayrı 5 V regülatörden (MG996R için en az 2 A), GND ortak. "
             "Ayarlar > J4 ve Gripper kartları."),
-    Profile("esp32dev-6eksen", "6 eksen bilek (J4 GPIO23, J5 GPIO17, J6 GPIO5, gripper GPIO32)",
-            "Bilek ve gripper profiline ek olarak bilek modülü v3.1'in J5 (eğilme, GPIO17) ve J6 (dönme, GPIO5) "
+    Profile("esp32dev-6eksen", "6 eksen bilek (J4 GPIO23, J5 GPIO17, J6 GPIO4, gripper GPIO32)",
+            "Bilek ve gripper profiline ek olarak bilek modülü v3.1'in J5 (eğilme, GPIO17) ve J6 (dönme, GPIO4) "
             "MG996R servoları açılır, ikisi de ±90°. Üç MG996R aynı anda kalkışta ~7 A çekebilir: servo hattını "
             "en az 5 A'lik ayrı 5-6 V regülatörden besleyin, GND ortak. Kontrol sayfasında J5 ve J6 satırları."),
 )

@@ -15,6 +15,20 @@ Sıfırdan tasarlanan, 3D baskı masaüstü robot kol: mekanik, elektronik, ESP3
 
 ![Prototip 1 blok diyagramı](electronics/blok_diyagrami.svg)
 
+## Arayüz animasyonları
+
+Önce / sonra (HMI v1.11.9 → v1.15.0):
+
+![Kontrol sayfası önce / sonra](docs/gorseller/animasyonlar/kontrol-once-sonra.png)
+
+![Çubuklar ve anahtar önce / sonra](docs/gorseller/animasyonlar/cubuklar-once-sonra.png)
+
+![Basma dalgası ve akan çubuklar](docs/gorseller/animasyonlar/animasyon-once-sonra.gif)
+
+![Hareketli öğeler](docs/gorseller/animasyonlar/hareketli-ogeler.gif)
+
+![E-STOP önce / sonra](docs/gorseller/animasyonlar/estop-once-sonra.png)
+
 ## Hızlı başlangıç
 
 **Robot olmadan dene (Windows):** [Python 3.10+](https://www.python.org/downloads/) kur, repoyu ZIP olarak indirip çıkar, `hmi/run_hmi.bat` dosyasına çift tıkla. Port listesinden **MOCK** seçip **Bağlan**.

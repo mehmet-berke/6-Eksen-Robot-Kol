@@ -810,7 +810,7 @@ void setup() {
     digitalWrite(EN_PIN[i], HIGH); pinMode(EN_PIN[i], OUTPUT);
     digitalWrite(EN_PIN[i], HIGH);   // sıra önemli: pinMode önce gelirse çıkış bir an LOW olur (sürücü anlık açılır)
   }
-  pinMode(ESTOP_PIN, INPUT_PULLUP);
+  pinMode(ESTOP_PIN, INPUT);                                             // GPIO34: iç pull-up yok, kartta dış pull-up
   if (DRIVER_DIAG_ENABLED) for (int i = 0; i < 3; i++) pinMode(DIAG_PIN[i], INPUT);
   grip_hw::begin();                                                      // gripper'sız derlemede boş
   j4_hw::begin();                                                        // bileksiz derlemede boş
@@ -844,7 +844,7 @@ void setup() {
   wifiSetup(nvs);
 #endif
 
-  outPrintln("BOOT robot-kol fw0.16" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+  outPrintln("BOOT robot-kol fw0.17" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
