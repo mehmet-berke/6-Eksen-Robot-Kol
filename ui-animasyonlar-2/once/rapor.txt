@@ -1,16 +1,17 @@
 ## 1366x768 (ölçek %100, pencere 1366x698)
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 549 px (+59)
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
 [calib] sorun yok
-[settings] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 802 px (+312)
 [settings/tool] sorun yok
 [settings/motion] sorun yok
-[settings/system] sorun yok
+[settings/system] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 783 px (+293)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
@@ -31,7 +32,8 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @123,99 1818x879
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
@@ -42,10 +44,12 @@
 [record] sorun yok
 [events] sorun yok
 [calib] sorun yok
-[settings] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 586 px, içerik 802 px (+216)
 [settings/tool] sorun yok
 [settings/motion] sorun yok
-[settings/system] sorun yok
+[settings/system] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 586 px, içerik 783 px (+197)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] sorun yok
@@ -61,11 +65,11 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 463 px (+21)
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 802 px (+360)
 [settings/tool] sorun yok
 [settings/motion] sorun yok
 [settings/system] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 477 px (+35)
+  - kaydırma çubuğu: QScrollArea görünen 442 px, içerik 783 px (+341)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
