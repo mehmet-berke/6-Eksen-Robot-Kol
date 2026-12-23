@@ -19,6 +19,8 @@ en az 3:1 (WCAG 2.1 AA / 1.4.11). Hex yüzey renkleri, yarı saydam yüzeylerin 
 
 from __future__ import annotations
 
+import os
+
 # ---------------------------------------------------------------- boşluk ve yarıçap
 # 4 tabanlı ölçek. Kart dolgusu SPACE_4/SPACE_3, sayfa SPACE_6/SPACE_4, satır arası SPACE_2.
 SPACE_1 = 4
@@ -150,6 +152,13 @@ def _t(key: str) -> str:
     size, weight = TYPE[key]
     return f"font-size: {size}px; font-weight: {weight};"
 
+
+# Açılır kutu / sayı kutusu okları (SVG, renkleri TEXT_DIM ve TEXT_FAINT; test_design denetler).
+# Qt stil sayfası yolu ileri eğik çizgiyle ister; PyInstaller assets klasörünü pakete koyar.
+_ARROW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "ui")
+_ARROW = {k: os.path.join(_ARROW_DIR, f).replace("\\", "/") for k, f in (
+    ("down", "ok-asagi.svg"), ("up", "ok-yukari.svg"),
+    ("down_off", "ok-asagi-pasif.svg"), ("up_off", "ok-yukari-pasif.svg"))}
 
 STYLESHEET = f"""
 * {{ font-family: {FONT}; font-size: {TYPE['md'][0]}px; color: {TEXT}; }}
@@ -317,6 +326,13 @@ QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {BORDER_STR
     selection-background-color: {ACCENT_DK}; padding: 4px; }}
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button, QSpinBox::up-button, QSpinBox::down-button {{
     width: 18px; background: {GLASS_BTN}; border-left: 1px solid {GLASS_EDGE}; }}
+/* Oklar: alt denetim (drop-down / up-button) stillenince Qt oku kendisi çizmez */
+QComboBox::down-arrow {{ image: url("{_ARROW['down']}"); width: 10px; height: 7px; }}
+QComboBox::down-arrow:disabled {{ image: url("{_ARROW['down_off']}"); }}
+QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {{ image: url("{_ARROW['up']}"); width: 9px; height: 6px; }}
+QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {{ image: url("{_ARROW['down']}"); width: 9px; height: 6px; }}
+QDoubleSpinBox::up-arrow:disabled, QSpinBox::up-arrow:disabled {{ image: url("{_ARROW['up_off']}"); }}
+QDoubleSpinBox::down-arrow:disabled, QSpinBox::down-arrow:disabled {{ image: url("{_ARROW['down_off']}"); }}
 
 /* Metin alanları */
 QPlainTextEdit {{ background: {SUNKEN}; border: 1px solid {GLASS_EDGE}; border-radius: {RADIUS_MD}px;
