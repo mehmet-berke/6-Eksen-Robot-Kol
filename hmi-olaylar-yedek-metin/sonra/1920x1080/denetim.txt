@@ -2,8 +2,7 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1824x885
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -12,6 +11,5 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok

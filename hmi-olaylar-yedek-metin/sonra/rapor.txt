@@ -1,6 +1,8 @@
 ## 1366x768 (ölçek %100, pencere 1366x698)
-[kurulum rehberi] sorun yok
-[control] sorun yok
+[kurulum rehberi] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 633 px (+72)
+[control] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
 [program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
 [monitor] sorun yok
@@ -14,18 +16,19 @@
 [settings/system] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 783 px (+287)
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
+[otomatik kontrol] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
 [otomatik program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
-[acil durum] sorun yok
+[acil durum] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 511 px, içerik 637 px (+126)
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
 [kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1824x885
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -34,8 +37,7 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
@@ -43,8 +45,7 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1440x669
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -55,15 +56,16 @@
   - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1440x669
-[acil durum] sorun yok
+[otomatik program] sorun yok
+[acil durum] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 607 px, içerik 637 px (+30)
 
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
-[kurulum rehberi] sorun yok
-[control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+[kurulum rehberi] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 633 px (+120)
+[control] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 609 px (+96)
+[program] sorun yok
 [monitor] sorun yok
 [record] 2 sorun
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
@@ -78,8 +80,9 @@
 [settings/system] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 783 px (+335)
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
+[otomatik kontrol] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 609 px (+96)
 [otomatik program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
 [acil durum] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 483 px (+20)
+  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 637 px (+174)
