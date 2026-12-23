@@ -259,7 +259,7 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.16 gripper-servo j4-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.17 gripper-servo j4-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.j4_state == "R" and t.j4 is None and t.grip_state == "R"
 
