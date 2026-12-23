@@ -10,7 +10,7 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik kontrol] 1 sorun
+  - ekran dışı: ControlPage#page @97,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok

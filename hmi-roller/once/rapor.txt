@@ -6,8 +6,7 @@
 [program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @98,96 1270x573
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -20,7 +19,7 @@
 [otomatik kontrol] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
 [otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1270x573
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
 [acil durum] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 511 px, içerik 614 px (+103)
 
@@ -37,20 +36,17 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[otomatik kontrol] 1 sorun
+  - ekran dışı: ControlPage#page @97,96 1824x885
+[otomatik program] sorun yok
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
-[kurulum rehberi] 2 sorun
-  - ekran dışı: Toast @1210,669 340x36
-  - ekran dışı: Toast @1210,713 340x36
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1440x669
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -61,8 +57,7 @@
   - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1440x669
+[otomatik program] sorun yok
 [acil durum] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 607 px, içerik 614 px (+7)
 
@@ -88,7 +83,6 @@
 [settings/files] sorun yok
 [otomatik kontrol] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 513 px, içerik 609 px (+96)
-[otomatik program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+[otomatik program] sorun yok
 [acil durum] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 614 px (+151)

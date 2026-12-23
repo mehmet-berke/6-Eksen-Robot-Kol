@@ -56,7 +56,7 @@
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [otomatik program] 3 sorun
-  - ekran dışı: ProgramPage#page @120,96 1270x573
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [acil durum] 4 sorun
