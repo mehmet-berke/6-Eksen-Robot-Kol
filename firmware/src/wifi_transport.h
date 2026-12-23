@@ -179,8 +179,9 @@ static void wifiLoadConfig(Preferences& nvs) {
   if (s.length() > 0) {
     strncpy(apPass, s.c_str(), sizeof(apPass) - 1);
   } else {
-    // NVS'te şifre yok: MAC'ten benzersiz şifre üret
-    wifiDefaultPassword(apPass, sizeof(apPass));
+    // NVS'te şifre yok: rastgele şifre üret ve kaydet
+    wifiGenerateRandomPassword(apPass, sizeof(apPass));
+    nvs.putString(NVS_AP_PASS, apPass);
   }
 }
 
@@ -212,6 +213,9 @@ void wifiSetup(Preferences& nvs) {
 
   if (wifiMode == 1 && staSSID[0]) wifiStartSTA();
   else wifiStartAP();
+
+  // Şifreyi seri porttan göster (HMI'da da okunabilir)
+  Serial.printf("WIFI_PASS %s\n", apPass);
 
   MDNS.begin(MDNS_HOSTNAME);
   MDNS.addService("http", "tcp", HTTP_PORT);

@@ -10,20 +10,20 @@
 #define WIFI_AP_SSID "RobotKol"
 #endif
 
-// Cihaza özgü şifre: NVS'ten okunur, yoksa MAC adresinden üretilir.
-// "robotkol123" tahmin edilebilir; her cihazda farklı olması gerekir.
-// İlk kullanımda `WIFIAP <yeni-şifre>` ile değiştirin.
-#ifndef WIFI_AP_PASS
-#define WIFI_AP_PASS_FALLBACK "robotkol123"
-#endif
+// Cihaza özgü şifre: NVS'ten okunur, yoksa ilk açılışta esp_random() ile üretilir.
+// MAC'ten üretmek güvenli değil: MAC = BSSID, Wi-Fi taramasında herkese görünür.
+// Üretilen şifre NVS'e kaydedilir ve yalnızca seri porttan okunabilir.
+// İlk kullanımda `WIFIAP <yeni-şifre>` ile değiştirilebilir.
 
-// MAC'in son 4 hex'inden benzersiz varsayılan şifre üretir: "RK_XXXX"
-// Çağrılmadan önce WiFi başlatılmış olmalı.
-static inline void wifiDefaultPassword(char* out, size_t len) {
-  uint64_t mac = ESP.getEfuseMac();
-  uint16_t id = (uint16_t)((mac >> 24) ^ (mac >> 8) ^ mac);
-  snprintf(out, len, "RK_%04X_%04X", (unsigned)(id & 0xFFFF),
-           (unsigned)((mac >> 32) & 0xFFFF));
+// esp_random() ile rastgele 8 haneli alfanümerik şifre üretir: "RK_XXXXXXXX"
+static inline void wifiGenerateRandomPassword(char* out, size_t len) {
+  static const char charset[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  char body[9];
+  for (int i = 0; i < 8; i++) {
+    body[i] = charset[esp_random() % (sizeof(charset) - 1)];
+  }
+  body[8] = 0;
+  snprintf(out, len, "RK_%s", body);
 }
 
 #ifndef WIFI_AP_CHANNEL

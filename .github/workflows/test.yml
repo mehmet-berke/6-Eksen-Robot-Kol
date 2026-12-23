@@ -59,7 +59,7 @@ jobs:
           if-no-files-found: ignore
 
   firmware:
-    name: Firmware derlemesi (dört profil)
+    name: Firmware derlemesi (beş profil)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +70,7 @@ jobs:
         run: pip install platformio
       - name: Profilleri derle
         working-directory: firmware
-        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-akim-test -e esp32dev-gripper
+        run: pio run -e esp32dev -e esp32dev-estop -e esp32dev-akim-test -e esp32dev-gripper -e esp32dev-wifi
 
   kurulum:
     # Gerçek kurulum paketi: eski sürüm temizliği ve uygulama açıkken üstüne kurulum ("kod 5" olmasın)

@@ -112,7 +112,7 @@ class TestFirmwareSources:
     def test_wifi_config_constants(self):
         """wifi_config.h gerekli sabitleri tanımlamalı."""
         src = read_text(os.path.join(SRC, "wifi_config.h"))
-        for name in ["WIFI_AP_SSID", "WIFI_AP_PASS", "WIFI_WS_PORT",
+        for name in ["WIFI_AP_SSID", "WIFI_WS_PORT",
                       "WIFI_HTTP_PORT", "WIFI_MDNS_HOST", "HB_TIMEOUT_MS"]:
             assert name in src, f"{name} wifi_config.h'da yok"
 
@@ -1075,15 +1075,22 @@ class TestWsLineParsing:
 class TestDevicePassword:
     """Cihaza özel varsayılan şifre kontrolü."""
 
-    def test_default_password_uses_mac(self):
-        """wifi_config.h varsayılan şifre MAC'den türetilmeli."""
+    def test_default_password_uses_esp_random(self):
+        """wifi_config.h varsayılan şifre esp_random() ile üretilmeli (MAC değil)."""
         src = (FW / "src" / "wifi_config.h").read_text(encoding="utf-8")
-        # Yeni tasarım: varsayılan şifre MAC tabanlı fonksiyonla üretilir
-        # veya en azından tahmin edilebilir sabit şifre uyarısı var
-        has_mac_based = "WiFi.macAddress" in src or "ESP.getEfuseMac" in src or "MAC" in src
-        has_warning = "değiştir" in src.lower() or "change" in src.lower() or "tahmin" in src.lower()
-        assert has_mac_based or has_warning, \
-            "Varsayılan şifre tahmin edilebilir; MAC tabanlı üretim veya uyarı olmalı"
+        assert "esp_random" in src, "Şifre esp_random() ile üretilmeli"
+        assert "getEfuseMac" not in src, "MAC tabanlı şifre güvenli değil (BSSID'den okunur)"
+
+    def test_password_saved_to_nvs_on_first_boot(self):
+        """İlk açılışta üretilen şifre NVS'e kaydedilmeli."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        assert "putString" in src and "NVS_AP_PASS" in src, \
+            "Üretilen şifre NVS'e kaydedilmeli"
+
+    def test_password_shown_on_serial(self):
+        """Şifre seri porttan gösterilmeli."""
+        src = (FW / "src" / "wifi_transport.h").read_text(encoding="utf-8")
+        assert "WIFI_PASS" in src, "Şifre seri portta WIFI_PASS satırıyla gösterilmeli"
 
     def test_ap_password_minimum_8_chars(self):
         """wifiSetAP en az 8 karakter şifre ister."""
@@ -1093,7 +1100,7 @@ class TestDevicePassword:
     def test_ssid_includes_identifier(self):
         """SSID'de cihaz tanımlayıcısı olmalı (ya da kullanıcı değiştirebilmeli)."""
         src = (FW / "src" / "wifi_config.h").read_text(encoding="utf-8")
-        # SSID sabit "RobotKol" ama AP şifresi MAC tabanlı → yeterli
+        # SSID sabit "RobotKol", şifre esp_random ile üretilir
         assert "WIFI_AP_SSID" in src
 
 
@@ -1176,3 +1183,9 @@ class TestWsPartitionStatic:
         assert "GRIPPER_TYPE=1" in flags_str
         assert "J4_SERVO=1" in flags_str
         assert "WebSockets" in flags_str
+
+    def test_wifi_profile_in_ci(self):
+        """esp32dev-wifi CI'da derlenmeli."""
+        for name in ("test.yml", "firmware.yml"):
+            yml = (REPO / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            assert "esp32dev-wifi" in yml, f"{name}'de esp32dev-wifi profili eksik"
