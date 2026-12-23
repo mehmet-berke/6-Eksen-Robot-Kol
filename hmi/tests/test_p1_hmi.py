@@ -88,12 +88,12 @@ def test_mode_does_not_change_while_moving_or_running(waiter):
 # ------------------------------------------------------------------ arayüz
 def test_sim_badge_frame_and_mode_button(app, win):
     w = win
-    assert not w.sim_badge.isVisible() and not w.sim_frame.isVisible()       # bağlı değil
+    assert not w.sim_badge.isVisible() and not w.centralWidget().property("sim")   # bağlı değil
     assert w.btn_mode.text() == "MANUEL" and w.btn_mode.objectName() == "mode_manual"
     bring_up(app, w)
     pump(app, 0.2)
     assert w.sim_badge.isVisible() and w.sim_badge.text().startswith("SİMÜLASYON")
-    assert w.sim_frame.isVisible() and w.sim_frame.geometry() == w.rect()
+    assert w.centralWidget().property("sim") is True                         # mor pencere kenarı
     QTest.mouseClick(w.btn_mode, Qt.LeftButton)                               # onay (fikstürde evet)
     assert pump(app, 0.5, lambda: w.btn_mode.text() == "OTOMATİK")
     assert w.ctl.auto and w.btn_mode.objectName() == "mode_auto"

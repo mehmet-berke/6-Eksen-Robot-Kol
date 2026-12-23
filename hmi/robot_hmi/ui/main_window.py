@@ -6,7 +6,7 @@ import threading
 import time
 
 from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QKeyEvent, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
@@ -31,25 +31,7 @@ from .pages.settings import SettingsPage
 from .widgets import SpeedBar, StatePill, StatusLed, label, set_css, set_role, vsep
 
 MOCK = "MOCK"
-
-
-class SimFrame(QWidget):
-    """Simülasyonda (MOCK) pencerenin kenarında mor çerçeve: gerçek robottan bir bakışta ayrılsın.
-    Fareyi geçirir; yalnız çizer."""
-    WIDTH = 3
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
-        self.hide()
-
-    def paintEvent(self, _):  # noqa: N802 (Qt adı)
-        qp = QPainter(self)
-        w = self.WIDTH
-        qp.setPen(QPen(QColor(theme.SIM), w))
-        qp.drawRect(self.rect().adjusted(w // 2, w // 2, -(w + 1) // 2, -(w + 1) // 2))
+SIM_EDGE = 3        # simülasyonda pencerenin mor kenarı (px); theme: QWidget#root[sim="true"]
 
 
 class GlobalKeyFilter(QObject):
@@ -138,8 +120,6 @@ class MainWindow(QMainWindow):
         self.control.model_changed.connect(self._apply_model)
         self.calib.model_changed.connect(self._apply_model)
         self._build_statusbar()
-        self.sim_frame = SimFrame(self)
-        self._sim_key = None
 
         self._key_filter = GlobalKeyFilter(self.do_estop)
         QApplication.instance().installEventFilter(self._key_filter)
@@ -466,9 +446,7 @@ class MainWindow(QMainWindow):
         wide = self.width() >= 1320
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
-        if hasattr(self, "sim_frame"):
-            self.sim_frame.setGeometry(self.rect())
-            self.sim_frame.raise_()
+
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -644,10 +622,14 @@ class MainWindow(QMainWindow):
         set_role(self.sim_badge, "sim_badge" if sim else "real_badge")
         self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor" if sim else
                                   f"{s.port} üzerinden gerçek robota bağlı: komutlar kolu hareket ettirir")
-        self.sim_frame.setVisible(sim)
-        if sim:
-            self.sim_frame.setGeometry(self.rect())
-            self.sim_frame.raise_()
+        # Simülasyonda pencere kenarı mor (QSS: QWidget#root[sim="true"]); üst katman yok, çizim maliyeti yok
+        root = self.centralWidget()
+        if bool(root.property("sim")) != sim:
+            root.setProperty("sim", sim)
+            root.style().unpolish(root)
+            root.style().polish(root)
+            m = SIM_EDGE if sim else 0                  # kenar, üst bar ve sayfaların altında kalmasın
+            root.layout().setContentsMargins(m, m, m, m)
 
     def _on_speed(self, v: int, send: bool = True):
         self.lbl_speed.setText(f"%{v}" + ("  YÜKSEK" if v > 50 else ""))
