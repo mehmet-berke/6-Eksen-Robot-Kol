@@ -68,5 +68,5 @@ def test_no_confirm_when_arm_moved_after_preview(app, win):
     c.viewer.stop_preview()
     assert w.ctl.move_j([10.0, 0.0, 0.0]).ok                            # kol önizlemeden sonra oynadı
     assert pump(app, 6, lambda: abs(s().angles[0] - 10.0) < 0.2 and not s().moving)
-    assert pump(app, 2, lambda: not t.btn_go.isEnabled())
-    assert "Önizle" in t.btn_go.toolTip()
+    # hareket bitince sayfa bir sonraki yenilemede nedeni günceller (o ana kadar "Hareket sürüyor" kalabilir)
+    assert pump(app, 2, lambda: not t.btn_go.isEnabled() and "Önizle" in t.btn_go.toolTip()), t.btn_go.toolTip()

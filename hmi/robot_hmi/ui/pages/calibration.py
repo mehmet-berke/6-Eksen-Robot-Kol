@@ -251,7 +251,7 @@ class CalibrationPage(Page):
     # ------------------------------------------------------------ 3 l3 / yanal ofset
     def _page_lengths(self) -> QWidget:
         w, v = self._wrap()
-        c = Card("l3 (J3 → TCP) ve yanal ofset")
+        c = Card("l3 (J3 → J4 servo üstü) ve yanal ofset")
         c.body.addWidget(label(
             "Kolu dik duruşa getirin (0° / 0° / 0°). Dik duruşta uç yüksekliği h1 + l2 + l3'tür, "
             "yana kaçıklık ise doğrudan yanal ofsettir. Yükseklik tabanın oturduğu yüzeyden ölçülür.",
@@ -292,7 +292,7 @@ class CalibrationPage(Page):
 
     def _lengths_values(self):
         m = self.ctx.ctl.model
-        return l3_from_upright(self.len_h.value(), m), lateral_from_upright(self.len_lat.value())
+        return l3_from_upright(self.len_h.value(), m), lateral_from_upright(self.len_lat.value(), m)
 
     def _lengths_preview(self):
         try:

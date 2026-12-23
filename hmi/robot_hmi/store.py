@@ -46,6 +46,20 @@ class RobotSnapshot:
     has_j4: bool = False                        # telemetride J4 alanları var (fw0.12 Bilek + gripper profili)
     j4: Optional[float] = None                  # bilek açısı (°); None = bilinmiyor/serbest
     j4_state: str = ""                          # "R" serbest, "M" gidiyor, "H" tutuyor
+    has_j56: bool = False                       # telemetride J5/J6 alanları var (fw0.16, 6 eksen bilek profili)
+    j5: Optional[float] = None                  # bilek modülü J5 (eğilme) / J6 (dönme) açısı (°); None = serbest
+    j5_state: str = ""
+    j6: Optional[float] = None
+    j6_state: str = ""
+
+    def wrist_angle(self, joint: int) -> Optional[float]:
+        return {4: self.j4, 5: self.j5, 6: self.j6}[joint]
+
+    def wrist_state(self, joint: int) -> str:
+        return {4: self.j4_state, 5: self.j5_state, 6: self.j6_state}[joint]
+
+    def has_wrist(self, joint: int) -> bool:
+        return self.has_j4 if joint == 4 else self.has_j56
 
     @property
     def latched(self) -> bool:

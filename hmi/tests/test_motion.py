@@ -143,7 +143,7 @@ def test_speed_bar_pulses_once_when_crossing_50(app, win):
 
 
 def test_splash_draws_logo_and_closes(app):
-    s = motion.Splash("Robot Kol", "1.13.0")
+    s = motion.Splash("Robot Kol", "1.14.0")
     s.run(200)
     assert s.progress > 0.95 and s.bar.value() == 70
     host = QWidget()

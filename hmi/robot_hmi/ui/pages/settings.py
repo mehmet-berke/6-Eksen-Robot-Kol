@@ -26,7 +26,7 @@ FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("a1", "Omuz yatay ofseti", -1000, 1000),
           ("lateral", "Yanal ofset (kol düzlemi, + sol)", -300, 300),
           ("l2", "Üst kol J2 → J3", 1, 2000),
-          ("l3", "Ön kol J3 → TCP", 1, 2000),
+          ("l3", "Ön kol J3 → J4 servo üstü", 1, 2000),
           ("floor_z", "Zemin yüksekliği", -2000, 2000),
           ("clearance", "Zemin güvenlik payı", 0, 500))
 
@@ -115,7 +115,8 @@ class SettingsPage(Page):
         # kinematik
         k = Card("Kinematik model")
         k.body.addWidget(label("3B ikiz, ters kinematik ve zemin koruması bu ölçüleri kullanır. "
-                               "Değerler STEP'ten alındı; J3 → TCP öneridir, gerçek ölçüyle güncelleyin.",
+                               "Kol boyları Montaj1.STEP'ten, bilek ölçüleri bilek modülü v3.1'den; "
+                               "gerçek ölçüyle güncelleyin.",
                                "faint", wrap=True))
         g = QGridLayout()
         g.setHorizontalSpacing(12)
@@ -620,7 +621,7 @@ class SettingsPage(Page):
 
     def _show_workspace(self, m: KinematicModel):
         sec = workspace_section(m)
-        inner, outer = abs(m.l2 - m.l3), m.l2 + m.l3
+        inner, outer = abs(m.l2 - m.l3_eff), m.l2 + m.l3_eff
         self.lbl_ws.setText(f"Omuzdan erişim {inner:.0f} … {outer:.0f} mm · taban dönüşü "
                             f"{JOINTS[0].min_deg:+.0f} … {JOINTS[0].max_deg:+.0f}° · "
                             f"kesit alanı {sec.area / 1e4:.0f} cm² · tekillikten uzak kesit "

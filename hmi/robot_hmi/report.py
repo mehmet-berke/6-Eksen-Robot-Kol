@@ -43,7 +43,7 @@ def model_table(model: KinematicModel) -> List[str]:
     out = ["| Parametre | Değer |", "|---|---|"]
     for key, text in (("h1", "Taban → omuz (J2)"), ("a1", "Omuz yatay ofseti"),
                       ("lateral", "Yanal ofset"), ("l2", "Üst kol J2 → J3"),
-                      ("l3", "Ön kol J3 → TCP"), ("floor_z", "Zemin"), ("clearance", "Zemin payı")):
+                      ("l3", "Ön kol J3 → J4 servo üstü"), ("floor_z", "Zemin"), ("clearance", "Zemin payı")):
         out.append(f"| {text} (`{key}`) | {getattr(model, key):.1f} mm |")
     for j, m in zip(JOINTS, model.maps):
         out.append(f"| {j.key} yön / ofset | {'+' if m.sign > 0 else '−'} / {m.offset_deg:+.2f}° |")
@@ -80,7 +80,7 @@ def calibration_section(cal: CalibrationResult) -> List[str]:
         out += ["", "Limitler koda gömülü: `firmware/src/config.h` (`MIN_DEG` / `MAX_DEG`) ve "
                     "`hmi/robot_hmi/config.py` (`JOINTS`) birlikte güncellenir.", ""]
     if cal.lengths:
-        names = {"l3": "Ön kol J3 → TCP", "lateral": "Yanal ofset", "h1": "Taban → omuz", "l2": "Üst kol"}
+        names = {"l3": "Ön kol J3 → J4 servo üstü", "lateral": "Yanal ofset", "h1": "Taban → omuz", "l2": "Üst kol"}
         out += ["### Ölçülen uzunluklar", "", "| Parametre | Değer |", "|---|---|"]
         out += [f"| {names.get(k, k)} (`{k}`) | {v:.1f} mm |" for k, v in cal.lengths.items()]
         out += ["", "Bu değerler `robot_config.json`'a yazıldı (Ayarlar sayfasından da değiştirilebilir).", ""]

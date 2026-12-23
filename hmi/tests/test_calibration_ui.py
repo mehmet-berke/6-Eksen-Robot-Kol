@@ -97,13 +97,13 @@ def test_lengths_step_writes_config_and_applies_model(app, win):
     bring_up(app, w)
     p = goto_calib(app, w)
     m0 = w.ctl.model
-    p.len_h.setValue(m0.h1 + m0.l2 + 210.0)
+    p.len_h.setValue(m0.h1 + m0.l2 + 210.0 + float(m0.tool_vector()[2] - m0.l3))   # bilek + gripper boyu
     p.len_lat.setValue(-15.0)
     p._lengths_apply()
     pump(app, 0.2)
-    assert w.ctl.model.l3 == pytest.approx(210.0) and w.ctl.model.lateral == pytest.approx(-15.0)
-    on_disk = load_model(user_config_path())
-    assert on_disk.l3 == pytest.approx(210.0) and on_disk.lateral == pytest.approx(-15.0)
+    assert w.ctl.model.l3 == pytest.approx(210.0, abs=0.06) and w.ctl.model.lateral == pytest.approx(-15.0)
+    on_disk = load_model(user_config_path())                # kutu 0.1 mm'ye yuvarlar
+    assert on_disk.l3 == pytest.approx(210.0, abs=0.06) and on_disk.lateral == pytest.approx(-15.0)
     assert w.ctl.model.home == m0.home                     # home pozu korunur
     assert "l3" in p.cal.lengths
 
