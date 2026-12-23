@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 import os
+import dataclasses
 import time
 from typing import Optional
 
@@ -62,6 +63,7 @@ def robot_meshes() -> Optional[RobotMeshes]:
         _MESHES["m"] = load_robot_meshes(MESH_PATH)
     return _MESHES["m"]
 PATH_MAX_POINTS = 4000          # şerit sabit boy: uzun yol seyreltilerek alınır
+MOTION_PIXELS = 300_000                            # yazılımsal yolda hareket karesinin en çok piksel sayısı
 LIGHT = np.array([0.35, -0.45, 0.82]); LIGHT = LIGHT / np.linalg.norm(LIGHT)
 AMBIENT = 0.38
 
@@ -102,6 +104,7 @@ class Viewer3D(QWidget):
         self._last = None
         self._fov = math.radians(40)
         self._sharp_next = False                           # sıradaki kare keskin (2x2) mi
+        self._sw_next = 0.0                                # yazılımsal yol: sıradaki karenin en erken zamanı
         self._refine = QTimer(self)                         # değişiklik durunca bir kez keskin yeniden çizim
         self._refine.setSingleShot(True)
         self._refine.setInterval(400)
@@ -230,6 +233,19 @@ class Viewer3D(QWidget):
     def _wrist_on(self) -> bool:
         return bool(self.model.wrist.enabled)
 
+    def _vm(self) -> KinematicModel:
+        """Çizimde kullanılan model: bilek açıları bu görünümünkü (canlıda telemetri, önizlemede iz). Paylaşılan
+        modelin bilek durumu farklıysa (kayıt, önizleme) bir kopya; paylaşılan model hiç değiştirilmez."""
+        m = self.model
+        w = self.wrist_deg
+        if tuple(m.wrist_deg) == w:
+            return m
+        c = getattr(self, "_vm_cache", None)
+        if c is None or c[0] is not m or c[1] != w:
+            c = (m, w, dataclasses.replace(m, wrist_deg=w))
+            self._vm_cache = c
+        return c[2]
+
     def set_ghost(self, deg):
         g = None if deg is None else np.asarray(deg, float)
         if (g is None) != (self._ghost is None) or (g is not None and not np.array_equal(g, self._ghost)):
@@ -259,7 +275,7 @@ class Viewer3D(QWidget):
         pts = np.asarray(points_deg, float).reshape(-1, 3)
         if len(pts) < 2:
             return False
-        tcp_arr = np.asarray(tcp, float) if tcp is not None else self.model.fk_many(pts)[1]
+        tcp_arr = np.asarray(tcp, float) if tcp is not None else self._vm().fk_many(pts)[1]
         self.set_path(tcp_arr, hits)
         tr = None
         if tracks:
@@ -326,8 +342,10 @@ class Viewer3D(QWidget):
             self._disp = self._target.copy()
             self._dirty = True
         if self._dirty:
+            if self._gl is None and time.monotonic() < self._sw_next:
+                return                                     # önceki kare kadar bekle: olay döngüsü (jog tiki) aç kalsın
             if self._connected:
-                t = self.model.fk(self._disp).tcp
+                t = self._vm().fk(self._disp).tcp
                 if not self._trail or np.linalg.norm(t - self._trail[-1]) > 2.0:
                     self._trail.append(t)
                     if len(self._trail) > 160:
@@ -436,7 +454,7 @@ class Viewer3D(QWidget):
         if self.meshes is not None:                                   # hayalet (yeşil) de gerçek parçalarla
             return self._build_mesh(deg, cols)
         s = TriSink()
-        fk = self.model.fk(deg)
+        fk = self._vm().fk(deg)
         O, S, E, T, u = fk.base, fk.shoulder, fk.elbow, fk.tcp, fk.u
         w = np.array([0, 0, 1.0])
         m = np.cross(u, w)
@@ -450,7 +468,7 @@ class Viewer3D(QWidget):
         s.cylinder(S + m * lo, S + m * hi, 38, jc, seg=seg)               # J2 aktüatörü
         s.cylinder(S + lat, E, 22, l1, seg=seg)                                 # üst kol
         s.cylinder(E - m * 34, E + m * 24, 30, jc, seg=seg)               # J3 aktüatörü
-        f6 = self.model.fk6(list(deg[:3]) + list(self.wrist_deg))
+        f6 = self._vm().fk6(list(deg[:3]) + list(self.wrist_deg))
         ext = (f6.j4 - E) / max(1e-6, np.linalg.norm(f6.j4 - E))         # ön kol ekseni
         F = E + ext * J4_FLANGE_FROM_J3_MM                                # J4 mil ucu (flanş): tasarım ölçüsü, l3'ten
         hd, hl = J4_HOUSING_MM                                            # bağımsız (eski ayarda l3 190 kısaltıyordu)
@@ -470,7 +488,7 @@ class Viewer3D(QWidget):
     def _mesh_pose(self, deg):
         """Gerçek tasarımın parça dönüşümleri, gripper'ın oturduğu yüz ve takım çerçevesi (sütunlar: çene yönü,
         y, takım ekseni). Bilek modülü açıksa gripper uç flanşında, kapalıysa J4 korna yüzünde."""
-        fk = self.model.fk(deg)
+        fk = self._vm().fk(deg)
         wrist = self._wrist_on() and self.meshes.has_wrist
         q = list(self.model.to_model(deg[:3])) + ([math.radians(a) for a in self.wrist_deg] if wrist else [])
         poses = self.meshes.poses(*q)
@@ -535,8 +553,12 @@ class Viewer3D(QWidget):
     def paintEvent(self, _):
         if self._gl is not None:
             return                                          # ekran kartı tuvali (GLCanvas) çiziyor
+        t0 = time.monotonic()
         qp = QPainter(self)
         self._paint(qp, None)
+        qp.end()
+        t1 = time.monotonic()
+        self._sw_next = t1 + min(0.25, t1 - t0)            # yazılımsal çizim zamanın en çok yarısını alır
 
     def _paint_gl(self, cv):
         """GLCanvas.paintGL: aynı sahne, katı gövdeler ekran kartında."""
@@ -553,7 +575,7 @@ class Viewer3D(QWidget):
         g.setColorAt(1, QColor(theme.BG2))
         qp.fillRect(self.rect(), g)
         self._draw_grid(qp)
-        fk_now = self.model.fk(self._disp)
+        fk_now = self._vm().fk(self._disp)
         if self._ws:
             if cv is not None:
                 qp.beginNativePainting()
@@ -655,12 +677,22 @@ class Viewer3D(QWidget):
         V, F, C = sink.arrays()
         if len(F) == 0:
             return
-        h = (self.height() / 2) / math.tan(self._fov / 2)
+        # Hareket karesi (ss=1) büyük pencerede düşük çözünürlükte taranıp büyütülür: süre piksel sayısıyla
+        # artar ve uzun kare jog tiklerini geciktirir. Keskin kare (ss=2) her zaman tam çözünürlükte.
+        k = 1.0 if ss > 1 else min(1.0, math.sqrt(MOTION_PIXELS / max(1, self.width() * self.height())))
+        w, hh = max(1, round(self.width() * k)), max(1, round(self.height() * k))
+        h = (hh / 2) / math.tan(self._fov / 2)
         img, _ = raster.render(V, F, C, sink.normals(), self._eye(), self._basis(), h,
-                               (self.width(), self.height()), LIGHT, AMBIENT, ss=ss, alpha=alpha)
+                               (w, hh), LIGHT, AMBIENT, ss=ss, alpha=alpha)
         buf = np.ascontiguousarray(img)
         qi = QImage(buf.data, buf.shape[1], buf.shape[0], buf.shape[1] * 4, QImage.Format.Format_RGBA8888_Premultiplied)
-        qp.drawImage(0, 0, qi)
+        if k < 1.0:
+            qp.save()
+            qp.setRenderHint(QPainter.SmoothPixmapTransform)
+            qp.drawImage(QRectF(0, 0, self.width(), self.height()), qi)
+            qp.restore()
+        else:
+            qp.drawImage(0, 0, qi)
 
     def _draw_grid(self, qp):
         n, step = 6, 80.0
@@ -682,7 +714,7 @@ class Viewer3D(QWidget):
         sec = self._ws_section
         if sec is None:
             return
-        fk = self.model.fk(self._disp)
+        fk = self._vm().fk(self._disp)
         u = fk.u
         v = np.array([-u[1], u[0], 0.0])
         w = np.array([0.0, 0.0, 1.0])
@@ -844,7 +876,7 @@ class Viewer3D(QWidget):
             qp.setPen(QColor(theme.WARN if self._connected else theme.TEXT_FAINT))
             qp.drawText(QRectF(0, 12, self.width() - 12, 20), Qt.AlignRight | Qt.AlignVCenter, msg)
         if self._ghost is not None:
-            g = self.model.fk(self._ghost).tcp
+            g = self._vm().fk(self._ghost).tcp
             qp.setFont(QFont("Consolas", 9))
             qp.setPen(QColor(theme.OK_LED))
             qp.drawText(QRectF(0, 32, self.width() - 12, 20), Qt.AlignRight | Qt.AlignVCenter,

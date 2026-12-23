@@ -239,6 +239,8 @@ def test_viewer_draws_wrist_and_hides_it_when_disabled():
     v.set_tool(10.0, 50.0, -30.0, 45.0)
     _, poses, flange, tool = v._mesh_pose(np.zeros(3))
     assert "link6" in poses and np.allclose(flange, v.model.fk6([0, 0, 0, 10, -30, 45]).flange, atol=4)
+    assert np.allclose(v._vm().fk([0, 0, 0]).tcp, v.model.fk6([0, 0, 0, 10, -30, 45]).tcp)   # TCP ekseni ucta
+    assert v.model.wrist_deg == (0.0, 0.0, 0.0)                                   # paylaşılan model değişmez
     v.set_model(KinematicModel(wrist=WristGeometry(enabled=False)))
     _, poses, _, _ = v._mesh_pose(np.zeros(3))
     assert "link4" not in poses and "wrist0" not in poses
