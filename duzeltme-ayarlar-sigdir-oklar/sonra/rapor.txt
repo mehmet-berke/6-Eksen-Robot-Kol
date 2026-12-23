@@ -8,7 +8,7 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 2676 px (+2180)
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 2686 px (+2190)
 [acil durum] sorun yok
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
@@ -20,7 +20,7 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 808 px, içerik 1396 px (+588)
+  - kaydırma çubuğu: QScrollArea görünen 808 px, içerik 1400 px (+592)
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
@@ -32,7 +32,7 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 1470 px (+878)
+  - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 1474 px (+882)
 [acil durum] sorun yok
 
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
@@ -45,5 +45,5 @@
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 2676 px (+2228)
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 2686 px (+2238)
 [acil durum] sorun yok
