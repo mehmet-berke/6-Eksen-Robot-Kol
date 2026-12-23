@@ -3,7 +3,7 @@ import os
 import time
 
 import pytest
-from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt
+from PySide6.QtCore import QPropertyAnimation, QAbstractAnimation, QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QWidget
@@ -111,6 +111,7 @@ def test_full_workflow_jog_estop_clear(app, win):
     btn = w.control.rows[0].plus
     QTest.mousePress(btn, Qt.LeftButton)
     pump(app, 0.6)
+    pump(app, 3, lambda: s().angles[0] > 0.8)                         # yavaş CI: dönmeye başlayana dek tut
     QTest.mouseRelease(btn, Qt.LeftButton)
     a = s().angles[0]
     assert a > 0.5
@@ -248,10 +249,13 @@ def test_home_at_jogged_pose_is_kept(app, win):
     assert pump(app, 2, lambda: s().enabled and s().device_speed == 100)
     btn = w.control.rows[1].plus                                        # referans yokken J2'yi eğ
     QTest.mousePress(btn, Qt.LeftButton)
-    pump(app, 1.5)
+    # yavaş CI'da sabit 1.5 sn basılı tutmak yetmiyordu (kol <1° gidiyordu): eklem yol alana dek tut
+    pump(app, 5, lambda: s().angles[1] > 8)
     QTest.mouseRelease(btn, Qt.LeftButton)
     # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
     pump(app, 1.8)
+    assert pump(app, 4, lambda: s().fsm != "JOGGING")
+    pump(app, 0.2)
     pose = s().angles
     assert pose[1] > 5
     tcp = w.ctl.model.tcp(pose)
@@ -315,9 +319,10 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     z0 = w.ctl.model.tcp(s().angles)[2]
     btn = w.control.cart_rows[2].plus
     QTest.mousePress(btn, Qt.LeftButton)
-    pump(app, 0.8)
+    # yavaş CI'da sabit 0.8 sn yetmiyordu: uç 12 mm yükselene dek tut (en çok 4 sn)
+    pump(app, 4, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)
     QTest.mouseRelease(btn, Qt.LeftButton)
-    assert pump(app, 2, lambda: s().fsm == "READY")
+    assert pump(app, 3, lambda: s().fsm == "READY")
     p = w.ctl.model.tcp(s().angles)
     assert p[2] - z0 > 10
     w.control.jog_mode.group.button(2).click()                          # 5 mm adım
@@ -596,7 +601,9 @@ def test_page_switch_slides_in_and_settles(app, win):
     pump(app, 0.4)
     w._goto(1)
     page = w.stack.currentWidget()
-    assert pump(app, 0.15, lambda: page.pos().x() > 0)                  # kayarak giriyor
+    # kayarak giriyor: ilk kare sağdan başlar (yüklü CI'da 190 ms'lik kayma ilk bakıştan önce bitebiliyordu)
+    anim = page.findChild(QPropertyAnimation, "fx_slide")
+    assert anim is not None and anim.startValue().x() > anim.endValue().x()
     assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
 
 
@@ -647,8 +654,8 @@ def test_gripper_card_drives_mock_gripper(app, win):
     assert pump(app, 4, lambda: s().gripper == 0 and s().grip_state == "H")
     key(w, Qt.Key_Escape)                                               # E-STOP: gripper tutar, Bırak açık
     assert pump(app, 2, lambda: s().fsm == "ESTOP")
-    pump(app, 0.1)
-    assert not w.control.btn_grip_open.isEnabled() and w.control.btn_grip_off.isEnabled()
+    # düğmeler arayüz zamanlayıcısında güncellenir: yavaş CI'da 0.1 sn yetmiyordu
+    assert pump(app, 2, lambda: not w.control.btn_grip_open.isEnabled() and w.control.btn_grip_off.isEnabled())
     QTest.mouseClick(w.control.btn_grip_off, Qt.LeftButton)
     assert pump(app, 2, lambda: s().grip_state == "R")
     QTest.mouseClick(w.btn_clear, Qt.LeftButton)
