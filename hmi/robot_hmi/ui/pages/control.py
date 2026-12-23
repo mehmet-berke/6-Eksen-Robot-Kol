@@ -1048,7 +1048,7 @@ class ControlPage(Page):
         else:
             hint = "Bırakınca durur. Limit ve zemin koruması etkin."
         if self.driving:                        # dead-man geri bildirimi: komut aktığı görünsün
-            hint = "Sürülüyor — bırakınca durur."
+            hint = self.ctx.ctl.speed_note or "Sürülüyor — bırakınca durur."
         self._set_note(self.jog_hint, hint,
                        warn=s.connected and (s.latched or (s.enabled and (not s.homed or (xyz and sing)))))
 

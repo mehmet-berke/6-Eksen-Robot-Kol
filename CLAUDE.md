@@ -14,9 +14,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 **Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 bu pinlerle çizildi.
 
-**Fark analizindeki eksikler (E-STOP hariç) işleniyor (23 Aralık):** v1.17.0 Olaylar süzgeci/CSV, yedekle/geri yükle, ayar bütünlüğü ve değişiklik günlüğü; manuel hız sınırı, Operatör/Mühendis rolü, I/O sayfası ve kaldığı yerden devam sıradaki sürümlerde.
+**Fark analizindeki eksikler (E-STOP hariç) işleniyor (23 Aralık):** v1.17.0 Olaylar süzgeci/CSV, yedekle/geri yükle, ayar bütünlüğü ve değişiklik günlüğü; v1.18.0 manuel modda uç ≤250 mm/s; Operatör/Mühendis rolü, I/O sayfası ve kaldığı yerden devam sıradaki sürümlerde.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.17.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.18.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -31,6 +31,13 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**23 Aralık 2026: Manuel modda azaltılmış hız, uç ≤ 250 mm/s (HMI v1.18.0)**
+- [x] Fark analizi #6 (ISO 10218-1 manuel azaltılmış hız). Analizin tahmini: %100'de kol uzanmışken J1 jog'u ucu ~345 mm/s'ye, bükük bilekte J4 ~420 mm/s'ye çıkarıyordu (ölçülmedi, hesap). `MANUAL_TCP_MAX_MM_S = 250` (`config.py`), hesap `robot_hmi/speedcap.py`.
+- [x] Sınır duruşa göre: eklemin uca kolu (mm/°, Jacobian) kadar kısılır, kol toplu ya da hız düşükken (açılış %25) hiçbir şey değişmez. **Eklem jog'u:** JOG hız oranı kısılır (uzanmış kolda J1 ~%73). **MoveJ / Home'a git / program MoveJ:** firmware MoveJ'nin yol boyunca en yüksek uç hızı hesaplanır, aşarsa aynı hedefe kısılmış hızla S-curve yörünge gider (eski firmware'de hareket reddedilir ve hangi hıza inileceği söylenir); program zincirleri de aynı denetimden geçer. **Bilek servoları (J4–J6):** °/s komutu ve servo jog oranı kısılır. MoveL (100 mm/s) ve XYZ jog (60 mm/s) zaten altında.
+- [x] Otomatik modda sınır yok (orada yalnız program koşar). Üst barda hız çubuğunun altında "manuelde uç ≤250 mm/s", jog sırasında ipucu kaç % hızda gidildiğini söyler; MoveJ yavaşlatılırsa Olaylar'a bilgi satırı düşer. Ayarlar > Hareket ve limitler'de değer görünür.
+- [x] Testler: `test_manuel_hiz.py` (duruşa bağlı oran, MoveJ tepe hızı, kısılmış yörüngenin sınırın altında kalması, servo hızı, Otomatik'te sınırın olmaması, controller'da JOG ve TRAJ).
+- Not: hesap modele dayanır (Montaj1.STEP boyları, eklem hızları); gerçek kolda uç hızı ölçülmedi.
 
 **23 Aralık 2026: Fark analizi hızlı kazançları (HMI v1.17.0)**
 - [x] Kullanıcı: fark ve eksik analizindeki (`/mnt/project-files/raporlar/HMI_Fark_ve_Eksik_Analizi.pdf`) kalan işler, E-STOP ile ilgili her şey hariç. Bu sürüm tablo 2–5 ve 9 ile denetimden kalan küçük hatalar.
@@ -85,7 +92,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 
 **23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**
 - [x] Robot kol arayüzleri araştırma raporunun 14.2 bölümündeki P1 maddeleri (#1, #3, #4, #5, #6). Kullanıcı: "Rapordaki HMI eksiklerini kontrol edelim."
-- [x] **Çalışma modu:** üst barda **MANUEL / OTOMATİK** düğmesi, geçiş onaylı; açılışta her zaman Manuel. Otomatik'te jog (eklem, XYZ, J4–J6), elle MoveJ/MoveL, referans alma, gripper ve J4 elle komutları reddedilir (seri konsol dahil), program düzenleme kilitli; yalnız program çalışır, **Home'a git** serbest. Program çalışırken veya kol hareket ederken mod değişmez. Denetim kontrol katmanında (`RobotController.set_op_mode`), arayüz düğmeleri de pasif. Manuel'de hız sınırı eklenmedi (jog ve testler %100 kullanıyor).
+- [x] **Çalışma modu:** üst barda **MANUEL / OTOMATİK** düğmesi, geçiş onaylı; açılışta her zaman Manuel. Otomatik'te jog (eklem, XYZ, J4–J6), elle MoveJ/MoveL, referans alma, gripper ve J4 elle komutları reddedilir (seri konsol dahil), program düzenleme kilitli; yalnız program çalışır, **Home'a git** serbest. Program çalışırken veya kol hareket ederken mod değişmez. Denetim kontrol katmanında (`RobotController.set_op_mode`), arayüz düğmeleri de pasif. Manuel'de hız sınırı v1.18.0'da eklendi (uç ≤250 mm/s).
 - [x] **Simülasyon göstergesi:** MOCK'a bağlıyken durum çubuğunda **SİMÜLASYON · komutlar robota gitmiyor** rozeti; gerçek porta bağlıyken **GERÇEK ROBOT** rozeti.
 - [x] **Alarm neden ve çözüm:** her alarm öncelikli (Kritik kilitler / Uyarı kilitlemez), Olaylar'da "neden olabilir" ve "ne yapmalı" satırlarıyla, kritik olan üstte; alarm bandı önceliği yazar, nedeni ipucunda. Olaylar sayfasında **Alarm kodları** sekmesi bütün kodları (E1xx–E5xx, W1xx–W2xx) öncelik, neden ve çözümüyle listeler (`faults.py` tek kaynak).
 - [x] **3B'de tam program yolu:** Program sayfasındaki ikizde bütün hareket noktaları tablodaki satır numarasıyla, sıraya göre renkli; MoveJ kesikli eğri (eklem arası), MoveL düz çizgi; çalışan adım turuncu halkayla.
@@ -1069,6 +1076,7 @@ kinematik modeli, kalibrasyon ölçümlerini ve olay geçmişini tek dosyaya yaz
 ### Güvenlik davranışları (uygulanan)
 
 - **Çalışma modu:** açılışta Manuel. Otomatik'te jog, elle hareket, referans ve program düzenleme kontrol katmanında reddedilir; yalnız program ve Home'a git. Geçiş onaylı, hareket sürerken yok. Otomatik'te seri konsol tanımadığı komutu cihaza göndermez.
+- **Manuel azaltılmış hız:** Manuel'de uç en çok 250 mm/s (`speedcap.py`): jog oranı, MoveJ (gerekirse kısılmış yörünge) ve bilek servo hızı duruşa göre kısılır.
 - **Ayar bütünlüğü:** `robot_config.json` yanında SHA256 özeti; uygulama dışında değişmişse açılışta uyarı. Her kayıt `ayar_gunlugu.csv`'ye yazılır. Program çalışırken referans (ZERO) alınmaz.
 - **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında; buton basıldığı anda (bırakmayı beklemez). Program durur → TX kuyruğu temizlenir → 3x `ESTOP` (P0).
 - **STOP:** kuyruktaki JOG/MOVEJ'ler iptal edilir, sonra P0 `STOP`; program da durur.
@@ -1164,6 +1172,7 @@ hmi/robot_hmi/
   replay.py       Kayıt geri yükleme ve çözümleme (hız, ivme, tork tahmini)
   collision.py    Yasak bölge kutuları, kendi kendine çarpışma, program önizlemesi (kuru koşu)
   backup.py       Ayar yedeği (.zip, SHA256 manifest), doğrulama ve geri yükleme
+  speedcap.py     Manuel modda uç hızı sınırı (jog oranı, MoveJ tepe hızı, servo °/s)
   updater.py      GitHub yayınlarından sürüm kontrolü, indirme, SHA256 doğrulama, sessiz kurulum
   ui/             main_window, help (F1), firmware_card, pages/ (control, program, monitor, record,
                   events, calibration, settings), widgets, icons, viewer3d
@@ -1183,6 +1192,9 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.18.0 — 23 Aralık 2026**
+- Manuel modda kol ucu en çok 250 mm/s: uzanmış kolda jog, uzun MoveJ ve bilek servoları kendiliğinden yavaşlar; Otomatik'te sınır yok.
 
 **HMI v1.17.0 — 23 Aralık 2026**
 - Olaylar'da tür süzgeci, arama, sayaç ve CSV dışa aktarma.

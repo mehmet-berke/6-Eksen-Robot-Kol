@@ -16,7 +16,7 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
                        HB_PERIOD_S, HB_TIMEOUT_S,
                        J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MAX_VEL_DEG_S, J4_MIN_DEG,
-                       J4_US_CENTER_DEFAULT, J4_US_PER_DEG, JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
+                       J4_US_CENTER_DEFAULT, J4_US_PER_DEG, JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, MANUAL_TCP_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
 from ... import backup
 from ...kinematics import (KinematicModel, change_log_path, config_integrity, save_model,
                            user_config_path)
@@ -289,6 +289,7 @@ class SettingsPage(Page):
         gm.setHorizontalSpacing(14)
         rows = (("S-curve ivme yükselme süresi", f"{ACC_RISE_S * 1000:.0f} ms"),
                 ("MoveL uç hızı (%100)", f"{LINEAR_MAX_MM_S:g} mm/s"),
+                ("Manuel modda uç hızı sınırı", f"{MANUAL_TCP_MAX_MM_S:g} mm/s (jog, MoveJ, bilek servoları)"),
                 ("Köşe yuvarlatma (blend) üst sınırı", f"komşu parçanın %{BLEND_MAX_FRAC * 100:.0f}'i"))
         for r, (a, b) in enumerate(rows):
             gm.addWidget(label(a, "dim"), r, 0)

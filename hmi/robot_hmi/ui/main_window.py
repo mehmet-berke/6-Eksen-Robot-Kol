@@ -794,10 +794,17 @@ class MainWindow(QMainWindow):
             self.led_tlm.set(theme.ALARM, "Telemetri yok")
         else:
             self.led_tlm.set(theme.IDLE_LED, "Telemetri —")
+        cap = f"manuelde uç ≤{self.ctl.manual_limit:.0f} mm/s" if self.ctl.speed_capped else ""
         if s.connected and s.device_speed is not None and s.device_speed != s.speed_pct:
             self.lbl_speed_dev.setText(f"cihaz %{s.device_speed} → eşitleniyor")
+        elif s.connected and s.device_speed is not None:
+            self.lbl_speed_dev.setText("cihazda onaylı" + (f" · {cap}" if cap else ""))
         else:
-            self.lbl_speed_dev.setText("cihazda onaylı" if s.connected and s.device_speed is not None else " ")
+            self.lbl_speed_dev.setText(cap or " ")
+        self.lbl_speed_dev.setToolTip(
+            f"Manuel modda kol ucu en çok {self.ctl.manual_limit:.0f} mm/s gider (ISO 10218-1 azaltılmış hız): "
+            "kol uzanmışken J1 jog'u, bilek servoları ve uzun MoveJ'ler kendiliğinden yavaşlar. "
+            "Otomatik modda sınır yok." if self.ctl.speed_capped else "")
         self.btn_stop.setEnabled(s.connected)
         self._refresh_mode(s)
 
