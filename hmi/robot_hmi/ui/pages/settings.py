@@ -6,7 +6,7 @@ import os
 from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
@@ -17,7 +17,7 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
-from .. import icons, theme
+from .. import addons, icons, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
@@ -212,7 +212,7 @@ class SettingsPage(Page):
 
         # hareket / yörünge
         mv = Card("Hareket ve yörünge")
-        self.chk_smooth = QCheckBox("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
+        self.chk_smooth = addons.ToggleSwitch("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
         self.chk_smooth.setToolTip("MoveJ'yi firmware'in yamuk rampası yerine jerk sınırlı yörünge olarak "
                                    "planlar: daha az titreşim, biraz daha uzun süre.")
         self.chk_smooth.toggled.connect(self._smooth_changed)
@@ -261,10 +261,10 @@ class SettingsPage(Page):
         self.ed_token.editingFinished.connect(self._token_changed)
         gu.addWidget(self.ed_token, 2, 1)
         up.body.addLayout(gu)
-        self.chk_auto = QCheckBox("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
+        self.chk_auto = addons.ToggleSwitch("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
         self.chk_auto.toggled.connect(self._auto_changed)
         up.body.addWidget(self.chk_auto)
-        self.chk_exit = QCheckBox("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
+        self.chk_exit = addons.ToggleSwitch("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
         self.chk_exit.setToolTip("Kapalıysa yalnızca üst bardaki Güncelle düğmesiyle kurulur.")
         self.chk_exit.toggled.connect(self._exit_install_changed)
         up.body.addWidget(self.chk_exit)
