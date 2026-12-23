@@ -20,8 +20,7 @@
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
@@ -40,8 +39,7 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1440x669
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok

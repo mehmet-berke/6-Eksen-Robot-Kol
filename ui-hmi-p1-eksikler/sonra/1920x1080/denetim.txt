@@ -1,7 +1,6 @@
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1824x885
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
