@@ -557,7 +557,33 @@ class SettingsPage(Page):
                 sp.setValue(jm.offset_deg)
         finally:
             self._kin_loading = False
+        self._base = m
         self._clear_kin_dirty()
+        self._show_workspace(m)
+
+    def set_model(self, m: KinematicModel):
+        """Model başka yerde değişti (Kalibrasyon 'Ayara yaz', uyum, home): alanlar onu göstersin.
+
+        Eskiden alanlar yalnız açılışta yükleniyordu; kalibrasyondan sonra 'Kaydet ve uygula'
+        ölçülen l3 / yanal ofseti eski değerlerle eziyordu. Kaydedilmemiş elle değişiklik varsa
+        yalnız modelde gerçekten değişen alanlar güncellenir, kullanıcının diğer düzenlemeleri kalır."""
+        base = getattr(self, "_base", None)
+        if base is None or not self._kin_dirty:
+            self._load(m)
+            return
+        self._kin_loading = True
+        try:
+            for key, sp in self.f.items():
+                if getattr(m, key) != getattr(base, key):
+                    sp.setValue(getattr(m, key))
+            for cb, sp, jm, jb in zip(self.sign, self.off, m.maps, base.maps):
+                if jm.sign != jb.sign:
+                    cb.setCurrentIndex(0 if jm.sign > 0 else 1)
+                if jm.offset_deg != jb.offset_deg:
+                    sp.setValue(jm.offset_deg)
+        finally:
+            self._kin_loading = False
+        self._base = m
         self._show_workspace(m)
 
     def _show_workspace(self, m: KinematicModel):
