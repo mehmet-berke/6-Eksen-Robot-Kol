@@ -8,6 +8,8 @@ ESP32 tabanlı robot kontrol kartı. 100 × 100 mm, 2 katman, elle lehimlemeye u
 
 **v0.3 – henüz üretilmedi ve denenmedi.** KiCad 10.0.4'te ERC ve DRC 0 hata, 0 uyarı.
 
+**v0.4 bekliyor:** E-STOP GPIO34'e, Limit 1 GPIO36'ya, yeni J6 servo başlığı GPIO4'e (firmware fw0.17 hazır). Ayrıntılı liste ve betik değişiklikleri: [V0.4.md](V0.4.md).
+
 Üretime göndermeden önce doğrulanacaklar:
 
 - [ ] TMC2209 modüllerinin modeli ve pin sırası

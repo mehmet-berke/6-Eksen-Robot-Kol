@@ -36,6 +36,9 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Çizim en sık 30 ms'de bir (`LIVE_PREVIEW_MS`); ok tuşu basılı tutulunca değişiklikler birleşir. Kuru koşu önizlemesi açıkken canlı önizleme durur. Program adımları yalnız J1–J3 açısı taşıdığı için J4–J6 alanı yok (J4 adımı ayrı).
 - [x] Testler: `test_program_live.py` (hayalet ve yol, yazarken güncelleme, MoveL düz çizgi, atma ve Uygula, seyreltme, bekleme adımı).
 
+**23 Aralık 2026: Simülasyonda mor pencere çerçevesi kaldırıldı (HMI v1.15.2)**
+- [x] Kullanıcı: "mor çerçeveyi iptal edelim". MOCK'a bağlıyken pencereyi saran 3 px mor kenar (v1.14.0) kaldırıldı; durum çubuğundaki **SİMÜLASYON · komutlar robota gitmiyor** rozeti aynen duruyor. Test çerçevenin artık gelmediğini denetler.
+
 **23 Aralık 2026: E-STOP GPIO34'e, J6 GPIO4'e (fw0.17 / HMI v1.15.1)**
 - [x] Kullanıcı: "Firmware'i 34/4'e çek". J6 GPIO5'teydi; GPIO5 strapping pini, açılışta kısa PWM verip bilek servosunu seğirtebilir. Boş çıkış pini kalmadığı için E-STOP (yalnız giriş) GPIO34'e, J6 boşalan GPIO4'e alındı.
 - [x] Firmware: `ESTOP_PIN = 34`, `pinMode(ESTOP_PIN, INPUT)` (34–39'da iç pull-up yok; dış pull-up 3V3'e: elle kablolamada 10 kΩ, kartta 4.7 kΩ + 1 kΩ/100 nF filtre). Mantık aynı: NC kontak GND'ye, açık = alarm. `J6_PIN = 4`. Varsayılan ve diğer profillerde E-STOP yine kapalı; şu an buton yok, E-STOP yazılımsal.
@@ -66,7 +69,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 **23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**
 - [x] Robot kol arayüzleri araştırma raporunun 14.2 bölümündeki P1 maddeleri (#1, #3, #4, #5, #6). Kullanıcı: "Rapordaki HMI eksiklerini kontrol edelim."
 - [x] **Çalışma modu:** üst barda **MANUEL / OTOMATİK** düğmesi, geçiş onaylı; açılışta her zaman Manuel. Otomatik'te jog (eklem, XYZ, J4–J6), elle MoveJ/MoveL, referans alma, gripper ve J4 elle komutları reddedilir (seri konsol dahil), program düzenleme kilitli; yalnız program çalışır, **Home'a git** serbest. Program çalışırken veya kol hareket ederken mod değişmez. Denetim kontrol katmanında (`RobotController.set_op_mode`), arayüz düğmeleri de pasif. Manuel'de hız sınırı eklenmedi (jog ve testler %100 kullanıyor).
-- [x] **Simülasyon göstergesi:** MOCK'a bağlıyken pencerenin kenarında mor çerçeve ve durum çubuğunda **SİMÜLASYON · komutlar robota gitmiyor** rozeti; gerçek porta bağlıyken **GERÇEK ROBOT** rozeti.
+- [x] **Simülasyon göstergesi:** MOCK'a bağlıyken durum çubuğunda **SİMÜLASYON · komutlar robota gitmiyor** rozeti; gerçek porta bağlıyken **GERÇEK ROBOT** rozeti.
 - [x] **Alarm neden ve çözüm:** her alarm öncelikli (Kritik kilitler / Uyarı kilitlemez), Olaylar'da "neden olabilir" ve "ne yapmalı" satırlarıyla, kritik olan üstte; alarm bandı önceliği yazar, nedeni ipucunda. Olaylar sayfasında **Alarm kodları** sekmesi bütün kodları (E1xx–E5xx, W1xx–W2xx) öncelik, neden ve çözümüyle listeler (`faults.py` tek kaynak).
 - [x] **3B'de tam program yolu:** Program sayfasındaki ikizde bütün hareket noktaları tablodaki satır numarasıyla, sıraya göre renkli; MoveJ kesikli eğri (eklem arası), MoveL düz çizgi; çalışan adım turuncu halkayla.
 - [x] **Ayarlar kategorileri:** soldaki menüde Robot (kinematik, tahrik) · Takım / Gripper · Hareket ve limitler · Sistem (firmware, güncelleme) · Dosyalar. 1366x768'de içerik görünür alanın ~3 katıydı, artık kaydırma yok; kaydedilmemiş kinematik değişiklik menüde nokta ile görünür, firmware önerisi gelince Sistem açılır.
@@ -582,6 +585,7 @@ E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının
 - **J6 servo başlığı** (4. servo çıkışı, `SERVO4`): GPIO4 → 10 kΩ pull-down + 330 Ω seri → 3 pinli başlık; + ucu `+5V_SERVO`, 100 nF, GND ortak (J4/gripper/J5 başlıklarıyla aynı devre, onların yanına).
 - Servo hattı: `+5V_SERVO` bakır dolgu (pour), F3 T6.3A, XL4016 (soğutuculu). Üç MG996R kalkışta ~7 A'e çıkabilir; F3 ve XL4016 sınırda, gerekirse sigorta 8 A.
 - Kurulum: `make_sch.py` (pin etiketleri ve 4. servo), `make_pcb.py` (yerleşim), `route.py`, `finish.sh`; ERC/DRC 0, yeni Gerber `robot-kart-gerber-v0.4.zip`.
+- Ayrıntı (ref'ler, değerler, footprint'ler, betik kodları, sipariş öncesi kontrol): `electronics/robot-kart/V0.4.md`.
 
 İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken LM2596'yı 5,0 V'a, XL4016'yı 5,0-5,5 V'a ayarla.
 
@@ -1169,13 +1173,16 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 **HMI v1.16.0 — 23 Aralık 2026**
 - Program > Seçili adım: açıları ya da hareket tipini değiştirirken 3B önizlemede hayalet kol ve yol anlık güncellenir; program ve robot Uygula'ya kadar değişmez.
 
+**HMI v1.15.2 — 23 Aralık 2026**
+- Simülasyonda (MOCK) pencereyi saran mor çerçeve kaldırıldı; SİMÜLASYON rozeti duruyor.
+
 **HMI v1.15.0 — 23 Aralık 2026**
 - Yeni E-STOP görünümü: sarı-siyah şeritli taban, kırmızı yüz; animasyonsuz, basıldığı anda çalışır.
 - 30 hareketli öğe: telemetri nabzı, kayan bildirimler, Olaylar rozeti, ilerleme halkaları (Git, Home, program), kamera geçişi, uç izi, alarm kenarı, boş kayıt sayfasında hareketli kol, açılış ekranı ve diğerleri.
 
 **HMI v1.14.0 — 23 Aralık 2026**
 - Üst barda MANUEL / OTOMATİK düğmesi: Otomatik'te jog, elle hareket ve program düzenleme kilitli, yalnız program; Home'a git serbest.
-- MOCK'ta mor pencere çerçevesi ve SİMÜLASYON rozeti; gerçek bağlantıda GERÇEK ROBOT rozeti.
+- MOCK'ta SİMÜLASYON rozeti (v1.15.2'ye kadar mor pencere çerçevesi de vardı); gerçek bağlantıda GERÇEK ROBOT rozeti.
 - Alarmlar öncelik, neden ve çözümle; Olaylar > Alarm kodları sekmesi.
 - Program sayfasında 3B'de bütün noktalar numaralı, MoveJ eğri, MoveL düz; Ayarlar beş kategoride.
 
