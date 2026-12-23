@@ -575,6 +575,7 @@ E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının
 - **J6 servo başlığı** (4. servo çıkışı, `SERVO4`): GPIO4 → 10 kΩ pull-down + 330 Ω seri → 3 pinli başlık; + ucu `+5V_SERVO`, 100 nF, GND ortak (J4/gripper/J5 başlıklarıyla aynı devre, onların yanına).
 - Servo hattı: `+5V_SERVO` bakır dolgu (pour), F3 T6.3A, XL4016 (soğutuculu). Üç MG996R kalkışta ~7 A'e çıkabilir; F3 ve XL4016 sınırda, gerekirse sigorta 8 A.
 - Kurulum: `make_sch.py` (pin etiketleri ve 4. servo), `make_pcb.py` (yerleşim), `route.py`, `finish.sh`; ERC/DRC 0, yeni Gerber `robot-kart-gerber-v0.4.zip`.
+- Ayrıntı (ref'ler, değerler, footprint'ler, betik kodları, sipariş öncesi kontrol): `electronics/robot-kart/V0.4.md`.
 
 İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken LM2596'yı 5,0 V'a, XL4016'yı 5,0-5,5 V'a ayarla.
 
