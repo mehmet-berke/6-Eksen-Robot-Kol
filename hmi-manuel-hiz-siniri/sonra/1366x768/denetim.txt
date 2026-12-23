@@ -30,7 +30,7 @@
 [otomatik kontrol] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
 [otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1270x573
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
 [acil durum] 2 sorun
   - kaydırma çubuğu: QScrollArea görünen 511 px, içerik 637 px (+126)
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17

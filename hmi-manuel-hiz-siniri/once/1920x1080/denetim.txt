@@ -1,4 +1,7 @@
-[kurulum rehberi] sorun yok
+[kurulum rehberi] 3 sorun
+  - ekran dışı: Toast @1591,891 340x33
+  - ekran dışı: Toast @1591,932 340x33
+  - kaydırma çubuğu: QScrollArea görünen 873 px, içerik 1030 px (+157)
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok

@@ -1,9 +1,10 @@
-[kurulum rehberi] sorun yok
+[kurulum rehberi] 2 sorun
+  - ekran dışı: Toast @1200,669 340x36
+  - ekran dışı: Toast @1200,713 340x36
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1440x669
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
