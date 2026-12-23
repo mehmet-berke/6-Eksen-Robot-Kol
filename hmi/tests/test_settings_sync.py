@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from robot_hmi.controller import RobotController
-from robot_hmi.kinematics import load_model
+from robot_hmi.kinematics import load_model, save_model
 from robot_hmi.store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
 from robot_hmi.ui import theme
 from robot_hmi.ui.pages.base import Ctx
@@ -33,10 +33,12 @@ def win(app, monkeypatch):
     w = MainWindow(st, ctl.ring, ctl.log, ctl, ev)
     w.resize(1280, 760)
     w.show()
+    original = ctl.model
     yield w
     w.program.dirty = False
     w.close()
     ctl.shutdown()
+    save_model(original)              # sonraki testler değişmiş l3 / ofsetle başlamasın
 
 
 def pump(app, secs=0.05):
