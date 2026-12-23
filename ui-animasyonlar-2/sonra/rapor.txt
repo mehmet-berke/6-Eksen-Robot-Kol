@@ -33,7 +33,8 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @123,99 1818x879
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
@@ -52,7 +53,8 @@
   - kaydırma çubuğu: QScrollArea görünen 586 px, içerik 783 px (+197)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @123,99 1434x663
 [acil durum] sorun yok
 
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
