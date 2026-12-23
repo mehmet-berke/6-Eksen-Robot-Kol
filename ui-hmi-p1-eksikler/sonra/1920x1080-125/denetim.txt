@@ -11,5 +11,6 @@
 [settings/system] sorun yok
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @123,99 1434x663
 [acil durum] sorun yok
