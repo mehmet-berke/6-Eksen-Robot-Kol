@@ -16,17 +16,16 @@
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
-  - ekran dışı: ProgramPage#page @120,96 1270x573
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
 [acil durum] sorun yok
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
-[kurulum rehberi] 2 sorun
-  - ekran dışı: Toast @1588,891 340x33
-  - ekran dışı: Toast @1588,932 340x33
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1824x885
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -34,8 +33,7 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] 1 sorun
-  - ekran dışı: ControlPage#page @120,96 1824x885
+[otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
   - ekran dışı: ProgramPage#page @120,96 1824x885
 [acil durum] sorun yok
