@@ -10,9 +10,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 **Arayüz animasyonları (HMI v1.12.0 ve v1.15.0):** QFluentWidgets ve superqt eklendi; eklem çubukları akarak gider, basınca dalga, gripper açıklık halkası, firmware yüklemede akan çubuk, kayan anahtarlar (v1.12). v1.15'te 30 hareketli öğe daha (nabızlar, bildirimler, ilerleme halkaları, kamera geçişi, boş durum animasyonu, açılış ekranı) ve sarı-siyah şeritli, animasyonsuz yeni E-STOP ("Yapılanlar", 22 Aralık).
 
-**Kontrol kartı PCB v0.3 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.15 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
+**Kontrol kartı PCB v0.4 çizildi (`electronics/robot-kart/`), üretilmedi:** STEP/DIR/EN, E-STOP ve servo pinleri fw0.17 ile aynı, E-STOP kartta. Firmware'e TMC2209 UART kodu eklenmeden karta yüklenmemeli.
 
-**Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 için PCB değişiklik listesi "Kontrol kartı v0.4" bölümünde; PCB dosyaları henüz v0.3.
+**Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 bu pinlerle çizildi.
 
 **Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.16.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
@@ -36,6 +36,11 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Çizim en sık 30 ms'de bir (`LIVE_PREVIEW_MS`); ok tuşu basılı tutulunca değişiklikler birleşir. Kuru koşu önizlemesi açıkken canlı önizleme durur. Program adımları yalnız J1–J3 açısı taşıdığı için J4–J6 alanı yok (J4 adımı ayrı).
 - [x] Testler: `test_program_live.py` (hayalet ve yol, yazarken güncelleme, MoveL düz çizgi, atma ve Uygula, seyreltme, bekleme adımı).
 
+**23 Aralık 2026: Simülasyon 6 eksenli açılıyor (HMI v1.15.3)**
+- [x] Kullanıcı: "Simülasyonda da göster" (J5/J6). MOCK, arayüzde J4'lü profil gibi açılıyordu (`gripper=True, j4=True`), J5/J6 satırları hiç görünmüyordu. Artık `esp32dev-6eksen` gibi (`gripper=True, j56=True`): Kontrol > Jog'da J5 "Bilek eğ." ve J6 "Bilek dön." satırları, "J5 J6 0°" ve "J5 J6 bırak" düğmeleri simülasyonda görünür ve çalışır; 3B ikizde bilek döner.
+- [x] Test: `test_ui.py::test_simulation_shows_and_drives_j5_j6` (görünürlük, 0°, adım jog, 3B ikiz, bırak, XYZ'de gizlenme).
+- [x] Bilinen etki: 1366x768 ve %150 ölçekte Kontrol sayfasının sağ sütunu ~40–60 px kaydırma istiyor (iki satır daha). Gerçek 6 eksen kartında da aynı.
+
 **23 Aralık 2026: Simülasyonda mor pencere çerçevesi kaldırıldı (HMI v1.15.2)**
 - [x] Kullanıcı: "mor çerçeveyi iptal edelim". MOCK'a bağlıyken pencereyi saran 3 px mor kenar (v1.14.0) kaldırıldı; durum çubuğundaki **SİMÜLASYON · komutlar robota gitmiyor** rozeti aynen duruyor. Test çerçevenin artık gelmediğini denetler.
 
@@ -43,7 +48,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] Kullanıcı: "Firmware'i 34/4'e çek". J6 GPIO5'teydi; GPIO5 strapping pini, açılışta kısa PWM verip bilek servosunu seğirtebilir. Boş çıkış pini kalmadığı için E-STOP (yalnız giriş) GPIO34'e, J6 boşalan GPIO4'e alındı.
 - [x] Firmware: `ESTOP_PIN = 34`, `pinMode(ESTOP_PIN, INPUT)` (34–39'da iç pull-up yok; dış pull-up 3V3'e: elle kablolamada 10 kΩ, kartta 4.7 kΩ + 1 kΩ/100 nF filtre). Mantık aynı: NC kontak GND'ye, açık = alarm. `J6_PIN = 4`. Varsayılan ve diğer profillerde E-STOP yine kapalı; şu an buton yok, E-STOP yazılımsal.
 - [x] Arayüz: F1 pin haritası, Ayarlar > Firmware yükleme profil adları ve notları, sorun giderme satırı. Test: hiçbir pin çakışmıyor, strapping pini (0, 2, 5, 12, 15) kullanılmıyor, E-STOP `INPUT` ile okunuyor. Simülatör açılışta GPIO34'ü dış pull-up gibi HIGH başlatır.
-- [ ] (K) Kart v0.4: PCB'de E-STOP GPIO34'e, Limit 1 GPIO36'ya, J6 başlığı GPIO4'e (aşağıda "Kontrol kartı v0.4"). Bu oturumda KiCad 10 kurulamadı; PCB ve Gerber dosyaları v0.3 olarak kaldı.
+- [x] Kart v0.4: PCB'de E-STOP GPIO34'e, Limit 1 GPIO36'ya, J6 başlığı GPIO4'e. ERC ve DRC 0, Gerber `robot-kart-gerber-v0.4.zip`; üretilmedi.
 
 **23 Aralık 2026: 30 hareketli öğe ve yeni E-STOP tasarımı (HMI v1.15.0)**
 - [x] Kullanıcı: "daha fazla GIF ya da widget tarzı şey", 30 öneriden "hepsini yap", "e-stoplara da güzel vurgulu bir tasarım". Ortak parçalar `ui/motion.py`: nabız noktası, kendini çizen tik, kenar parlaması (bir kez / sürekli), düğme üstü ilerleme halkası, bildirim yığını, sayı rozeti, adım şeridi, döngülü kol çizimi (GIF yerine canlı çizim), pencere belirmesi, açılış ekranı.
@@ -461,7 +466,8 @@ flowchart LR
 - [x] (C) Firmware: J5 (GPIO17) ve J6 (GPIO4, fw0.17; önce GPIO5), `esp32dev-6eksen` profili (fw0.16).
 - [x] (C) Kinematik: bilek eksenleri, uç yönelimi, 6 eksen poz IK (`ik_pose`, v1.13.0).
 - [ ] (C) HMI: program adımına J5/J6 ve Kartezyen poz (konum + takım yönü) noktası; Ayarlar'da J5/J6 orta darbe ve sınır kartı.
-- [ ] (K) J6 sinyali için kart v0.4'e servo başlığı (GPIO4) ve üç MG996R için servo hattında ≥5 A.
+- [x] J6 sinyali için kart v0.4'e servo başlığı (GPIO4, SERVO4).
+- [ ] (K) Üç MG996R için servo hattında ≥5 A.
 - [x] (C) HMI: J4 kartı, ayarı, 3B J4 yuvası ve sade gripper (v1.10.0). (Gripper aç/kapat ve program adımı `GRIPPER` fw0.11'de hazır.)
 - [x] (C) HMI: program adımına J4 açısı (`J4` adımı, şema v4).
 - [x] (K) Gripper geldi: MG90S servo, 40° açık / 180° kapalı ölçüldü (16 Aralık); firmware ve arayüz uyarlandı.
@@ -547,9 +553,9 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 - Vref başlangıcı ~1.1 V ≈ 0.8 A RMS (`Vref = Irms × 1.41`, 0.11 Ω sense dirençli modül; kendi modülündeki direnci kontrol et). Modül için pratik üst sınır 1.2 A RMS.
 - Motor tel renkleri satıcıya göre değişir: bobin çiftlerini multimetreyle bul (çift arası ~1.5 Ω).
 
-### Kontrol kartı PCB v0.3
+### Kontrol kartı PCB v0.4
 
-`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`, üretim dosyası `robot-kart-gerber-v0.3.zip`, parçalar `MALZEME.md`, montaj `LEHIMLEME.md`). 100 × 100 mm, 2 katman, elle lehim (0805, SMB, THT), 4 × M3 delik (92 × 92 mm). ERC ve DRC temiz; **üretilmedi, denenmedi**.
+`electronics/robot-kart/` (KiCad 10, `robot-kart.kicad_pro`; şema `robot-kart-sema.pdf`, üretim dosyası `robot-kart-gerber-v0.4.zip`, parçalar `MALZEME.md`, montaj `LEHIMLEME.md`). 100 × 100 mm, 2 katman, elle lehim (0805, SMB, THT), 4 × M3 delik (92 × 92 mm). ERC ve DRC temiz; **üretilmedi, denenmedi**.
 
 ![Kontrol kartı](electronics/robot-kart/robot-kart-ust.png)
 
@@ -567,25 +573,19 @@ Prototip 1: 3 step eksen, enkoder (AS5600) kullanılmayacak, limit switch ilk ba
 
 E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının tamamını taşır: en az 24 V DC 5 A (DC-13), değilse araya röle.
 
-| Sinyal | Kart v0.3 | Firmware fw0.17 |
+| Sinyal | Kart v0.4 | Firmware fw0.17 |
 |---|---|---|
 | STEP 1 / 2 / 3 | 25 / 14 / 18 | aynı |
 | DIR 1 / 2 / 3 | 26 / 13 / 19 | aynı |
 | EN 1 / 2 / 3 | 27 / 33 / 21 | aynı |
 | J4 servo / gripper | 23 / 32 | aynı |
 | J5 servo | 17 | aynı (`esp32dev-6eksen`, fw0.16) |
-| J6 servo | yok (v0.4: 4) | 4 (`esp32dev-6eksen`) |
-| E-STOP | 4 (v0.4: 34) | 34 (`esp32dev-estop`) |
+| J6 servo | 4 | aynı (`esp32dev-6eksen`) |
+| E-STOP | 34 | aynı (`esp32dev-estop`) |
 | TMC UART TX / RX | 16 / 22 | kod yok |
-| Limit 1 / 2 / 3 | 34 / 35 / 39 (v0.4: 36 / 35 / 39) | kod yok |
+| Limit 1 / 2 / 3 | 36 / 35 / 39 | kod yok |
 
-**Kontrol kartı v0.4 (yapılacak, PCB dosyaları henüz v0.3):** fw0.17 pinleriyle uyum için.
-- E-STOP algılama devresi (J13, R26 4.7 kΩ pull-up, R27 1 kΩ, C25 100 nF) GPIO4'ten **GPIO34**'e. Pull-up kartta zaten var, ayrıca 10 kΩ gerekmez; buton takılmazsa J13 boş kalabilir (varsayılan firmware okumaz).
-- Limit 1 devresi GPIO34'ten **GPIO36**'ya (VP; yalnız giriş, kartta boştaydı). Limit kodu yok, firmware etkilenmez.
-- **J6 servo başlığı** (4. servo çıkışı, `SERVO4`): GPIO4 → 10 kΩ pull-down + 330 Ω seri → 3 pinli başlık; + ucu `+5V_SERVO`, 100 nF, GND ortak (J4/gripper/J5 başlıklarıyla aynı devre, onların yanına).
-- Servo hattı: `+5V_SERVO` bakır dolgu (pour), F3 T6.3A, XL4016 (soğutuculu). Üç MG996R kalkışta ~7 A'e çıkabilir; F3 ve XL4016 sınırda, gerekirse sigorta 8 A.
-- Kurulum: `make_sch.py` (pin etiketleri ve 4. servo), `make_pcb.py` (yerleşim), `route.py`, `finish.sh`; ERC/DRC 0, yeni Gerber `robot-kart-gerber-v0.4.zip`.
-- Ayrıntı (ref'ler, değerler, footprint'ler, betik kodları, sipariş öncesi kontrol): `electronics/robot-kart/V0.4.md`.
+Servo başlıkları (kart yazısı → eksen): SERVO1 → J4, SERVO2 → gripper, SERVO3 → J5, SERVO4 → J6. v0.3'ten farklar ve sipariş öncesi kontrol: `electronics/robot-kart/V0.4.md`. Üç MG996R kalkışta ~7 A çekebilir: XL4016 soğutuculu, F3 T6.3A sık atarsa T8A.
 
 İlk enerji: ESP32, sürücü ve servolar takılı değilken, JP1 ve F3 çıkıkken LM2596'yı 5,0 V'a, XL4016'yı 5,0-5,5 V'a ayarla.
 
@@ -1172,6 +1172,9 @@ exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
 
 **HMI v1.16.0 — 23 Aralık 2026**
 - Program > Seçili adım: açıları ya da hareket tipini değiştirirken 3B önizlemede hayalet kol ve yol anlık güncellenir; program ve robot Uygula'ya kadar değişmez.
+
+**HMI v1.15.3 — 23 Aralık 2026**
+- Simülasyon (MOCK) 6 eksen bilek profiliyle açılır: Kontrol > Jog'da J5 ve J6 satırları, "J5 J6 0°" ve "J5 J6 bırak" görünür ve çalışır.
 
 **HMI v1.15.2 — 23 Aralık 2026**
 - Simülasyonda (MOCK) pencereyi saran mor çerçeve kaldırıldı; SİMÜLASYON rozeti duruyor.

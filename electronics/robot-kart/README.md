@@ -6,9 +6,9 @@ ESP32 tabanlı robot kontrol kartı. 100 × 100 mm, 2 katman, elle lehimlemeye u
 
 ## Durum
 
-**v0.3 – henüz üretilmedi ve denenmedi.** KiCad 10.0.4'te ERC ve DRC 0 hata, 0 uyarı.
+**v0.4 – henüz üretilmedi ve denenmedi.** KiCad 10.0.4'te ERC ve DRC 0 hata, 0 uyarı.
 
-**v0.4 bekliyor:** E-STOP GPIO34'e, Limit 1 GPIO36'ya, yeni J6 servo başlığı GPIO4'e (firmware fw0.17 hazır). Ayrıntılı liste ve betik değişiklikleri: [V0.4.md](V0.4.md).
+v0.3'ten farkı: E-STOP GPIO34'e, Limit 1 GPIO36'ya taşındı, J6 ekseni için dördüncü servo çıkışı (GPIO4) eklendi. Pinler firmware fw0.17 ile aynı. Ayrıntı: [V0.4.md](V0.4.md).
 
 Üretime göndermeden önce doğrulanacaklar:
 
@@ -19,7 +19,7 @@ ESP32 tabanlı robot kontrol kartı. 100 × 100 mm, 2 katman, elle lehimlemeye u
 
 - 38 pinli ESP32 DevKit (WROOM-32), dişi header üzerinde (sıra aralığı 22,86 veya 25,4 mm)
 - 3 × TMC2209 StepStick, tek UART hattında (adres 0, 1, 2)
-- 3 × servo çıkışı: 3,3 V sinyal, 330 Ω seri direnç, açılışta 10k pull-down
+- 4 × servo çıkışı: 3,3 V sinyal, 330 Ω seri direnç, açılışta 10k pull-down
 - 3 × limit switch ve E-STOP algılama: 4k7 pull-up, 1k + 100 nF filtre
 - 24 V giriş: sigorta, ters bağlantı ve ani gerilim koruması
 - E-STOP, motorların ve servoların 24 V'unu keser; ESP32 açık kalır
@@ -43,12 +43,25 @@ E-STOP'un 2. NC kontağı J13'e bağlanır. 1. kontak motor ve servo akımının
 | STEP 1 / 2 / 3 | 25 / 14 / 18 |
 | DIR 1 / 2 / 3 | 26 / 13 / 19 |
 | EN 1 / 2 / 3 | 27 / 33 / 21 |
-| Servo 1 (J4) / 2 (gripper) / 3 (J5) | 23 / 32 / 17 |
+| SERVO1 / 2 / 3 / 4 | 23 / 32 / 17 / 4 |
 | TMC UART TX / RX | 16 / 22 |
-| Limit 1 / 2 / 3 | 34 / 35 / 39 |
-| E-STOP | 4 |
+| Limit 1 / 2 / 3 | 36 / 35 / 39 |
+| E-STOP | 34 |
 
 UART adresleri MS1/MS2 ile seçildiği için mikroadım firmware'den UART ile ayarlanmalı.
+
+## Servo başlıkları
+
+Başlık adları eksen adlarıyla aynı değildir, karttaki SERVO yazısına bak. Pin sırası hepsinde S / + / -.
+
+| Kart yazısı | Başlık | Eksen | GPIO |
+| --- | --- | --- | --- |
+| SERVO1 | J4 | J4 bilek (MG996R) | 23 |
+| SERVO2 | J5 | Gripper (MG90S) | 32 |
+| SERVO3 | J6 | J5 bilek (MG996R) | 17 |
+| SERVO4 | J14 | J6 bilek (MG996R) | 4 |
+
+Üç MG996R birden kalkarsa yaklaşık 7 A çekebilir: XL4016 soğutuculu olsun. F3 (T6.3A) sık atarsa T8A kullan.
 
 ## İlk çalıştırma
 
@@ -61,7 +74,7 @@ UART adresleri MS1/MS2 ile seçildiği için mikroadım firmware'den UART ile ay
 
 - `robot-kart.kicad_pro`: KiCad 10 ile açılacak proje
 - `robot-kart-sema.pdf`: şema
-- `robot-kart-gerber-v0.3.zip`: PCB üreticisine yüklenecek Gerber dosyası
+- `robot-kart-gerber-v0.4.zip`: PCB üreticisine yüklenecek Gerber dosyası
 - [MALZEME.md](MALZEME.md): alınacak parçalar, mağaza linkleri ve fiyatlar
 - [LEHIMLEME.md](LEHIMLEME.md): elle lehimleme sırası ve ilk enerji
 - `robot.kicad_sym`, `robot.pretty`: projeye özel sembol ve footprint'ler

@@ -25,9 +25,11 @@ at("J1",6.15,11,270); at("F1",18.5,4.6,270); at("Q1",27,27.4,90); at("D1",30,22.
 at("J2",6.15,33.5,270); at("F4",21.5,37.2,180); at("D2",30,36); at("C2",28.5,39.35); at("R2",28.5,41.3); at("D3",32.4,41.3,180)
 at("JP1",17,48.74,90); at("C6",19.4,44.8,180); at("R4",19.4,42.6,180); at("D7",15.5,42.6); at("C5",24.5,47.4); at("D6",33,47.3,270)
 # XL4016 side
-at("J3",6.15,56,270); at("F2",38.5,57.5,180); at("F3",16,71.5); at("C3",19,82); at("C4",30.5,82); at("D4",41.5,82,270); at("R3",12.5,79.5,180); at("D5",8.6,79.5)
+at("J3",6.15,56,270); at("F2",38.5,57.5,180); at("F3",16,71.5); at("C3",19,82); at("C4",30.5,82); at("D4",41.5,81.4,270); at("R3",12.5,79.5,180); at("D5",8.6,79.5)
 at("D9",44.5,35); at("R30",44.5,39); at("D10",48.4,39,180)
-for i,x in enumerate((12,20.5,29)): at(f"J{4+i}",x,89.5); at(f"C{8+i}",x+3.5,93.3,270); at(f"R{8+i}",46.6,82+2.1*i,180)
+for j,c,x in zip(("J4","J5","J6","J14"),("C8","C9","C10","C27"),(11,18,25,32)): at(j,x,89.5); at(c,x+3.2,93.3,270)
+for i in range(3): at(f"R{8+i}",46.6,82+2.1*i,180)
+at("R32",46,79.9,180); at("R31",94.5,90.5)
 at("R5",93.4,60,90); at("R7",95.8,60,90); at("R6",59.8,65.3,180)
 at("A1",EX,EY); at("C11",60,48.4,180); at("C12",60,50.6,180)
 at("D8",59.5,78.5,180); at("C7",58.05,83.8,180); at("C26",61.35,83.6,90)
@@ -39,9 +41,9 @@ for i,(x,j,c) in enumerate(zip(MX,(38,60,82.05),(32.4,54.5,76.55))):
 for i,x in enumerate((39.2,47.8,56.4)): at(f"J{10+i}",x,95.5); at(f"R{23+i}",x-1.2,89.6,90); at(f"R{20+i}",x+1,89.6,270); at(f"C{22+i}",x+3.2,89.6,90)
 for r,x,y in(("H1",4,4),("H2",96,4),("H3",4,96),("H4",96,96)): at(r,x,y)
 assert set(P)==set(parts),(set(P)^set(parts))
-hide=set("J1 J2 J3 F1 F2 F3 J4 J5 J6 J7 J8 J9 J10 J11 J12 J13 H1 H2 H3 H4 A1 A4 A5 A6 JP1".split())
-WIRED={("A1","26")}   # tied to the plane by its own track and via; the sliver between its two holes is an island
-SOLID={("A4","8"),("A5","8"),("A6","8"),("Q1","3"),("J4","2"),("J5","2"),("J6","2")}   # high-current pins, no thermal relief
+hide=set("J1 J2 J3 F1 F2 F3 J4 J5 J6 J7 J8 J9 J10 J11 J12 J13 J14 H1 H2 H3 H4 A1 A4 A5 A6 JP1".split())
+WIRED={("A1","26"),("A1","14"),("A1","20")}   # tied to the plane by its own track and via; the sliver between its two holes is an island
+SOLID={("A4","8"),("A5","8"),("A6","8"),("Q1","3"),("J4","2"),("J5","2"),("J6","2"),("J14","2")}   # high-current pins, no thermal relief
 REF={}   # reference text: offset from the part's origin in board mm
 def cy(r):   # courtyard box and pad boxes on the board
     fp=parts[r][0]; l,n=fp.split(":"); x,y,a=P[r]; c,s_=math.cos(math.radians(a)),math.sin(math.radians(a)); R=lambda u,v:(x+u*c+v*s_,y-u*s_+v*c)
@@ -145,7 +147,7 @@ zone(N("JP1","1"),["F.Cu"],rect(4.7,46.9,18,50.5),6,name="LM_OUT",solid=True)
 zone("+5V",["F.Cu"],[(18.8,43.7),(19.7,43.7),(19.7,41.8),(21.5,41.8),(21.5,43),(36,43),(36,51.8),(18.8,51.8)],6,br=1.2,name="5V")
 zone(N("J3","1"),["F.Cu"],rect(4.7,54.4,18.3,59.4),6,name="XL_IN",solid=True)
 zone(N("J3","4"),["F.Cu"],rect(4.7,69.3,18.3,73.6),6,name="XL_OUT",solid=True)
-zone("+5V_SERVO",["F.Cu"],[(36.2,69.2),(44,69.2),(44,81.4),(39.4,81.4),(39.4,87),(33.6,93.4),(10.8,93.4),(10.8,90.9),(12.6,87.5),(12.6,76.8),(36.2,76.8)],5,br=1.5,name="5V_SERVO")
+zone("+5V_SERVO",["F.Cu"],[(36.2,69.2),(44,69.2),(44,81.4),(39.4,81.4),(39.4,86),(36.4,89),(36.4,93.4),(9.8,93.4),(9.8,90.9),(11.6,87.5),(12.6,86.5),(12.6,76.8),(36.2,76.8)],5,br=1.5,name="5V_SERVO")
 def keep(nm,layers,pts,tr,vi,cu):
     ls=' '.join(f'"{i}"' for i in layers); A=lambda v:"allowed" if v else "not_allowed"
     out.append(f'(zone (net 0) (net_name "") (layers {ls}) (uuid {uid()}) (name "{nm}") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (keepout (tracks {A(tr)}) (vias {A(vi)}) (pads allowed) (copperpour {A(cu)}) (footprints allowed)) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {" ".join(f"(xy {S(x)} {T(y)})" for x,y in pts)})))')
@@ -153,7 +155,7 @@ keep("ANTEN",["F.Cu","B.Cu"],[(EX-1+u,EY+v) for u,v in((0,-7.8),(27.5,-7.8),(27.
 # nothing may cut the driver supply strip, nor the ground return under it (gaps only for each driver's 3V3 feed)
 keep("24V_KORUMA",["F.Cu"],rect(36.3,14,81,23.5),0,1,1)
 keep("24V_KORUMA2",["F.Cu"],[(16,29.4),(32,29.4),(32,20),(35.6,20),(35.6,32.4),(43.9,32.4),(43.9,40),(41.3,40),(41.3,56),(36.5,56),(36.5,33.3),(16,33.3)],0,1,1)
-keep("SERVO_KORUMA",["F.Cu"],[(36.4,69.3),(43.9,69.3),(43.9,80),(38.5,80),(38.5,86),(33,92),(13.5,92),(13.5,77),(36.4,77)],0,1,1)
+keep("SERVO_KORUMA",["F.Cu"],[(36.4,69.3),(43.9,69.3),(43.9,80),(38.5,80),(38.5,85.6),(35.8,88.3),(35.8,92),(12.5,92),(12.5,88),(13.5,87),(13.5,77),(36.4,77)],0,1,1)
 for i,(x0,x1) in enumerate(((36.3,MX[0]+13.2),(MX[0]+14.7,MX[1]+13.2),(MX[1]+14.7,81))): keep(f"24V_KORUMA_ALT{i+1}",["B.Cu"],rect(x0,14,x1,23.5),0,1,1)
 def txt(t,x,y,s=1.2,just="",a=0,bold=False):
     th=s*(.2 if bold else .15); j=f' (justify {just})' if just else ''
@@ -161,7 +163,7 @@ def txt(t,x,y,s=1.2,just="",a=0,bold=False):
 exec(open(os.path.join(H,"silk.py"),encoding="utf8").read())
 nets='\n'.join(f'(net {c} "{n}")' for n,c in code.items())
 lay='(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (9 "F.Adhes" user) (11 "B.Adhes" user) (13 "F.Paste" user) (15 "B.Paste" user) (5 "F.SilkS" user) (7 "B.SilkS" user) (1 "F.Mask" user) (3 "B.Mask" user) (17 "Dwgs.User" user) (19 "Cmts.User" user) (25 "Edge.Cuts" user) (27 "Margin" user) (31 "F.CrtYd" user) (29 "B.CrtYd" user) (35 "F.Fab" user) (33 "B.Fab" user))'
-open(os.path.join(R_,"robot-kart.kicad_pcb"),"w",encoding="utf8",newline="\n").write(f'(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0") (general (thickness 1.6)) (paper "A4") (title_block (title "Robot Kontrol Kartı") (date "2026-12-22") (rev "0.3")) {lay} (setup (pad_to_mask_clearance 0))\n{nets}\n'+'\n'.join(out)+'\n)\n')
+open(os.path.join(R_,"robot-kart.kicad_pcb"),"w",encoding="utf8",newline="\n").write(f'(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0") (general (thickness 1.6)) (paper "A4") (title_block (title "Robot Kontrol Kartı") (date "2026-12-23") (rev "0.4")) {lay} (setup (pad_to_mask_clearance 0))\n{nets}\n'+'\n'.join(out)+'\n)\n')
 # rules and net classes
 pp=os.path.join(R_,"robot-kart.kicad_pro"); j=json.load(open(pp))
 j.setdefault("board",{}).setdefault("design_settings",{}).setdefault("rules",{}).update({"min_clearance":0.2,"min_track_width":0.2,"min_via_diameter":0.6,"min_through_hole_diameter":0.3,"min_copper_edge_clearance":0.4,"min_hole_clearance":0.25,"min_hole_to_hole":0.25,"min_via_annular_width":0.13,"solder_mask_to_copper_clearance":0.0})

@@ -150,8 +150,8 @@ pwr("+5V",55,y); flag(59,y)
 box(62,7,99,40,"4. ESP32 (38 pin, dişi header)")
 cx,cy=84,23
 put("robot:ESP32_DevKitC_38","A1","ESP32 DevKitC 38 pin",cx,cy,fp="robot:ESP32_DevKitC_38_Dual",rp=(0,-11),vp=(0,11))
-nl={"IO39":"LIMIT3","IO34":"LIMIT1","IO35":"LIMIT2","IO32":"SERVO2","IO33":"EN2","IO25":"IO25","IO26":"DIR1","IO27":"EN1","IO14":"IO14","IO13":"DIR2",
- "IO23":"SERVO1","IO22":"TMC_UART","IO21":"EN3","IO19":"DIR3","IO18":"IO18","IO17":"SERVO3","IO16":"TMC_TX","IO4":"ESTOP"}
+nl={"IO39":"LIMIT3","IO36":"LIMIT1","IO34":"ESTOP","IO35":"LIMIT2","IO32":"SERVO2","IO33":"EN2","IO25":"IO25","IO26":"DIR1","IO27":"EN1","IO14":"IO14","IO13":"DIR2",
+ "IO23":"SERVO1","IO22":"TMC_UART","IO21":"EN3","IO19":"DIR3","IO18":"IO18","IO17":"SERVO3","IO16":"TMC_TX","IO4":"SERVO4"}
 for side,names in((-1,L),(1,R)):
     for i,n in enumerate(names):
         px,py=cx+7*side,cy-9+i
@@ -163,12 +163,13 @@ y=cy+9; pwr("+5V",63.5,y); w((63.5,y),(64,y)); put("Device:D_Schottky","D8","1N5
 shunt("CP","C7","100u/16V",70,y); shunt("C","C26","100n",75,y)
 # ---- 5 servo outputs -------------------------------------------------
 box(100,7,137,40,"5. SERVO ÇIKIŞLARI (3.3V sinyal, açılışta pull-down)")
-for i,(nm) in enumerate(("J4 MG996R","GRIPPER","J5 YEDEK"),1):
-    y=14+(i-1)*9
-    label(f"SERVO{i}",105,y); w((105,y),(110,y)); shunt("R",f"R{4+i}","10k",107,y)
-    hr(f"R{7+i}","330",111.5,y,-1); w((113,y),(131,y))
-    put("Connector_Generic:Conn_01x03",f"J{3+i}",f"{nm}",133,y+1,fp="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",rp=(0,-2.4),vp=(-.5,2.5))
-    label("+5V_SERVO",125,y+1,True,True); w((125,y+1),(131,y+1)); shunt("C",f"C{7+i}","100n",126,y+1)
+for i,nm in enumerate(("J4 MG996R","GRIPPER","J5 MG996R","J6 MG996R"),1):
+    y=12+(i-1)*7
+    rp,rs,c,j=(f"R{4+i}",f"R{7+i}",f"C{7+i}",f"J{3+i}") if i<4 else ("R31","R32","C27","J14")
+    label(f"SERVO{i}",105,y); w((105,y),(110,y)); shunt("R",rp,"10k",107,y)
+    hr(rs,"330",111.5,y,-1); w((113,y),(131,y))
+    put("Connector_Generic:Conn_01x03",j,nm,133,y+1,fp="Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",rp=(0,-2.4),vp=(-.5,2.5))
+    label("+5V_SERVO",125,y+1,True,True); w((125,y+1),(131,y+1)); shunt("C",c,"100n",126,y+1)
     w((131,y+2),(130,y+2)); pwr("GND",130,y+2,270)
 # ---- 6 estop sense, UART, pull-ups ----------------------------------
 box(100,41,137,56.5,"6. E-STOP ALGILAMA (2. NC kontak)")
@@ -221,7 +222,7 @@ for a,b in seg: items.append(f'(wire (pts (xy {f(a[0]*G)} {f(a[1]*G)}) (xy {f(b[
 for p,n in c.items():
     if n>2: items.append(f'(junction (at {f(p[0]*G)} {f(p[1]*G)}) (diameter 0) (color 0 0 0 0) (uuid {uid()}))')
 ls=''.join('\n'+dump(s,1) for s in cache.values())
-open(OUT,"w",encoding="utf8",newline="\n").write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid {ROOT}) (paper "A3")\n(title_block (title "Robot Kontrol Kartı") (date "2026-12-22") (rev "0.3") (comment 1 "ESP32 + 3x TMC2209 + 3x servo"))\n(lib_symbols{ls})\n'+'\n'.join(items)+'\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')
+open(OUT,"w",encoding="utf8",newline="\n").write(f'(kicad_sch (version 20250114) (generator "eeschema") (generator_version "9.0") (uuid {ROOT}) (paper "A3")\n(title_block (title "Robot Kontrol Kartı") (date "2026-12-23") (rev "0.4") (comment 1 "ESP32 + 3x TMC2209 + 4x servo"))\n(lib_symbols{ls})\n'+'\n'.join(items)+'\n(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')
 D=os.path.join(H,"..")
 used=sorted({i.split(":")[0] for i in cache}-{"robot"})
 open(os.path.join(D,"sym-lib-table"),"w").write('(sym_lib_table\n  (version 7)\n  (lib (name "robot")(type "KiCad")(uri "${KIPRJMOD}/robot.kicad_sym")(options "")(descr ""))\n'+''.join(f'  (lib (name "{l}")(type "KiCad")(uri "${{KICAD10_SYMBOL_DIR}}/{l}.kicad_sym")(options "")(descr ""))\n' for l in used)+')\n')

@@ -1,4 +1,4 @@
-# Malzeme listesi – Robot Kart v0.3
+# Malzeme listesi – Robot Kart v0.4
 
 Fiyat ve stoklar 22 Aralık 2026'da görüldü, KDV dahil, değişebilir. Adetler bir kart içindir; yedekler ve en az satış adetleri dahil.
 
@@ -21,17 +21,17 @@ Fiyat ve stoklar 22 Aralık 2026'da görüldü, KDV dahil, değişebilir. Adetle
 | C5 | [470 µF 16 V, 8×12](https://www.direnc.net/470uf16v) | 1 | 1 |
 | C7 | [100 µF 25 V, 6,3×11](https://www.direnc.net/100uf-25v-kondansator-6x12) | 1 | 1 |
 | C14, C17, C20 | [100 µF 63 V, 8×12](https://www.direnc.net/100uf63v) | 3 | 3 |
-| C2, C6, C8-C10, C12, C13, C15, C16, C18, C19, C21-C26 | [100 nF 50 V X7R 0805](https://www.direnc.net/100nf50v-805-kilif) | 17 | 20 |
+| C2, C6, C8-C10, C12, C13, C15, C16, C18, C19, C21-C27 | [100 nF 50 V X7R 0805](https://www.direnc.net/100nf50v-805-kilif) | 18 | 20 |
 | C11 | [10 µF 25 V 0805](https://www.direnc.net/47uf-50v-10-x5r-805-smd-kondansator) | 1 | 2 |
-| R1, R2, R5-R7, R14-R19, R29, R30 | [10k 0805](https://www.direnc.net/10k-805-kilif-direnc-100-adet) | 13 | 50 |
+| R1, R2, R5-R7, R14-R19, R29-R31 | [10k 0805](https://www.direnc.net/10k-805-kilif-direnc-100-adet) | 14 | 50 |
 | R3, R4, R23-R25, R27, R28 | [1k 0805](https://www.direnc.net/1k-805-kilif-direnc-100-adet) | 7 | 50 |
 | R20-R22, R26 | [4k7 0805](https://www.direnc.net/47k-805-kilif-direnc-100-adet-1) | 4 | 50 |
-| R8-R10 | [330R 0805](https://www.direnc.net/330r-805-kilif-direnc-100-adet) | 3 | 50 |
+| R8-R10, R32 | [330R 0805](https://www.direnc.net/330r-805-kilif-direnc-100-adet) | 4 | 50 |
 | R11-R13 | [100R 0805](https://www.direnc.net/100r-805-kilif-direnc-100-adet) | 3 | 50 |
 | D3, D5, D7, D10 | [Kırmızı LED 0805](https://www.direnc.net/805-kilif-smd-led-kirmizi) | 4 | 10 |
 | J1-J3 | [2'li klemens, 5,00 mm](https://www.direnc.net/2-pin-0-no-508mm-klemens) (her 4'lü yere iki tane) | 6 | 6 |
 | A4-A6 | [1×8 dişi header](https://www.direnc.net/1x8-disi-header) (TMC2209 soketi) | 6 | 6 |
-| J4-J6, JP1 | [1×40 erkek header](https://www.direnc.net/1x40-12mm-erkek-header-1) (kesilir) | 1 | 1 |
+| J4-J6, J14, JP1 | [1×40 erkek header](https://www.direnc.net/1x40-12mm-erkek-header-1) (kesilir) | 1 | 1 |
 | JP1 | [Jumper](https://www.direnc.net/siyah-jumper) | 1 | 4 |
 
 ## Motorobit
