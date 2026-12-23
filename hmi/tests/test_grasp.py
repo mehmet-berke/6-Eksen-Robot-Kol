@@ -15,7 +15,9 @@ from robot_hmi.workspace import check_program
 
 @pytest.fixture
 def m():
-    return KinematicModel()
+    """Bileksiz kol (J4 + gripper, J4 ucu taşımaz): bu dosyanın sabit sayıları bunun için. Bilekli kol en altta."""
+    from robot_hmi.kinematics import WristGeometry
+    return KinematicModel(wrist=WristGeometry(enabled=False))
 
 
 @pytest.fixture
@@ -89,7 +91,9 @@ def test_j4_aligns_jaws_with_gripped_edge(m, q0, yaw):
     assert -90 <= p.j4_deg <= 90
 
 
-def test_without_j4_picks_best_aligned_edge(m, q0):
+def test_without_j4_picks_best_aligned_edge(q0):
+    from robot_hmi.kinematics import WristGeometry
+    m = KinematicModel(wrist=WristGeometry(enabled=False))     # bileksiz kol (J4 + gripper), sabit sayılar
     p = plan_pick(m, PickObject(350, 0, 0, 30, 30, 50), q0, use_j4=False)
     assert p.ok
     assert "J4" not in [s.type for s in p.steps]
@@ -168,11 +172,13 @@ def test_preview_tracks_gripper_j4_and_carry(m, q0):
 
 def test_kinematics_from_one_place(q0):
     """Plan yalnız verilen modeli kullanır: boylar değişince plan da değişir (sabit tekrar yazılmaz)."""
+    from robot_hmi.kinematics import WristGeometry
+    bare = WristGeometry(enabled=False)
     o = PickObject(350, 0, 0, 30, 30, 50)
-    a = plan_pick(KinematicModel(), o, q0)
-    b = plan_pick(KinematicModel(l3=300.0), o, q0)
+    a = plan_pick(KinematicModel(wrist=bare), o, q0)
+    b = plan_pick(KinematicModel(wrist=bare, l3=217.6), o, q0)           # 1.11'deki l3 300 (J3 -> TCP)
     assert a.ok and b.ok and not np.allclose(a.grasp, b.grasp)
-    assert np.allclose(KinematicModel(l3=300.0).tcp(b.grasp), b.grasp_xyz, atol=0.5)
+    assert np.allclose(KinematicModel(wrist=bare, l3=217.6).tcp(b.grasp), b.grasp_xyz, atol=0.5)
 
 
 def test_tool_axis_uses_model_hook_when_present(m, q0):
@@ -192,3 +198,25 @@ def test_settings_change_heights(m, q0):
     assert p.ok
     assert p.approach_xyz[2] == pytest.approx(150) and p.grasp_xyz[2] == pytest.approx(40)
     assert p.lift_xyz[2] == pytest.approx(80)
+
+
+def test_wrist_model_plans_j4_and_arm_together(q0):
+    """Bilek modülünde J4 uç noktasını taşır (J6 ekseni 66 mm kaçık): plan, J4 adımından sonraki uç ile tutarlı."""
+    m = KinematicModel()
+    o = PickObject(330, 40, 0, 26, 36, 50)
+    p = plan_pick(m, o, q0)
+    assert p.ok, p.reason
+    mm = KinematicModel()
+    mm.wrist_deg = (p.j4_deg, 0.0, 0.0)
+    assert np.allclose(mm.tcp(p.grasp), p.grasp_xyz, atol=0.05)                 # planlanan J4'le TCP tutma noktasında
+    assert np.allclose(mm.tcp(p.approach), p.approach_xyz, atol=0.05)
+    assert m.wrist_deg == (0.0, 0.0, 0.0)                                       # canlı model değişmedi
+    pv = pick_preview(m, p, q0)
+    assert np.allclose(pv.tcp[np.argmin(pv.tcp[:, 2])], p.grasp_xyz, atol=0.5)
+
+
+def test_wrist_model_requires_j5_j6_zero(q0):
+    m = KinematicModel()
+    m.wrist_deg = (0.0, 30.0, 0.0)
+    p = plan_pick(m, PickObject(330, 0, 0, 30, 30, 50), q0)
+    assert not p.ok and "J5" in p.reason

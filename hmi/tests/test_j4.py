@@ -117,7 +117,7 @@ def test_default_firmware_rejects_j4_and_keeps_old_jog(exe_plain):
 
 def test_j4_only_build_reports_no_gripper(exe_j4):
     r = _runner(exe_j4)("0 TLM 100\n10 GRIP 50\n250 \n")
-    assert r.has("BOOT robot-kol fw0.15 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
+    assert r.has("BOOT robot-kol fw0.16 j4-servo NEEDS_HOME") and r.has("ERR NO_GRIPPER")
     t = [ln.partition(" ")[2] for ln in r.lines[:-1] if ln.partition(" ")[2].startswith("T,")]
     assert t and all(x.split(",")[9:] == ["-1", "N", "0.0", "R"] for x in t)
     m = pr.parse_line(t[0]).tlm
@@ -127,7 +127,7 @@ def test_j4_only_build_reports_no_gripper(exe_j4):
 # ------------------------------------------------------------------ J4'lü firmware
 def test_boot_released_until_first_command(jsim):
     r = jsim("0 TLM 100\n5 !LEDC 1\n250 \n")
-    assert r.has("BOOT robot-kol fw0.15 gripper-servo j4-servo NEEDS_HOME")
+    assert r.has("BOOT robot-kol fw0.16 gripper-servo j4-servo NEEDS_HOME")
     assert ledc1(r) == [(-1, 0)]
     assert all(s == "R" for _, _, s in j4_tlm(r))
 
@@ -259,7 +259,7 @@ def test_mock_boot_line_and_telemetry_fields():
     m.write("TLM 20")
     time.sleep(0.05)
     lines = m.read_lines()
-    assert "BOOT mock fw0.15 gripper-servo j4-servo NEEDS_HOME" in lines
+    assert "BOOT mock fw0.16 gripper-servo j4-servo NEEDS_HOME" in lines
     t = next(pr.parse_line(ln).tlm for ln in lines if ln.startswith("T,"))
     assert t.j4_state == "R" and t.j4 is None and t.grip_state == "R"
 
@@ -345,16 +345,21 @@ def test_estop_blocks_j4_until_cleared(rig):
 
 # ------------------------------------------------------------------ kinematik / takım
 def test_default_tcp_is_gripper_tip():
-    """J4 mil ucu J3'ten 256.5 mm (Montaj1.STEP), gripper 42 + 35 mm: l3 = 333.5 mm."""
+    """Bileksiz kol (J4 + gripper): J4 korna yüzü J3'ten 256.5 mm (Montaj1.STEP), gripper 42 + 35 mm -> 333.5 mm.
+    1.13.0'dan beri l3 = J3 -> J4 servo üstü (251.1) ve takım ayrı (`wrist`)."""
+    from robot_hmi.kinematics import BUNDLED_CONFIG, WristGeometry, load_model
     assert config.TOOL_LEN_MM == 77.0
-    assert KinematicModel().l3 == pytest.approx(config.J4_FLANGE_FROM_J3_MM + config.TOOL_LEN_MM)
-    from robot_hmi.kinematics import load_model, BUNDLED_CONFIG
-    assert load_model(BUNDLED_CONFIG).l3 == pytest.approx(333.5)
+    m = KinematicModel(wrist=WristGeometry(enabled=False))
+    assert float(m.tool_vector()[2]) == pytest.approx(config.J4_FLANGE_FROM_J3_MM + config.TOOL_LEN_MM)
+    assert np.allclose(m.tool_vector()[:2], 0) and m.l3 == pytest.approx(config.J4_TOP_FROM_J3_MM)
+    assert load_model(BUNDLED_CONFIG).l3 == pytest.approx(251.1)
 
 
 def test_ik_roundtrip_with_gripper_tcp_and_lateral_offset():
-    """l3 = 333.5 ve ölçülecek ~28 mm yanal ofsetle FK -> IK tutarlı, limitler içinde."""
-    for m in (KinematicModel(), KinematicModel(lateral=28.0)):
+    """Bileksiz kolda (J3 -> TCP 333.5) ve ölçülecek ~28 mm yanal ofsetle FK -> IK tutarlı, limitler içinde."""
+    from robot_hmi.kinematics import WristGeometry
+    bare = WristGeometry(enabled=False)
+    for m in (KinematicModel(wrist=bare), KinematicModel(wrist=bare, lateral=28.0)):
         rng = np.random.default_rng(7)
         lo = np.array([j.min_deg for j in config.JOINTS]) + 8
         hi = np.array([j.max_deg for j in config.JOINTS]) - 8
@@ -371,7 +376,7 @@ def test_ik_roundtrip_with_gripper_tcp_and_lateral_offset():
             assert np.linalg.norm(m.tcp(r.solution) - t) < 1e-6
             n += 1
         assert n > 100
-    assert KinematicModel().max_reach() == pytest.approx(248.2 + 333.5, abs=1e-6)
+    assert KinematicModel(wrist=bare).max_reach() == pytest.approx(248.2 + 333.5, abs=1e-6)
 
 
 # ------------------------------------------------------------------ program adımı

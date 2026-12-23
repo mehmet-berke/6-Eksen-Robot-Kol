@@ -60,10 +60,11 @@ class Section(NamedTuple):
 
 def _poses(m: KinematicModel, r: np.ndarray, z: np.ndarray) -> tuple:
     """(r, z) ızgarası için iki dirsek duruşunun motor açıları. Döner: liste[(deg (n,3), geçerli (n,))]."""
+    L3, _, phi = m._eff()                    # bilek sabit: eşdeğer 3R (kinematics modül başı)
     rr = r - m.a1
     zt = z - m.h1
     d2 = rr * rr + zt * zt
-    c3 = (d2 - m.l2 ** 2 - m.l3 ** 2) / (2 * m.l2 * m.l3)
+    c3 = (d2 - m.l2 ** 2 - L3 ** 2) / (2 * m.l2 * L3)
     ok = np.abs(c3) <= 1.0
     c3c = np.clip(c3, -1.0, 1.0)
     sign = np.array([mp.sign for mp in m.maps])
@@ -71,8 +72,8 @@ def _poses(m: KinematicModel, r: np.ndarray, z: np.ndarray) -> tuple:
     out = []
     for es in (1.0, -1.0):
         q3 = es * np.arccos(c3c)
-        q2 = np.arctan2(rr, zt) - np.arctan2(m.l3 * np.sin(q3), m.l2 + m.l3 * np.cos(q3))
-        Q = np.stack([np.zeros_like(q2), q2, q3], axis=1)
+        q2 = np.arctan2(rr, zt) - np.arctan2(L3 * np.sin(q3), m.l2 + L3 * np.cos(q3))
+        Q = np.stack([np.zeros_like(q2), q2, q3 - phi], axis=1)
         deg = np.degrees(Q) * sign + off
         deg[:, 1] = (deg[:, 1] + 180) % 360 - 180
         deg[:, 2] = (deg[:, 2] + 180) % 360 - 180
@@ -83,7 +84,7 @@ def _poses(m: KinematicModel, r: np.ndarray, z: np.ndarray) -> tuple:
 
 def section(m: KinematicModel, step: float = 8.0, margin: float = 40.0) -> Section:
     """Kol düzlemi kesitini hesapla. step: ızgara aralığı (mm), margin: kol erişiminin dışına pay."""
-    reach = m.l2 + m.l3 + margin
+    reach = m.l2 + m.l3_eff + margin
     r = np.arange(-reach, reach + step, step) + step / 2
     z = np.arange(min(m.floor_z, 0.0) - step, m.h1 + reach + step, step) + step / 2
     R, Z = np.meshgrid(r, z, indexing="ij")

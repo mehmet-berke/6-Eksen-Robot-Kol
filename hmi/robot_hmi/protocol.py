@@ -92,9 +92,29 @@ def j4_cal(center_us: int, min_deg: float, max_deg: float) -> str:
     return f"J4CAL {int(center_us)} {min_deg:.0f} {max_deg:.0f}"
 
 
+# Bilek modülü J5 (eğilme) ve J6 (dönme), fw0.16: J4 ile aynı komutlar, J5 / J5OFF / J5CAL, JOG 5 / JOG 6.
+def wrist(joint: int, deg: float, speed: Optional[float] = None) -> str:
+    """J4/J5/J6 a [v] (joint 4..6)."""
+    if joint not in (4, 5, 6):
+        raise ValueError("bilek eklemi 4..6 olmalı")
+    return f"J{joint}" + j4(deg, speed)[2:]
+
+
+def wrist_off(joint: int) -> str:
+    if joint not in (4, 5, 6):
+        raise ValueError("bilek eklemi 4..6 olmalı")
+    return f"J{joint}OFF"
+
+
+def wrist_cal(joint: int, center_us: int, min_deg: float, max_deg: float) -> str:
+    if joint not in (4, 5, 6):
+        raise ValueError("bilek eklemi 4..6 olmalı")
+    return f"J{joint}" + j4_cal(center_us, min_deg, max_deg)[2:]
+
+
 JOG_HEADS = ("JOG", "JOGV")
 # STOP gelince kuyruktaki bu komutlar atılır (GRIP de hareket: durduktan sonra çalışmamalı)
-MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN", "GRIP", "J4")
+MOTION_HEADS = JOG_HEADS + ("MOVEJ", "TRAJ", "TP", "TRUN", "GRIP", "J4", "J5", "J6")
 
 
 def head_of(cmd: str) -> str:
@@ -124,6 +144,10 @@ class Telemetry:
     grip_state: Optional[str] = None  # "R" serbest, "M" gidiyor, "H" tutuyor; None = gripper yok
     j4: Optional[float] = None        # fw0.12, yalnızca J4'lü derleme: bilek açısı (°), None = serbest/bilinmiyor
     j4_state: Optional[str] = None    # "R" serbest, "M" gidiyor, "H" tutuyor; None = J4 yok
+    j5: Optional[float] = None        # fw0.16, yalnızca J56'lı derleme (bilek modülü): J5 / J6 açısı (°)
+    j5_state: Optional[str] = None
+    j6: Optional[float] = None
+    j6_state: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -162,8 +186,17 @@ def parse_line(line: str) -> Optional[Message]:
                     raise ValueError
                 j4st = p[12]
                 j4pos = None if j4st == "R" else a4
+            w56 = []
+            if len(p) > 16:
+                for k in (13, 15):
+                    if p[k + 1] not in ("R", "M", "H"):
+                        raise ValueError
+                    a = float(p[k])
+                    if not math.isfinite(a):
+                        raise ValueError
+                    w56 += [None if p[k + 1] == "R" else a, p[k + 1]]
             return Message("TLM", tlm=Telemetry(int(p[1]), p[2], angles, p[6] == "1", p[7] == "1", spd,
-                                                gpos, gst, j4pos, j4st))
+                                                gpos, gst, j4pos, j4st, *w56))
         except (IndexError, ValueError):
             return Message("RAW", line)           # bozuk paket: yok say
     head, _, rest = line.partition(" ")
@@ -192,6 +225,12 @@ ERR_TEXT = {
     "NO_J4": "cihaz yazılımında J4 yok (Bilek ve gripper profilini yükleyin)",
     "J4_ACTIVE": "J4 tutarken ayar değiştirilemez, önce J4'ü bırakın",
     "J4_RELEASED": "J4 serbest: önce bir açıya gönderin (konumu bilinmiyor)",
+    "NO_J5": "cihaz yazılımında J5 yok (6 eksen bilek profilini yükleyin)",
+    "NO_J6": "cihaz yazılımında J6 yok (6 eksen bilek profilini yükleyin)",
+    "J5_ACTIVE": "J5 tutarken ayar değiştirilemez, önce J5'i bırakın",
+    "J6_ACTIVE": "J6 tutarken ayar değiştirilemez, önce J6'yı bırakın",
+    "J5_RELEASED": "J5 serbest: önce bir açıya gönderin (konumu bilinmiyor)",
+    "J6_RELEASED": "J6 serbest: önce bir açıya gönderin (konumu bilinmiyor)",
 }
 
 

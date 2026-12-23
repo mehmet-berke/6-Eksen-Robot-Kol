@@ -2,6 +2,7 @@
 import os
 import time
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, Qt
 from PySide6.QtGui import QColor, QKeyEvent
@@ -309,8 +310,8 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     w.control.jog_frame.group.button(1).click()
     # Buton durumları arayüz zamanlayıcısında güncellenir: yavaş CI'da sabit bekleme yetmiyordu
     assert pump(app, 2, lambda: w.control.cart_rows[0].isVisible() and not w.control.rows[0].isVisible())
-    assert pump(app, 2, lambda: not w.control.cart_rows[0].plus.isEnabled()
-                and "tekillik" in w.control.jog_hint.text())                                          # dik duruş
+    # Bilekli kolda (1.13.0) dik duruş tekil değil: J6 ekseni J4'ten 66 mm kaçık, J3 -> TCP doğrusu 9° bükük
+    assert pump(app, 2, lambda: w.control.cart_rows[0].plus.isEnabled())                              # dik duruş
     w.ctl.move_j([0, 20, 60])
     assert pump(app, 8, lambda: s().fsm == "READY" and abs(s().angles[2] - 60) < 0.05)
     pump(app, 0.15)
@@ -982,7 +983,7 @@ def test_upright_button_takes_reference_with_motors_off(app, win):
     assert pump(app, 3, lambda: s().enabled and s().homed and all(abs(a) < 0.01 for a in s().angles))
     assert abs(w.ctl.model.to_model(s().angles)).max() < 1e-6             # ikiz dimdik
     tcp = w.ctl.model.tcp(s().angles)
-    assert abs(tcp[0]) < 0.5 and tcp[2] > 740
+    assert np.allclose(tcp, w.ctl.model.tcp([0, 0, 0]), atol=0.5) and tcp[2] > 740
     pump(app, 0.2)
     QTest.mouseClick(w.control.btn_zero, Qt.LeftButton)                 # Burayı home yap: dik poz kaydedilir
     assert all(abs(a) < 0.01 for a in load_model().home)

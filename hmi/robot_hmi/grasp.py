@@ -13,12 +13,17 @@ yöntemini sunuyorsa o kullanılır, yoksa takım ekseni ön kol (dirsek -> TCP)
 Bugünkü 3R kolda takım ön kol boyunca uzanır, yönü ayrıca seçilemez: gripper nesneye dik inemez.
 Planlayıcı bu yüzden iki dirsek duruşundan takımı en dik olanı seçer ve eğimi raporlar.
 
+Bilek modülü (HMI 1.13.0, `model.wrist.enabled`): J6 ekseni J4'ten 66 mm kaçık olduğu için J4 uç noktasını da
+taşır. Planlayıcı J4'ü ve kolu birlikte çözer (sabit nokta yinelemesi: J4 tahmini -> IK -> yeni J4) ve modelin
+bir kopyasında planlanan bilek açılarıyla hesaplar. J5 ve J6 bu planda 0°'de durmalı (takım ön kol ekseninde);
+J5 ile dikey iniş (`KinematicModel.ik_pose`) sonraki adım.
+
 Koordinat: dünya, Z yukarı, taban alt yüzü z = 0. Nesne kutusu: (x, y) taban izinin merkezi, z alt yüzü.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, NamedTuple, Optional, Sequence
 
 import numpy as np
@@ -127,6 +132,23 @@ class PickPlan(NamedTuple):
         return Program(name=name or f"{self.obj.name if self.obj else 'Nesne'} al", steps=[_copy(s) for s in self.steps])
 
 
+def _wrist_on(model) -> bool:
+    w = getattr(model, "wrist", None)
+    return bool(w is not None and w.enabled)
+
+
+def _wrist_model(model, j4: Optional[float] = None):
+    """Bilekli modelde planlanan J4 ile bir kopya (canlı modelin telemetri durumuna dokunmaz)."""
+    if not _wrist_on(model):
+        return model
+    m = replace(model)
+    w = list(model.wrist_deg)
+    if j4 is not None:
+        w[0] = float(j4)
+    m.wrist_deg = tuple(w)
+    return m
+
+
 def _copy(s: Step) -> Step:
     return Step(type=s.type, name=s.name, angles=list(s.angles) if s.angles else None, seconds=s.seconds,
                 blend=s.blend, grip=s.grip, j4=s.j4)
@@ -218,6 +240,52 @@ def plan_pick(model, obj: PickObject, q_now: Sequence[float], settings: GraspSet
         warnings.append(f"Zemin payı yüzünden çeneler üst yüzden yalnız {depth:.0f} mm iner")
     approach_xyz = np.array([obj.x, obj.y, obj.top + settings.approach_mm])
     geo = dict(obj=obj, approach_xyz=approach_xyz)
+    wrist = _wrist_on(model)
+    if wrist and (abs(model.wrist_deg[1]) > 0.5 or abs(model.wrist_deg[2]) > 0.5):
+        return PickPlan(False, "Bilek modülü: önce J5 ve J6'yı 0°'ye getirin (Kontrol > J5 J6 0°); bu plan "
+                               "takımı ön kol ekseninde varsayar", obj=obj)
+    j4_keep = float(model.wrist_deg[0]) if wrist else 0.0       # J4 adımı yoksa J4 olduğu yerde kalır
+    live = model
+    j4_guess, want0 = j4_keep, depth
+    for _ in range(8 if wrist and use_j4 else 1):              # bilekli: J4 uç noktasını taşır, birlikte çöz
+        model = _wrist_model(live, j4_guess)
+        depth = want0
+        out = _grasp_pose(model, obj, q_now, settings, use_j4, edges, depth, j4_keep, jaw_len_mm, geo)
+        if isinstance(out, PickPlan):
+            return out
+        if not (wrist and use_j4) or abs(out[5] - j4_guess) < 0.05:
+            break
+        j4_guess = out[5]
+    else:
+        return PickPlan(False, "Bilek (J4) açısı ve kol duruşu birlikte çözülemedi", **out[7])
+    grasp, elbow, tilt, depth, want, j4, (grip_mm, g_axis, g_name), base = out
+    if wrist and use_j4:
+        model = _wrist_model(live, j4)
+    if depth < want - 0.5:
+        warnings.append(f"Takım eğik ({tilt:.0f}°): çeneler üst yüzden yalnız {depth:.0f} mm iner")
+    if tilt > TILT_WARN_DEG and depth >= want - 0.5:
+        warnings.append(f"Gripper dikeyden {tilt:.0f}° eğik iniyor (takım ön kol ekseninde, yönü seçilemiyor)")
+    sing = model.singularity(grasp)
+    if sing:
+        return PickPlan(False, f"Tutma noktası tekilliğe çok yakın: {sing}", **base)
+    if use_j4:
+        lo, hi = j4_limits
+        if not lo - 1e-6 <= j4 <= hi + 1e-6:
+            return PickPlan(False, f"Bilek (J4) {j4:+.0f}° gerekiyor, sınır {lo:+.0f}..{hi:+.0f}°", **base)
+        j4 = round(j4, 1)
+        if wrist:
+            model = _wrist_model(live, j4)
+    else:
+        mis = _misalign(jaw_axis(model, grasp, j4_keep), g_axis)
+        if mis > J4_WARN_DEG:
+            warnings.append(f"Bilek kullanılmadığı için çeneler nesne yüzüyle {mis:.0f}° açı yapıyor")
+    return _finish_plan(model, obj, q_now, settings, speed_pct, use_j4, grasp, elbow, j4, grip_mm, g_name,
+                        max_gap_mm, jaw_len_mm, warnings, base)
+
+
+def _grasp_pose(model, obj, q_now, settings, use_j4, edges, depth, j4_keep, jaw_len_mm, geo):
+    """Tutma duruşu, dal, eğim, iniş ve J4. Döner: PickPlan (hata) ya da
+    (grasp, elbow, tilt, depth, want, j4, kenar, base)."""
 
     # 3) Erişim + bilek: tutma noktası için iki dirsek duruşu, takımı en dik olan seçilir. Takım eğikse
     #    gripper tabanı nesneye değmesin diye iniş kısaltılır ve plan o yükseklikte yeniden kurulur.
@@ -242,8 +310,8 @@ def plan_pick(model, obj: PickObject, q_now: Sequence[float], settings: GraspSet
             grip_mm, g_axis, g_name = edges[0]
             j4 = j4_for_axis(model, grasp, g_axis)
         else:
-            j4 = 0.0
-            ja = jaw_axis(model, grasp, 0.0)
+            j4 = j4_keep
+            ja = jaw_axis(model, grasp, j4_keep)
             grip_mm, g_axis, g_name = min(edges, key=lambda e: _misalign(ja, e[1]))
         allowed = max_descent(model, grasp, j4, jaw_len_mm) - 2.0
         if depth <= allowed + 0.05:
@@ -254,24 +322,13 @@ def plan_pick(model, obj: PickObject, q_now: Sequence[float], settings: GraspSet
         depth = allowed - 0.3                   # eğim inişle biraz değişir: küçük pay
     else:
         return PickPlan(False, "Tutma yüksekliği bulunamadı (takım eğimi değişiyor)", **base)
-    if depth < want - 0.5:
-        warnings.append(f"Takım eğik ({tilt:.0f}°): çeneler üst yüzden yalnız {depth:.0f} mm iner")
-    if tilt > TILT_WARN_DEG and depth >= want - 0.5:
-        warnings.append(f"Gripper dikeyden {tilt:.0f}° eğik iniyor (3 eksenli kol takım yönünü seçemez)")
-    sing = model.singularity(grasp)
-    if sing:
-        return PickPlan(False, f"Tutma noktası tekilliğe çok yakın: {sing}", **base)
-    if use_j4:
-        lo, hi = j4_limits
-        if not lo - 1e-6 <= j4 <= hi + 1e-6:
-            return PickPlan(False, f"Bilek (J4) {j4:+.0f}° gerekiyor, sınır {lo:+.0f}..{hi:+.0f}°", **base)
-        j4 = round(j4, 1)
-    else:
-        mis = _misalign(jaw_axis(model, grasp, 0.0), g_axis)
-        if mis > J4_WARN_DEG:
-            warnings.append(f"Bilek kullanılmadığı için çeneler nesne yüzüyle {mis:.0f}° açı yapıyor")
+    return grasp, elbow, tilt, depth, want, j4, (grip_mm, g_axis, g_name), base
 
+
+def _finish_plan(model, obj, q_now, settings, speed_pct, use_j4, grasp, elbow, j4, grip_mm, g_name, max_gap_mm,
+                 jaw_len_mm, warnings, base) -> PickPlan:
     # 4) Yaklaşma ve kaldırma aynı dirsek duruşunda (aradaki düz çizgiler sürekli kalsın).
+    approach_xyz = base["approach_xyz"]
     ra = _solve(model, approach_xyz, grasp, elbow)
     if ra.solution is None:
         return PickPlan(False, f"Yaklaşma noktasına erişilemiyor ({settings.approach_mm:.0f} mm yukarısı): "
@@ -369,6 +426,8 @@ def pick_preview(model, plan: PickPlan, q_now: Sequence[float], speed_pct: int =
     """Planı baştan sona oynatılabilir yola çevirir: kol açıları + gripper, J4 ve nesnenin taşınması.
     Gripper ve J4 adımlarında kol durur; o sürede kareler tekrarlanır ki ikizde açılıp kapanma görünsün."""
     steps = list(plan.steps)
+    if any(st.type == "J4" for st in steps):          # bilekli kolda uç noktası planlanan J4 ile hesaplanır
+        model = _wrist_model(model, plan.j4_deg)
     pv = program_preview(model, steps, list(q_now), speed_pct, tuple(getattr(model, "obstacles", ())))
     pts, tcp = np.asarray(pv.points, float), np.asarray(pv.tcp, float)
     if len(pts) == 0:
