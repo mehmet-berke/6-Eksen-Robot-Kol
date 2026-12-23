@@ -8,7 +8,7 @@ from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QEasingCurve, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut, QValidator
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QHeaderView, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -25,6 +25,7 @@ from .base import Ctx, Page
 
 MODES = (("once", "Bir kez"), ("loop", "Döngü"), ("step", "Adım adım"))
 TYPE_TEXT = {"MOVE_J": "MoveJ", "MOVE_L": "MoveL", "WAIT": "Bekle", "GRIPPER": "Gripper", "J4": "Bilek J4"}
+LIVE_PREVIEW_MS = 30      # Seçili adım düzenlenirken 3B önizleme en sık ~33 Hz tazelenir
 
 
 def _btn(text, icon=None, obj="", tip=""):
@@ -320,6 +321,16 @@ class ProgramPage(Page):
                     self.j_name, self.j_deg] + self.e_ang:
             sig = getattr(wdg, "textEdited", None) or wdg.valueChanged
             sig.connect(self._mark_editor_dirty)
+        # Canlı önizleme (v1.16.0): açı ve hareket tipi değiştikçe soldaki ikizde hayalet kol ve yol anlık
+        # güncellenir. Yalnız görüntü: program, tablo ve robot "Uygula"ya kadar değişmez.
+        self._live_timer = QTimer(self)
+        self._live_timer.setSingleShot(True)
+        self._live_timer.setInterval(LIVE_PREVIEW_MS)
+        self._live_timer.timeout.connect(self._live_preview)
+        for sp in self.e_ang:
+            sp.valueChanged.connect(self._schedule_live)
+            sp.lineEdit().textEdited.connect(self._schedule_live)     # yazarken de (Enter beklemeden)
+        self.e_type.currentIndexChanged.connect(self._schedule_live)
         rl.addWidget(ed)
 
         pv = Card("Önizleme")
@@ -630,15 +641,16 @@ class ProgramPage(Page):
         self._last_run_key = None
         self._update_waypoints()
 
-    def _update_waypoints(self):
+    def _update_waypoints(self, steps=None):
         """3B'de programın tam yolu: her hareket adımı numaralı nokta (tablodaki satır numarası),
-        önceki noktadan buna giden yol MoveJ'de eklem arası eğri, MoveL'de uçta düz çizgi."""
+        önceki noktadan buna giden yol MoveJ'de eklem arası eğri, MoveL'de uçta düz çizgi.
+        steps verilirse (canlı önizleme) programın yerine o liste çizilir."""
         if not hasattr(self, "viewer"):
             return                                       # kurulum sırasında: tablo görünümden önce dolar
         m = self.ctx.ctl.model
         pts, labels, segs, kinds = [], [], [], []
         prev = None
-        for i, st in enumerate(self.program.steps):
+        for i, st in enumerate(self.program.steps if steps is None else steps):
             if st.type not in MOVE_TYPES:
                 continue
             cur = np.asarray(st.angles, float)
@@ -655,6 +667,45 @@ class ProgramPage(Page):
             kinds.append(st.type)
             prev = cur
         self.viewer.set_waypoints(np.array(pts) if pts else None, labels, segs, kinds)
+
+    # ------------------------------------------------------------ canlı önizleme
+    def _schedule_live(self, *_):
+        """Alan değişti: önizlemeyi kısa süre sonra tazele. Zamanlayıcı çalışırken gelenler birleşir,
+        böylece ok tuşunu basılı tutunca ya da hızlı yazınca çizim en sık LIVE_PREVIEW_MS'de bir yapılır."""
+        if not self._loading and not self._live_timer.isActive():
+            self._live_timer.start()
+
+    @staticmethod
+    def _live_value(sp: QDoubleSpinBox) -> float:
+        """Kutuda yazılmakta olan değer (Enter'a basılmadan). Yarım ya da geçersiz yazıda son geçerli değer."""
+        text = sp.lineEdit().text()
+        state = sp.validate(text, len(text))
+        state = state[0] if isinstance(state, tuple) else state
+        if state == QValidator.Acceptable:
+            v = sp.valueFromText(sp.cleanText())
+            return float(min(max(v, sp.minimum()), sp.maximum()))
+        return float(sp.value())
+
+    def live_angles(self) -> list:
+        """Düzenleyicideki eklem açıları (°), yazılmakta olan değer dahil."""
+        return [round(self._live_value(sp), 3) for sp in self.e_ang]
+
+    def _live_preview(self):
+        """Seçili hareket adımını alanlardaki değerlerle önizle: hayalet kol, numaralı nokta ve ona giren/çıkan
+        yol. Programın kendisine dokunmaz (geçici kopya çizilir); robota komut gitmez."""
+        if self._loading or self.viewer.preview_active:
+            return
+        i = self._sel()
+        if i < 0 or self.program.steps[i].type not in MOVE_TYPES or self.editor.currentIndex() != 1:
+            return
+        ang = self.live_angles()
+        self.viewer.set_ghost(ang)
+        steps = list(self.program.steps)
+        st = copy.copy(steps[i])
+        st.angles = ang
+        st.type = MOVE_TYPES[self.e_type.currentIndex()]
+        steps[i] = st
+        self._update_waypoints(steps)
 
     def _type_changed(self, idx: int):
         self.e_blend.setSuffix(" mm" if MOVE_TYPES[idx] == "MOVE_L" else " °")
@@ -681,6 +732,9 @@ class ProgramPage(Page):
             self._load_selection()
         finally:
             self._loading = False
+        # Uygulanmamış canlı önizleme atılır: ikiz kaydedilmiş programa döner.
+        self._live_timer.stop()
+        self._update_waypoints()
 
     def _load_selection(self):
         i = self._sel()
