@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QButtonGroup, QCo
 
 from .. import faults, flasher
 from ..config import APP_NAME, VERSION, SPEED_MAX_PCT, SPEED_MIN_PCT, UI_FPS, data_dir
-from ..controller import RobotController
+from ..controller import AUTO, MANUAL, MODE_TEXT, RobotController
 from ..updater import (CHECK_PERIOD_S, DEFAULT_CHANNEL, UpdateService, install_mode, install_portable,
                        install_setup, setup_running)
 from ..store import EventBuffer, LogBuffer, RingBuffer, RobotStateStore
@@ -32,6 +32,7 @@ from .widgets import EStopButton, SpeedBar, StatePill, StatusLed, label, set_css
 
 MOCK = "MOCK"
 ToastHostMax = 3
+SIM_EDGE = 3        # simülasyonda pencerenin mor kenarı (px); theme: QWidget#root[sim="true"]
 
 
 class GlobalKeyFilter(QObject):
@@ -354,8 +355,21 @@ class MainWindow(QMainWindow):
         h.addWidget(self.btn_connect)
         h.addWidget(vsep())
 
+        # Durum hapı ve altında çalışma modu (Manuel / Otomatik): aynı sütun, üst bara genişlik eklemez
+        state_col = QVBoxLayout()
+        state_col.setSpacing(3)
         self.pill = StatePill()
-        h.addWidget(self.pill)
+        state_col.addWidget(self.pill)
+        self.btn_mode = QPushButton(MODE_TEXT[MANUAL])
+        self.btn_mode.setObjectName("mode_manual")
+        self.btn_mode.setFocusPolicy(Qt.TabFocus)
+        self.btn_mode.setAccessibleName("Çalışma modu")
+        self.btn_mode.clicked.connect(self._toggle_mode)
+        self.btn_mode.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_mode.setFixedHeight(24)
+        state_col.addWidget(self.btn_mode)
+        h.addLayout(state_col)
+        self._mode_key = None
         leds = QVBoxLayout()
         leds.setSpacing(1)
         self.led_motor = StatusLed("Motor kapalı", small=True)
@@ -439,6 +453,7 @@ class MainWindow(QMainWindow):
         wide = self.width() >= 1320
         self.brand.setVisible(wide)
         self.brand_sep.setVisible(wide)
+
 
     def showEvent(self, ev):
         super().showEvent(ev)
@@ -528,6 +543,13 @@ class MainWindow(QMainWindow):
         h.addWidget(self.msg_icon)
         h.addWidget(self.msg_text, 1)
         sb.addWidget(w, 1)
+        # Simülasyon / gerçek robot rozeti: durum çubuğunun sağında (simülasyonda pencere de mor çerçeveli)
+        self.sim_badge = QLabel("SİMÜLASYON")         # rol: sim_badge / real_badge (theme.STYLESHEET)
+        self.sim_badge.setObjectName("sim_badge")
+        self.sim_badge.setAlignment(Qt.AlignCenter)
+        self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor")
+        self.sim_badge.hide()
+        sb.addPermanentWidget(self.sim_badge)
         self.sb_right = label("", "faint")
         sb.addPermanentWidget(self.sb_right)
 
@@ -578,6 +600,48 @@ class MainWindow(QMainWindow):
     def _stop(self):
         self.control.release_all()
         self.ctl.stop()
+
+    def _toggle_mode(self):
+        """Manuel ↔ Otomatik, onaylı. Program çalışırken veya kol hareket ederken değişmez."""
+        to = MANUAL if self.ctl.auto else AUTO
+        if to == AUTO:
+            ok = self.ctx.confirm("Otomatik mod", "Otomatik moda geçilsin mi?\n\nJog, elle hareket ve program "
+                                  "düzenleme kilitlenir; yalnız program çalıştırılır. Home'a git serbest kalır.",
+                                  "Otomatik'e geç")
+        else:
+            ok = self.ctx.confirm("Manuel mod", "Manuel moda geçilsin mi?\n\nJog, elle hareket ve program "
+                                  "düzenleme açılır.", "Manuel'e geç")
+        if not ok:
+            return
+        self.control.release_all()
+        self.ctx.report(self.ctl.set_op_mode(to))
+
+    def _refresh_mode(self, s):
+        auto = self.ctl.auto
+        sim = s.connected and s.port == MOCK
+        key = (auto, s.connected, sim, s.port)
+        if key == self._mode_key:
+            return
+        self._mode_key = key
+        self.btn_mode.setText(MODE_TEXT[AUTO if auto else MANUAL])
+        set_role(self.btn_mode, "mode_auto" if auto else "mode_manual")
+        self.btn_mode.setToolTip(
+            "OTOMATİK: yalnız program çalıştırılır; jog, elle hareket ve düzenleme kilitli. Tıklayın: Manuel'e geç"
+            if auto else
+            "MANUEL: jog, elle hareket ve program düzenleme açık. Tıklayın: Otomatik'e geç (onay ister)")
+        self.sim_badge.setVisible(s.connected)
+        self.sim_badge.setText("SİMÜLASYON · komutlar robota gitmiyor" if sim else "GERÇEK ROBOT")
+        set_role(self.sim_badge, "sim_badge" if sim else "real_badge")
+        self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor" if sim else
+                                  f"{s.port} üzerinden gerçek robota bağlı: komutlar kolu hareket ettirir")
+        # Simülasyonda pencere kenarı mor (QSS: QWidget#root[sim="true"]); üst katman yok, çizim maliyeti yok
+        root = self.centralWidget()
+        if bool(root.property("sim")) != sim:
+            root.setProperty("sim", sim)
+            root.style().unpolish(root)
+            root.style().polish(root)
+            m = SIM_EDGE if sim else 0                  # kenar, üst bar ve sayfaların altında kalmasın
+            root.layout().setContentsMargins(m, m, m, m)
 
     def _on_speed(self, v: int, send: bool = True):
         self.lbl_speed.setText(f"%{v}" + ("  YÜKSEK" if v > 50 else ""))
@@ -682,6 +746,7 @@ class MainWindow(QMainWindow):
         self._show_msg("warn", f"Kartta {board}, bu sürümle {new} geliyor. Ayarlar > Firmware yükleme'den "
                                f"yükleyin (önce motorları kapatın).", secs=15.0)
         self.settings.fw_card.suggest(s.port, board, new)
+        self.settings.set_category("system")       # Ayarlar açılınca öneri görünsün
 
     def refresh(self):
         s = self.store.snapshot()
@@ -739,6 +804,7 @@ class MainWindow(QMainWindow):
         else:
             self.lbl_speed_dev.setText("cihazda onaylı" if s.connected and s.device_speed is not None else " ")
         self.btn_stop.setEnabled(s.connected)
+        self._refresh_mode(s)
 
         # alarm bandı
         key = (tuple((a.code, a.text) for a in s.alarms), s.connected)
@@ -748,7 +814,10 @@ class MainWindow(QMainWindow):
                 a = s.alarms[-1]
                 more = f"   (+{len(s.alarms) - 1} alarm)" if len(s.alarms) > 1 else ""
                 rem = faults.remedy(a.code) or "Sebebi giderip CLEAR FAULT'a basın."
-                self.alarm_text.setText(f"{a.text}{more}  —  {rem}")
+                prio = faults.PRIORITY_UPPER[faults.priority(a.code)]
+                self.alarm_text.setText(f"{prio} · {a.text}{more}  —  {rem}")
+                cause = faults.cause(a.code)
+                self.alarm_text.setToolTip(f"Neden olabilir: {cause}" if cause else "")
                 self.alarmbar.show()
             else:
                 self.alarmbar.hide()

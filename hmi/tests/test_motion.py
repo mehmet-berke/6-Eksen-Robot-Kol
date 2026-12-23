@@ -124,9 +124,10 @@ def test_events_badge_counts_unseen_warnings_and_pops(app, win):
 def test_update_download_progress_bar(app, win):
     st = win.settings
     st.update_progress(40)
-    assert st.update_bar.isVisibleTo(st) and st.update_bar.value() == 40
+    # Ayarlar kategorili (v1.14): çubuk Sistem kategorisinde, o sayfa açık olmayabilir
+    assert not st.update_bar.isHidden() and st.update_bar.value() == 40
     st.update_progress(100)
-    assert pump(app, 2, lambda: not st.update_bar.isVisibleTo(st))
+    assert pump(app, 2, lambda: st.update_bar.isHidden())
 
 
 def test_speed_bar_pulses_once_when_crossing_50(app, win):

@@ -6,6 +6,7 @@ import os
 import time
 from typing import Optional
 
+import numpy as np
 from PySide6.QtCore import QEasingCurve, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout,
@@ -374,6 +375,9 @@ class ProgramPage(Page):
         """Bir düzenlemeyi yığına kaydederek uygular. fn() False dönerse hiçbir şey kaydedilmez."""
         if self.ctx.ctl.runner.active:
             return False
+        if self.ctx.ctl.auto:
+            self.ctx.notify("warn", "Otomatik modda program düzenlenmez (üst bardan Manuel'e geçin)")
+            return False
         self.history.begin(self.program)
         try:
             r = fn()
@@ -396,13 +400,13 @@ class ProgramPage(Page):
         self.ctx.notify("info", what)
 
     def undo(self):
-        if self.ctx.ctl.runner.active or not self.history.can_undo:
+        if self.ctx.ctl.runner.active or self.ctx.ctl.auto or not self.history.can_undo:
             return
         label = self.history.undo_label
         self._restore(self.history.undo(), f"Geri alındı: {label}")
 
     def redo(self):
-        if self.ctx.ctl.runner.active or not self.history.can_redo:
+        if self.ctx.ctl.runner.active or self.ctx.ctl.auto or not self.history.can_redo:
             return
         label = self.history.redo_label
         self._restore(self.history.redo(), f"Yinelendi: {label}")
@@ -624,6 +628,33 @@ class ProgramPage(Page):
             self.table.selectRow(select)
         self._on_select()
         self._last_run_key = None
+        self._update_waypoints()
+
+    def _update_waypoints(self):
+        """3B'de programın tam yolu: her hareket adımı numaralı nokta (tablodaki satır numarası),
+        önceki noktadan buna giden yol MoveJ'de eklem arası eğri, MoveL'de uçta düz çizgi."""
+        if not hasattr(self, "viewer"):
+            return                                       # kurulum sırasında: tablo görünümden önce dolar
+        m = self.ctx.ctl.model
+        pts, labels, segs, kinds = [], [], [], []
+        prev = None
+        for i, st in enumerate(self.program.steps):
+            if st.type not in MOVE_TYPES:
+                continue
+            cur = np.asarray(st.angles, float)
+            tcp = np.asarray(m.tcp(cur), float)
+            if prev is None:
+                seg = None
+            elif st.type == "MOVE_L":
+                seg = np.array([m.tcp(prev), tcp], float)
+            else:
+                seg = m.fk_many(np.linspace(prev, cur, 24))[1]
+            pts.append(tcp)
+            labels.append(str(i + 1))
+            segs.append(seg)
+            kinds.append(st.type)
+            prev = cur
+        self.viewer.set_waypoints(np.array(pts) if pts else None, labels, segs, kinds)
 
     def _type_changed(self, idx: int):
         self.e_blend.setSuffix(" mm" if MOVE_TYPES[idx] == "MOVE_L" else " °")
@@ -824,11 +855,14 @@ class ProgramPage(Page):
 
     def set_model(self, model):
         self.viewer.set_model(model)
+        self._update_waypoints()
 
     def refresh(self, s):
         r = self.ctx.ctl.runner
         state, idx, cycles, mode = r.status()
         active = state != "IDLE"
+        auto = self.ctx.ctl.auto                     # Otomatik mod: yalnız çalıştırma, düzenleme kilitli
+        edit_lock = active or auto
         can_move = self.ctx.ctl.validator.check_move(s, s.angles).ok
         self.b_run.setEnabled(not active and can_move and bool(self.program.steps))
         self.b_pause.setEnabled(active)
@@ -836,28 +870,30 @@ class ProgramPage(Page):
         self.b_pause.setIcon(icons.icon("play" if state == "PAUSED" else "pause", theme.TEXT_DIM))
         self.b_abort.setEnabled(active)
         for b in (self.b_wait, self.b_grip, self.b_j4, self.b_up, self.b_down, self.b_del):
-            b.setEnabled(not active)
+            b.setEnabled(not edit_lock)
+        if self.name_edit.isReadOnly() != auto:
+            self.name_edit.setReadOnly(auto)
         self.b_check.setEnabled(not active and bool(self.program.steps))
         self.b_preview.setEnabled(bool(self.program.steps) or self.viewer.preview_active)
         if active and self.viewer.preview_active:        # program gerçekten koşuyor: önizleme kapanır
             self.viewer.stop_preview(clear_path=True)
             self.b_preview.setText("Önizle")
             self.preview_requested.emit(False)
-        hist_key = (active, self.history.can_undo, self.history.can_redo,
+        hist_key = (edit_lock, self.history.can_undo, self.history.can_redo,
                     self.history.undo_label, self.history.redo_label)
         if hist_key != self._last_hist_key:
             self._last_hist_key = hist_key
-            self.b_undo.setEnabled(not active and self.history.can_undo)
-            self.b_redo.setEnabled(not active and self.history.can_redo)
+            self.b_undo.setEnabled(not edit_lock and self.history.can_undo)
+            self.b_redo.setEnabled(not edit_lock and self.history.can_redo)
             self.b_undo.setToolTip(f"Geri al: {self.history.undo_label}  (Ctrl+Z)"
                                    if self.history.can_undo else "Geri alınacak bir şey yok  (Ctrl+Z)")
             self.b_redo.setToolTip(f"Yinele: {self.history.redo_label}  (Ctrl+Y)"
                                    if self.history.can_redo else "Yinelenecek bir şey yok  (Ctrl+Y)")
-        self.b_teach.setEnabled(not active and s.connected and s.homed and not s.tlm_stale)
-        self.b_retouch.setEnabled(not active and s.connected and s.homed)
-        self.b_apply.setEnabled(not active and self._sel() >= 0)
+        self.b_teach.setEnabled(not edit_lock and s.connected and s.homed and not s.tlm_stale)
+        self.b_retouch.setEnabled(not edit_lock and s.connected and s.homed)
+        self.b_apply.setEnabled(not edit_lock and self._sel() >= 0)
         set_role(self.b_apply, "primary" if self._ed_dirty else "")
-        self.b_goto.setEnabled(not active and can_move)
+        self.b_goto.setEnabled(not edit_lock and can_move)
         self.mode.setEnabled(not active)
 
         # adım şeridi, toplam halka ve çalışan satırın nabzı (v1.13)
@@ -895,6 +931,7 @@ class ProgramPage(Page):
                        f"adım {idx + 1}/{n}" + (f" · {st.name}" if st else "") +
                        (f" · tur {cycles + 1}" if mode == "loop" else ""))
             self.run_status.setText(txt)
+            self.viewer.set_active_waypoint(str(idx + 1) if active else None)
             bg = QColor(theme.ACCENT_DK)
             for row in range(self.table.rowCount()):
                 here = active and row == idx

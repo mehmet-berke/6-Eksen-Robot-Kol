@@ -1,5 +1,6 @@
-"""Ayarlar sayfası: kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi,
-firmware yükleme, dosya konumları."""
+"""Ayarlar sayfası: soldaki menüde beş kategori (Robot · Takım / Gripper · Hareket ve limitler · Sistem ·
+Dosyalar). Kinematik model (şema doğrulamalı, atomik kayıt), hareket, sürücü bilgisi, firmware yükleme,
+güncellemeler, dosya konumları."""
 from __future__ import annotations
 
 import os
@@ -8,6 +9,7 @@ from dataclasses import replace
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QButtonGroup, QSizePolicy, QStackedWidget
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
@@ -21,6 +23,13 @@ from .. import addons, icons, motion, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
+
+# Kategoriler (rapor 14.2 #6): anahtar, menü adı, alt yazı. Kartlar kategorisinin sayfasında, içerik boyunda.
+CATEGORIES = (("robot", "Robot", "Kinematik, tahrik"),
+              ("tool", "Takım / Gripper", "Gripper, J4 bilek"),
+              ("motion", "Hareket ve limitler", "MoveJ, S-curve, blend"),
+              ("system", "Sistem", "Firmware, güncelleme"),
+              ("files", "Dosyalar", "Klasörler"))
 
 FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("a1", "Omuz yatay ofseti", -1000, 1000),
@@ -56,7 +65,8 @@ class _Masonry:
 
     def relayout(self, force: bool = False):
         w = self.host.width() or 1400
-        n = max(2, min(3, w // self.COL_MIN))
+        # Tek kartlı kategoride kart yarım genişlikte kalsın (tam genişlikte satırlar okunmaz uzar)
+        n = max(1, min(3, w // self.COL_MIN, max(2, len(self.cards))))
         if n != self._n:
             force = True
         if not force:
@@ -101,16 +111,49 @@ class SettingsPage(Page):
     def __init__(self, ctx: Ctx):
         super().__init__(ctx)
         self.header("Ayarlar", f"Robot Kol HMI v{VERSION}")
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        inner = QWidget()
-        inner.setObjectName("page")
-        # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
-        grid = self.masonry = _Masonry(inner)
-        scroll.setWidget(inner)
-        self.root.addWidget(scroll, 1)
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(theme.SPACE_2)
+        menu = QVBoxLayout()
+        menu.setContentsMargins(theme.SHADOW, theme.SHADOW, 0, 0)
+        menu.setSpacing(theme.SPACE_1)
+        self.cat_group = QButtonGroup(self)
+        self.cat_group.setExclusive(True)
+        self.cat_buttons: dict = {}
+        self.cat_stack = QStackedWidget()
+        self.cat_stack.setObjectName("pages")
+        self.masonries: dict = {}
+        self.categories = [key for key, _, _ in CATEGORIES]
+        for i, (key, text, sub) in enumerate(CATEGORIES):
+            b = QPushButton(f"{text}\n{sub}")
+            b.setObjectName("catbtn")
+            b.setCheckable(True)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setAccessibleName(f"Ayarlar: {text}")
+            b.setProperty("cat_text", text)
+            self.cat_group.addButton(b, i)
+            self.cat_buttons[key] = b
+            menu.addWidget(b)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            inner = QWidget()
+            inner.setObjectName("page")
+            # Kartlar içerik boyunda, sütunlar dengeli: her kart en kısa sütunun altına girer.
+            self.masonries[key] = _Masonry(inner)
+            scroll.setWidget(inner)
+            self.cat_stack.addWidget(scroll)
+        menu.addStretch(1)
+        self.cat_group.idClicked.connect(lambda i: self.set_category(self.categories[i]))
+        menu_host = QWidget()
+        menu_host.setObjectName("page")
+        menu_host.setLayout(menu)
+        menu_host.setFixedWidth(196)
+        body.addWidget(menu_host)
+        body.addWidget(self.cat_stack, 1)
+        self.root.addLayout(body, 1)
+        grid = self.masonry = self.masonries["robot"]
 
         # kinematik
         k = Card("Kinematik model")
@@ -218,6 +261,7 @@ class SettingsPage(Page):
                 gl.addWidget(label(t, "mono"), r, c)
         d.body.addLayout(gl)
         grid.add(d)
+        grid = self.masonries["motion"]
 
         # hareket / yörünge
         mv = Card("Hareket ve yörünge")
@@ -239,6 +283,7 @@ class SettingsPage(Page):
         mv.body.addWidget(label("Erişilebilir çalışma hacmi", "cardtitle"))
         mv.body.addWidget(self.lbl_ws)
         grid.add(mv)
+        grid = self.masonries["system"]
 
         # güncellemeler
         up = Card("Güncellemeler")
@@ -298,6 +343,7 @@ class SettingsPage(Page):
         # firmware yükleme (esptool; ayrıntı robot_hmi/flasher.py)
         self.fw_card = FirmwareCard(ctx)
         grid.add(self.fw_card)
+        grid = self.masonries["files"]
 
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
@@ -322,6 +368,7 @@ class SettingsPage(Page):
                           else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.add(p)
+        grid = self.masonries["tool"]
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak hemen gönderilir (fw0.15: tutarken de)
         gc = Card("Gripper")
@@ -391,6 +438,7 @@ class SettingsPage(Page):
         self.lbl_j4 = label("", "faint", wrap=True)
         jc.body.addWidget(self.lbl_j4)
         grid.add(jc)
+        self.set_category("robot")
         self._narrow_inputs()
         for log in self.fw_card.findChildren(QPlainTextEdit):     # yükleme günlüğü kartı uzatmasın
             log.setMaximumHeight(120)
@@ -541,12 +589,29 @@ class SettingsPage(Page):
         if prefs is not None:
             prefs.setValue("motion/smooth_movej", bool(on))
 
+    def set_category(self, key: str):
+        """Soldaki menüden kategori seç (ör. 'system': firmware önerisi gelince oraya açılır)."""
+        i = self.categories.index(key)
+        self.cat_stack.setCurrentIndex(i)
+        self.cat_buttons[key].setChecked(True)
+
+    @property
+    def category(self) -> str:
+        return self.categories[self.cat_stack.currentIndex()]
+
+    def _mark_cat(self, key: str, mark: bool):
+        """Kaydedilmemiş değişiklik olan kategorinin adının yanında nokta."""
+        b = self.cat_buttons[key]
+        text, sub = b.property("cat_text"), b.text().split("\n", 1)[1]
+        b.setText(f"{text}{'  •' if mark else ''}\n{sub}")
+
     def _mark_kin_dirty(self, *_):
         if self._kin_loading or self._kin_dirty:
             return
         self._kin_dirty = True
         self.kin_card.set_title_suffix("· kaydedilmedi")
         self.save_glow.pulse()
+        self._mark_cat("robot", True)
         set_role(self.b_save, "primary")
 
     def _clear_kin_dirty(self):
@@ -554,6 +619,7 @@ class SettingsPage(Page):
         self.kin_card.set_title_suffix("")
         if hasattr(self, "save_glow"):
             self.save_glow.stop()
+        self._mark_cat("robot", False)
 
     @property
     def kin_dirty(self) -> bool:
