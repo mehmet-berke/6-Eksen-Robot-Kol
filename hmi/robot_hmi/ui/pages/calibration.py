@@ -38,7 +38,8 @@ PREP = """Bu sihirbaz dört ölçümü toplar ve sonucu yazar. Ölçüm için ge
 • Hız çarpanı %10–%25; eliniz E-STOP'un üzerinde
 
 Arayüzdeki şu değerler henüz doğrulanmadı ve bu sihirbaz onları ölçmek için var:
-redüktör oranı 38.4:1, eklem limitleri, l3 = 190 mm, yanal ofset = 0.
+redüktör oranı 38.4:1, eklem limitleri, l3 = 251.1 mm (J3 → J4 servo üstü), yanal ofset = 40.9 mm
+(ikisi de Montaj1.STEP tasarım ölçüsü).
 
 Adımlar bağımsızdır: yalnızca bugün ölçebildiğinizi ölçün, sonra kaldığınız yerden devam edin.
 Ölçülen l3 ve yanal ofset doğrudan ayar dosyasına yazılır; redüktör oranı ve eklem limitleri
@@ -64,6 +65,7 @@ class CalibrationPage(Page):
         self.cal = CalibrationResult()
         self._angles = (0.0,) * len(JOINTS)
         self._ready = False
+        self._move_btns = []                  # MoveJ düğmeleri: yalnız hareket hazırken etkin
         self.header("Kalibrasyon", "Ölçülen değerleri modele ve rapora yazar. Donanım gerekir.")
 
         body = QHBoxLayout()
@@ -137,6 +139,7 @@ class CalibrationPage(Page):
         b_go = QPushButton("Bu açı kadar çevir (MoveJ)")
         b_go.setIcon(icons.icon("target", theme.TEXT_DIM))
         b_go.clicked.connect(self._ratio_move)
+        self._move_btns.append(b_go)
         g.addWidget(b_go, 1, 2)
         g.addWidget(label("Ölçülen çıkış açısı", "dim"), 2, 0)
         self.r_meas = _spin(-180, 180, 2, " °", 90.0, 1.0)
@@ -268,6 +271,7 @@ class CalibrationPage(Page):
         b_up = QPushButton("Dik duruşa git (MoveJ 0 0 0)")
         b_up.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.move_j([0.0] * len(JOINTS)),
                                                      "Dik duruşa gidiyor"))
+        self._move_btns.append(b_up)
         g.addWidget(b_up, 1, 2)
         c.body.addLayout(g)
         row = QHBoxLayout()
@@ -326,7 +330,7 @@ class CalibrationPage(Page):
             return
         m = replace(self.ctx.ctl.model, l3=l3, lateral=lat)
         try:
-            save_model(m)
+            save_model(m, source="Kalibrasyon")
         except OSError as e:
             self.ctx.notify("error", f"Ayar kaydedilemedi: {e}")
             return
@@ -456,7 +460,7 @@ class CalibrationPage(Page):
             return
         m = self.cal.fit.model
         try:
-            save_model(m)
+            save_model(m, source="Kalibrasyon")
         except OSError as e:
             self.ctx.notify("error", f"Ayar kaydedilemedi: {e}")
             return
@@ -602,14 +606,17 @@ class CalibrationPage(Page):
         self._ready = bool(s.connected and s.enabled and s.homed and not s.latched and not s.tlm_stale)
         for i, lb in enumerate(self.lim_now):
             lb.setText(f"{self._angles[i]:+.2f}°" if s.connected and not s.tlm_stale else "—")
+        movable = self._ready and not s.moving and not busy and not self.ctx.ctl.auto
+        for b in self._move_btns:
+            b.setEnabled(movable)
         if not s.connected:
             txt = "Bağlı değil: ölçüm yapılamaz. MOCK ile akışı deneyebilirsiniz."
+        elif s.latched:
+            txt = "Kilitli alarm var: CLEAR FAULT gerekir."
         elif not s.enabled:
             txt = "Motorlar kapalı: Kontrol sayfasından açın."
         elif not s.homed:
             txt = "Referans yok: önce home alın (Kontrol sayfası)."
-        elif s.latched:
-            txt = "Kilitli alarm var: CLEAR FAULT gerekir."
         else:
             txt = f"Hazır · hız %{s.speed_pct} · ölçüm için düşük hız önerilir."
         self.hint.setText(txt)
