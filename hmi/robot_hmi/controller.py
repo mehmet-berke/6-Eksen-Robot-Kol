@@ -633,6 +633,8 @@ class RobotController:
         """Referans al: kol şu an 'pose' açılarında (verilmezse dik sıfır pozunda)."""
         if (lock := self._manual_only()) is not None:
             return lock
+        if self.runner.active:
+            return Result(False, "Program çalışıyor: referans alınamaz")
         r = self.validator.check_zero(self.store.snapshot(), pose)
         if r.ok:
             self._zero_pose = tuple(pose) if pose is not None else (0.0,) * N_JOINTS
@@ -651,6 +653,8 @@ class RobotController:
         """
         if (lock := self._manual_only()) is not None:
             return lock
+        if self.runner.active:
+            return Result(False, "Program çalışıyor: referans alınamaz")
         s = self.store.snapshot()
         r = self.validator._link(s)
         if not r.ok:
@@ -727,9 +731,12 @@ class RobotController:
             if head in ("J5OFF", "J6OFF") and not args:
                 return self.wrist_release(int(head[1]))
             if head in ("J5CAL", "J6CAL"):
-                return Result(False, "J5/J6 sınırları Ayarlar > Bilek kartından yapılır")
+                return Result(False, "J5/J6 sınırları şimdilik firmware varsayılanı (±90°, orta 1500 µs); arayüzden ayarlanmaz")
         except ValueError:
             return Result(False, "Argümanlar sayı olmalı")
+        if self.op_mode == AUTO:
+            # Bilinmeyen/yeni bir firmware komutu Otomatik mod kilidini atlamasın
+            return Result(False, "Otomatik modda seri konsoldan yalnız tanınan komutlar gider")
         if not self.store.snapshot().connected:
             return Result(False, "Bağlı değil")
         self._queue(text.upper())

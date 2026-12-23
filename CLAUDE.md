@@ -14,7 +14,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 **Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 bu pinlerle çizildi.
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.16.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Fark analizindeki eksikler (E-STOP hariç) işleniyor (23 Aralık):** v1.17.0 Olaylar süzgeci/CSV, yedekle/geri yükle, ayar bütünlüğü ve değişiklik günlüğü; manuel hız sınırı, Operatör/Mühendis rolü, I/O sayfası ve kaldığı yerden devam sıradaki sürümlerde.
+
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.17.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -29,6 +31,16 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**23 Aralık 2026: Fark analizi hızlı kazançları (HMI v1.17.0)**
+- [x] Kullanıcı: fark ve eksik analizindeki (`/mnt/project-files/raporlar/HMI_Fark_ve_Eksik_Analizi.pdf`) kalan işler, E-STOP ile ilgili her şey hariç. Bu sürüm tablo 2–5 ve 9 ile denetimden kalan küçük hatalar.
+- [x] **Olaylar:** olay geçmişinde tür süzgeci (Tümü / Hata / Uyarı / Hata + uyarı / Tamam / Bilgi), arama (Türkçe İ/ı duyarsız), sayaç ("12 / 240 olay") ve **CSV** düğmesi: süzülen olaylar `reports\olaylar_<tarih>.csv` (`;` ayraç, UTF-8 BOM: Türkçe Excel'de doğrudan açılır).
+- [x] **Yedekle / geri yükle** (Ayarlar > Dosyalar): kinematik ayar, `calibration.json`, programlar ve arayüz tercihleri tek `.zip` (`backups\`). GitHub erişim anahtarı, pencere ve port yedeğe girmez. Her dosyanın SHA256'sı `manifest.json`'da; değiştirilmiş, bozuk ya da beklenmeyen yollu (`../`) yedek reddedilir. Geri yüklemeden önce mevcut durum `geri_yukleme_oncesi_<tarih>.zip` olarak yedeklenir; model ve tercihler hemen uygulanır. Program çalışırken / kol hareket ederken kapalı. Kod `robot_hmi/backup.py`.
+- [x] **Ayar bütünlüğü ve değişiklik günlüğü** (ISO 10218-1:2025 5.3.5): `robot_config.json` her kayıtta yanına `robot_config.json.sha256` yazılır; açılışta özet tutmazsa (dosya uygulama dışında değişmiş) Olaylar'a uyarı düşer, Ayarlar > Dosyalar durumu gösterir. Her kayıt değişen alanları `ayar_gunlugu.csv`'ye ekler (tarih, saat, kaynak: Ayarlar / Kalibrasyon / Kontrol / Yedek, alan, eski, yeni).
+- [x] **CLEAR FAULT mavi** (IEC 60073): kırmızı yalnız acil durum. Üst bar ve Olaylar'daki iki düğme `reset` rolünde.
+- [x] **Metinler:** üst bar "HMI · 6 eksen", pencere başlığı; E301 "1.5 sn" (600 ms yazıyordu); Kalibrasyon girişinde l3 251.1 / yanal 40.9; seri konsolda J5CAL artık var olmayan karta yönlendirmiyor.
+- [x] **Küçük düzeltmeler (HMI denetimi):** kilitli alarmda jog ipucu "CLEAR FAULT" der (motor açık diye "Bırakınca durur" yazıyordu); J4/J5/J6/gripper serbestken "tutuyor" yazmaz; Kalibrasyon MoveJ düğmeleri hazır değilken pasif ve durum metni önce kilitli alarmı söyler; referanslı kolda **Burayı home yap** ve **Kolu düz yap** onay ister; program çalışırken ZERO (konsol dahil) reddedilir; Otomatik modda seri konsol tanımadığı komutu göndermez (yeni bir firmware komutu mod kilidini atlamasın); Hazırlık'ta Bağlan, bağlantı kurulurken pasif.
+- [x] Testler: `test_fark_hizli.py` (süzgeç, CSV, yedek gidiş-dönüş, gizli anahtarın yedekte olmaması, değiştirilmiş / zararlı yedek, bütünlük, günlük, arayüzden yedek ve geri yükleme, konsol/ZERO kilitleri).
 
 **23 Aralık 2026: Seçili adım düzenlenirken 3B önizleme anlık (HMI v1.16.0)**
 - [x] Kullanıcı: "sağ tarafta güncellediğim konumları anlık olarak solda dijital ikizde görmek istiyorum". Program > Seçili adım'da J1–J3 açıları ya da Hareket (MoveJ/MoveL) değiştikçe soldaki Önizleme'de yeşil hayalet kol, adımın numaralı noktası ve ona giren/çıkan yol anlık güncellenir; sağ üstteki "hedef X Y Z" de. Kutuya yazarken Enter beklenmez, ok tuşları ve tekerlek de anında.
@@ -1056,7 +1068,8 @@ kinematik modeli, kalibrasyon ölçümlerini ve olay geçmişini tek dosyaya yaz
 
 ### Güvenlik davranışları (uygulanan)
 
-- **Çalışma modu:** açılışta Manuel. Otomatik'te jog, elle hareket, referans ve program düzenleme kontrol katmanında reddedilir; yalnız program ve Home'a git. Geçiş onaylı, hareket sürerken yok.
+- **Çalışma modu:** açılışta Manuel. Otomatik'te jog, elle hareket, referans ve program düzenleme kontrol katmanında reddedilir; yalnız program ve Home'a git. Geçiş onaylı, hareket sürerken yok. Otomatik'te seri konsol tanımadığı komutu cihaza göndermez.
+- **Ayar bütünlüğü:** `robot_config.json` yanında SHA256 özeti; uygulama dışında değişmişse açılışta uyarı. Her kayıt `ayar_gunlugu.csv`'ye yazılır. Program çalışırken referans (ZERO) alınmaz.
 - **E-STOP:** `Esc` her zaman, `Space` metin girişi dışında; buton basıldığı anda (bırakmayı beklemez). Program durur → TX kuyruğu temizlenir → 3x `ESTOP` (P0).
 - **STOP:** kuyruktaki JOG/MOVEJ'ler iptal edilir, sonra P0 `STOP`; program da durur.
 - **Dead-man jog:** Basılıyken 75 ms'de bir `JOG` (TTL 150 ms). Bırakınca, pencere/sayfa odağı kaybında, limit/alarmda `STOP`.
@@ -1150,6 +1163,7 @@ hmi/robot_hmi/
   recorder.py     Asenkron CSV kaydı
   replay.py       Kayıt geri yükleme ve çözümleme (hız, ivme, tork tahmini)
   collision.py    Yasak bölge kutuları, kendi kendine çarpışma, program önizlemesi (kuru koşu)
+  backup.py       Ayar yedeği (.zip, SHA256 manifest), doğrulama ve geri yükleme
   updater.py      GitHub yayınlarından sürüm kontrolü, indirme, SHA256 doğrulama, sessiz kurulum
   ui/             main_window, help (F1), firmware_card, pages/ (control, program, monitor, record,
                   events, calibration, settings), widgets, icons, viewer3d
@@ -1169,6 +1183,11 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.17.0 — 23 Aralık 2026**
+- Olaylar'da tür süzgeci, arama, sayaç ve CSV dışa aktarma.
+- Ayarlar > Dosyalar: yedekle / geri yükle (.zip, SHA256 doğrulamalı, gizli anahtarsız), ayar bütünlüğü ve değişiklik günlüğü.
+- CLEAR FAULT mavi; metin düzeltmeleri; referans alma onayları ve program/Otomatik mod kilitleri.
 
 **HMI v1.16.0 — 23 Aralık 2026**
 - Program > Seçili adım: açıları ya da hareket tipini değiştirirken 3B önizlemede hayalet kol ve yol anlık güncellenir; program ve robot Uygula'ya kadar değişmez.

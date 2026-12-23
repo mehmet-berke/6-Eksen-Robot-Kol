@@ -73,7 +73,7 @@ class MainWindow(QMainWindow):
         self.events = events or ctl.events
         self.ctx = Ctx(store, ring, log, self.events, ctl, self)
         self.prefs = QSettings(os.path.join(data_dir(), "hmi.ini"), QSettings.IniFormat)
-        self.setWindowTitle(f"{APP_NAME}  ·  Prototip 1 (J1–J3)")
+        self.setWindowTitle(f"{APP_NAME}  ·  6 eksen (J1–J3 step, J4–J6 servo)")
         self.setWindowIcon(icons.app_icon())
         # Çerçevesiz pencere: başlık çubuğu üst barın kendisi (sağ üstte küçült/büyüt/kapat).
         # En küçük boyut 1366x768 ve 1920x1080 @ %150 ekranlara da sığar (eskiden 740 px yükseklik taşıyordu).
@@ -119,6 +119,9 @@ class MainWindow(QMainWindow):
         self.settings.model_changed.connect(self._apply_model)
         self.control.model_changed.connect(self._apply_model)
         self.calib.model_changed.connect(self._apply_model)
+        if self.settings.show_integrity() == "changed":
+            self.events.add("warn", "Ayar dosyası (robot_config.json) uygulama dışında değişmiş: değerleri "
+                                    "Ayarlar > Robot'ta kontrol edin, doğruysa Kaydet ile onaylayın.")
         self._build_statusbar()
         # Sağ altta kayarak gelen bildirimler (fare olayı almaz, düğmeleri kapatmaz) ve Olaylar rozeti.
         self.toasts = motion.ToastHost(root)
@@ -335,7 +338,7 @@ class MainWindow(QMainWindow):
         b.setContentsMargins(0, 0, 0, 0)
         b.setSpacing(0)
         b.addWidget(label("Robot Kol", "brand"))
-        b.addWidget(label("HMI · J1–J3", "brandsub"))
+        b.addWidget(label("HMI · 6 eksen", "brandsub"))
         h.addWidget(self.brand)
         self.brand_sep = vsep()
         h.addWidget(self.brand_sep)
@@ -492,7 +495,7 @@ class MainWindow(QMainWindow):
         self.btn_alarm_more.clicked.connect(lambda: self._goto(self.index_of("events")))
         h.addWidget(self.btn_alarm_more)
         self.btn_clear = QPushButton("CLEAR FAULT")
-        self.btn_clear.setObjectName("danger")
+        self.btn_clear.setObjectName("reset")           # IEC 60073: reset mavi, kırmızı yalnız acil durum
         self.btn_clear.clicked.connect(lambda: self.ctx.report(self.ctl.clear_fault()))
         h.addWidget(self.btn_clear)
         self.alarmbar.hide()
@@ -588,6 +591,7 @@ class MainWindow(QMainWindow):
         self.program.set_model(model)
         self.record.set_model(model)
         self.settings.set_model(model)          # Ayarlar alanları eski modeli yazmasın
+        self.settings.show_integrity()
 
     # ================================================================= eylemler
     def do_estop(self):
