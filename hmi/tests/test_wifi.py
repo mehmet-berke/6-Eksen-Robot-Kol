@@ -225,9 +225,13 @@ class TestWebFiles:
             orig_data = f.read()
         with gzip.open(gz, "rb") as f:
             gz_data = f.read()
-        # Windows'ta git checkout \r\n'e çevirir ama .gz içinde \n kalır
-        orig_norm = orig_data.replace(b"\r\n", b"\n")
-        assert orig_norm == gz_data, f"{fname}.gz açılmış hali orijinalle eşleşmiyor"
+        # Windows'ta git checkout metin dosyalarında \r\n'e çevirir ama .gz içinde \n kalır
+        # İkili dosyalarda (.mesh) normalizasyon yapılmaz
+        if fname.endswith((".mesh",)):
+            assert orig_data == gz_data, f"{fname}.gz açılmış hali orijinalle eşleşmiyor"
+        else:
+            orig_norm = orig_data.replace(b"\r\n", b"\n")
+            assert orig_norm == gz_data, f"{fname}.gz açılmış hali orijinalle eşleşmiyor"
 
     def test_total_gzip_size_under_budget(self):
         """Toplam gzip boyutu LittleFS bölümüne (448 KB) sığmalı."""
@@ -405,8 +409,8 @@ class TestGl3dJs:
         assert "robot.mesh" in js
 
     def test_binary_magic(self, js):
-        """RMSH magic number kontrolü olmalı."""
-        assert "RMSH" in js
+        """RMS2 magic number kontrolü olmalı."""
+        assert "RMS2" in js
 
     def test_kinematics_constants(self, js):
         """Kinematik sabitler doğru olmalı."""
@@ -441,7 +445,7 @@ class TestRobotMesh:
             return f.read()
 
     def test_magic_number(self, mesh_data):
-        assert mesh_data[:4] == b"RMSH"
+        assert mesh_data[:4] == b"RMS2"
 
     def test_part_count(self, mesh_data):
         nparts = struct.unpack_from("<I", mesh_data, 4)[0]
@@ -461,7 +465,7 @@ class TestRobotMesh:
     def test_gzip_size_reasonable(self):
         gz = os.path.join(DATA, "robot.mesh.gz")
         size = os.path.getsize(gz)
-        assert size < 80 * 1024  # 80 KB'dan küçük
+        assert size < 120 * 1024  # 120 KB'dan küçük
 
 
 # ===========================================================================
@@ -618,17 +622,17 @@ class TestSizeBudget:
         gz = os.path.join(DATA, "gl3d.js.gz")
         assert os.path.getsize(gz) < 8 * 1024
 
-    def test_mesh_under_65kb_gzip(self):
+    def test_mesh_under_100kb_gzip(self):
         gz = os.path.join(DATA, "robot.mesh.gz")
-        assert os.path.getsize(gz) < 65 * 1024
+        assert os.path.getsize(gz) < 100 * 1024
 
-    def test_total_under_100kb_gzip(self):
-        """Toplam gzip < 100 KB (448 KB bütçenin %22'si)."""
+    def test_total_under_150kb_gzip(self):
+        """Toplam gzip < 150 KB (448 KB bütçenin %33'ü)."""
         total = 0
         for f in os.listdir(DATA):
             if f.endswith(".gz"):
                 total += os.path.getsize(os.path.join(DATA, f))
-        assert total < 100 * 1024, f"Toplam gzip: {total / 1024:.0f} KB"
+        assert total < 150 * 1024, f"Toplam gzip: {total / 1024:.0f} KB"
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

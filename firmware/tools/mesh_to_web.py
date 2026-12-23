@@ -2,15 +2,16 @@
 """Convert robot_meshes.npz to compact binary for WebGL.
 
 Output: firmware/data/robot.mesh (binary, gzipped for LittleFS)
-Format per part (4 parts: base, link1, link2, link3):
+Format v2 per part (4 parts: base, link1, link2, link3):
   uint16 nVerts
   uint16 nFaces
   int16[nVerts*3]  positions (mm, quantized)
   int8[nVerts*3]   normals (unit vector * 127)
   uint16[nFaces*3] face indices
+  uint8[nFaces]    material index per face (0=body, 1=joint, 2=motor)
 
 Header:
-  4 bytes magic "RMSH"
+  4 bytes magic "RMS2"  (v2 with materials)
   uint16 nParts (4)
   float32[3*3] joints (J2, J3, J4 positions, 36 bytes)
   Then nParts part blocks
@@ -35,17 +36,18 @@ def compute_vertex_normals(verts, faces):
     normals /= norms
     return normals
 
-def simplify_mesh(verts, faces, target_faces):
+def simplify_mesh(verts, faces, target_faces, materials=None):
     """Simple mesh decimation by random face removal (keeps topology ok for display)."""
     if len(faces) <= target_faces:
-        return verts, faces
+        return (verts, faces, materials) if materials is not None else (verts, faces, None)
     indices = np.random.choice(len(faces), target_faces, replace=False)
     indices.sort()
     new_faces = faces[indices]
+    new_mats = materials[indices] if materials is not None else None
     used = np.unique(new_faces.ravel())
     remap = np.zeros(len(verts), dtype=np.uint16)
     remap[used] = np.arange(len(used), dtype=np.uint16)
-    return verts[used], remap[new_faces]
+    return verts[used], remap[new_faces], new_mats
 
 def main():
     npz_path = sys.argv[1] if len(sys.argv) > 1 else "hmi/robot_hmi/assets/meshes/robot_meshes.npz"
@@ -55,10 +57,10 @@ def main():
     joints = d['joints'].astype(np.float32)
 
     parts = ['base', 'link1', 'link2', 'link3']
-    target_per_part = 1200  # ~4800 total faces, good for mobile
+    target_per_part = 2400  # ~9600 total faces, better quality with materials
 
     buf = bytearray()
-    buf.extend(b'RMSH')
+    buf.extend(b'RMS2')
     buf.extend(struct.pack('<H', len(parts)))
     buf.extend(joints.tobytes())  # 36 bytes
 
@@ -68,9 +70,36 @@ def main():
     for part in parts:
         verts = d[f'{part}_v'].astype(np.float32)
         faces = d[f'{part}_f'].astype(np.uint16)
+        mats_key = f'{part}_m'
+        materials = d[mats_key].astype(np.uint8) if mats_key in d else None
 
-        verts, faces = simplify_mesh(verts, faces, target_per_part)
-        normals = compute_vertex_normals(verts, faces)
+        npz_norms_key = f'{part}_n'
+        has_npz_normals = npz_norms_key in d
+
+        verts, faces, materials = simplify_mesh(verts, faces, target_per_part, materials)
+
+        if has_npz_normals:
+            raw_normals = d[npz_norms_key]
+            if raw_normals.dtype == np.int8:
+                normals = raw_normals.astype(np.float32) / 127.0
+            else:
+                normals = raw_normals.astype(np.float32)
+            if len(normals) != len(d[f'{part}_v']):
+                normals = compute_vertex_normals(verts, faces)
+            else:
+                used = np.unique(faces.ravel())
+                if len(normals) > len(verts):
+                    remap = np.zeros(len(normals), dtype=np.uint16)
+                    remap[used] = np.arange(len(used), dtype=np.uint16)
+                    normals = normals[used]
+                nrm = np.linalg.norm(normals, axis=1, keepdims=True)
+                nrm[nrm < 1e-8] = 1
+                normals /= nrm
+        else:
+            normals = compute_vertex_normals(verts, faces)
+
+        if materials is None:
+            materials = np.zeros(len(faces), dtype=np.uint8)
 
         nv = len(verts)
         nf = len(faces)
@@ -84,6 +113,7 @@ def main():
         buf.extend(pos_i16.tobytes())
         buf.extend(norm_i8.tobytes())
         buf.extend(faces.tobytes())
+        buf.extend(materials.tobytes())
 
     raw_size = len(buf)
 

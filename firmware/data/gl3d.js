@@ -1,48 +1,62 @@
 'use strict';
-/* Lightweight WebGL 3D robot renderer — fits ESP32 flash
-   Loads robot.mesh binary, renders 4-part articulated arm */
+/* WebGL 3D robot renderer — Phong shading, per-vertex material colors
+   Matches desktop HMI quality. Loads robot.mesh (RMS2 format). */
 
 const GL3D = (() => {
   let gl, canvas, program;
   let meshParts = [], jointPos = [];
   let camRot = [0.3, -0.5], camDist = 600, camTarget = [0, 200, 0];
   let dragging = false, lastTouch = null;
-  let uMVP, uModel, uColor, uLightDir;
+  let uMVP, uModel, uLightDir;
   let gridVBO, gridCount = 0;
   const DEG = Math.PI / 180;
 
-  // Robot dimensions (mm)
   const H1 = 162.8, L2 = 248.2, L3 = 333.5, LAT = 40.9;
 
-  /* ── Shaders ──────────────────────────────────────── */
+  // Desktop-matching material palette: [body, joint, motor] per part
+  const C_JOINT = [0.32, 0.56, 0.80];
+  const C_MOTOR = [0.21, 0.22, 0.25];
+  const PALETTE = [
+    [[0.25, 0.28, 0.32], C_JOINT, C_MOTOR], // base
+    [[0.78, 0.81, 0.85], C_JOINT, C_MOTOR], // link1
+    [[0.70, 0.74, 0.79], C_JOINT, C_MOTOR], // link2
+    [[0.70, 0.74, 0.79], C_JOINT, C_MOTOR], // link3
+  ];
+
+  /* ── Shaders (Phong, two-sided normals, per-vertex color) ── */
   const VS = `
     attribute vec3 aPos;
     attribute vec3 aNorm;
+    attribute vec3 aCol;
     uniform mat4 uMVP;
     uniform mat4 uModel;
     varying vec3 vNorm;
     varying vec3 vPos;
+    varying vec3 vCol;
     void main(){
       vec4 wp = uModel * vec4(aPos, 1.0);
       vPos = wp.xyz;
       vNorm = mat3(uModel) * aNorm;
+      vCol = aCol;
       gl_Position = uMVP * vec4(aPos, 1.0);
     }`;
   const FS = `
     precision mediump float;
     varying vec3 vNorm;
     varying vec3 vPos;
-    uniform vec3 uColor;
+    varying vec3 vCol;
     uniform vec3 uLightDir;
     void main(){
       vec3 n = normalize(vNorm);
+      // two-sided: flip normal if facing away from camera
+      if(!gl_FrontFacing) n = -n;
       float diff = max(dot(n, uLightDir), 0.0);
-      float amb = 0.25;
-      vec3 col = uColor * (amb + diff * 0.75);
-      // rim
+      vec3 col = vCol * (0.38 + diff * 0.62);
+      // specular highlight
       vec3 viewDir = normalize(-vPos);
-      float rim = 1.0 - max(dot(viewDir, n), 0.0);
-      col += vec3(0.15, 0.25, 0.4) * pow(rim, 3.0);
+      vec3 h = normalize(uLightDir + viewDir);
+      float spec = pow(max(dot(n, h), 0.0), 24.0) * 0.25;
+      col += vec3(spec);
       gl_FragColor = vec4(col, 1.0);
     }`;
 
@@ -114,14 +128,16 @@ const GL3D = (() => {
     return s;
   }
 
-  /* ── Load mesh binary ─────────────────────────────── */
+  /* ── Load mesh binary (RMS2 format with materials) ── */
   async function loadMesh() {
     try {
       const resp = await fetch('/robot.mesh');
       const buf = await resp.arrayBuffer();
       const dv = new DataView(buf);
       let off = 0;
-      // magic "RMSH"
+      // magic: 'RMSH' (v1) or 'RMS2' (v2 with materials)
+      const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+      const hasMaterials = (magic === 'RMS2');
       off += 4;
       const nParts = dv.getUint16(off, true); off += 2;
       // joint positions (3 joints × 3 floats)
@@ -131,36 +147,55 @@ const GL3D = (() => {
         ]);
         off += 12;
       }
-      // parts
       for (let p = 0; p < nParts; p++) {
         const nv = dv.getUint16(off, true); off += 2;
         const nf = dv.getUint16(off, true); off += 2;
         // vertices (int16 × 3)
-        const verts = new Float32Array(nv * 3);
-        for (let i = 0; i < nv * 3; i++) {
-          verts[i] = dv.getInt16(off, true); off += 2;
-        }
+        const rawVerts = new Int16Array(nv * 3);
+        for (let i = 0; i < nv * 3; i++) { rawVerts[i] = dv.getInt16(off, true); off += 2; }
         // normals (int8 × 3)
-        const norms = new Float32Array(nv * 3);
-        for (let i = 0; i < nv * 3; i++) {
-          norms[i] = dv.getInt8(off) / 127.0; off += 1;
-        }
-        // faces (uint16 × 3)
+        const rawNorms = new Int8Array(nv * 3);
+        for (let i = 0; i < nv * 3; i++) { rawNorms[i] = dv.getInt8(off); off += 1; }
+        // face indices (uint16 × 3)
         const indices = new Uint16Array(nf * 3);
-        for (let i = 0; i < nf * 3; i++) {
-          indices[i] = dv.getUint16(off, true); off += 2;
+        for (let i = 0; i < nf * 3; i++) { indices[i] = dv.getUint16(off, true); off += 2; }
+        // materials (uint8 per face, only in RMS2)
+        const mats = new Uint8Array(nf);
+        if (hasMaterials) {
+          for (let i = 0; i < nf; i++) { mats[i] = dv.getUint8(off); off += 1; }
         }
-        // create buffers
+        // de-index: expand to flat arrays with per-vertex color from material
+        const pal = PALETTE[p] || PALETTE[0];
+        const count = nf * 3;
+        const verts = new Float32Array(count * 3);
+        const norms = new Float32Array(count * 3);
+        const cols = new Float32Array(count * 3);
+        for (let f = 0; f < nf; f++) {
+          const col = pal[Math.min(mats[f], 2)];
+          for (let v = 0; v < 3; v++) {
+            const si = indices[f * 3 + v];
+            const di = f * 3 + v;
+            verts[di*3]   = rawVerts[si*3];
+            verts[di*3+1] = rawVerts[si*3+1];
+            verts[di*3+2] = rawVerts[si*3+2];
+            norms[di*3]   = rawNorms[si*3] / 127.0;
+            norms[di*3+1] = rawNorms[si*3+1] / 127.0;
+            norms[di*3+2] = rawNorms[si*3+2] / 127.0;
+            cols[di*3]   = col[0];
+            cols[di*3+1] = col[1];
+            cols[di*3+2] = col[2];
+          }
+        }
         const vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
         gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
         const nbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
         gl.bufferData(gl.ARRAY_BUFFER, norms, gl.STATIC_DRAW);
-        const ibo = gl.createBuffer();
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-        meshParts.push({ vbo, nbo, ibo, count: nf * 3 });
+        const cbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, cbo);
+        gl.bufferData(gl.ARRAY_BUFFER, cols, gl.STATIC_DRAW);
+        meshParts.push({ vbo, nbo, cbo, count });
       }
     } catch (e) {
       console.warn('Mesh yüklenemedi, basit model kullanılıyor');
@@ -171,23 +206,28 @@ const GL3D = (() => {
   /* ── Fallback: simple cylinders ───────────────────── */
   function buildFallback() {
     jointPos = [[0, H1, 0], [0, H1, 0], [0, H1 + L2, 0]];
-    const cyl = makeCylinder(20, 50, 12);
-    for (let i = 0; i < 4; i++) meshParts.push(cyl);
+    const cols = [[0.25,0.28,0.32],[0.78,0.81,0.85],[0.70,0.74,0.79],[0.70,0.74,0.79]];
+    for (let i = 0; i < 4; i++) meshParts.push(makeCylinder(20, 50, 12, cols[i]));
   }
 
-  function makeCylinder(radius, height, seg) {
-    const verts = [], norms = [], faces = [];
-    for (let i = 0; i <= seg; i++) {
-      const a = (i / seg) * Math.PI * 2;
-      const nx = Math.cos(a), nz = Math.sin(a);
-      verts.push(nx*radius, 0, nz*radius);
-      norms.push(nx, 0, nz);
-      verts.push(nx*radius, height, nz*radius);
-      norms.push(nx, 0, nz);
-    }
+  function makeCylinder(radius, height, seg, col) {
+    const verts = [], norms = [], colors = [];
     for (let i = 0; i < seg; i++) {
-      const a = i*2, b = a+1, c = a+2, d = a+3;
-      faces.push(a,b,c, b,d,c);
+      const a0 = (i / seg) * Math.PI * 2, a1 = ((i+1) / seg) * Math.PI * 2;
+      const pts = [
+        [Math.cos(a0)*radius, 0, Math.sin(a0)*radius],
+        [Math.cos(a0)*radius, height, Math.sin(a0)*radius],
+        [Math.cos(a1)*radius, 0, Math.sin(a1)*radius],
+        [Math.cos(a0)*radius, height, Math.sin(a0)*radius],
+        [Math.cos(a1)*radius, height, Math.sin(a1)*radius],
+        [Math.cos(a1)*radius, 0, Math.sin(a1)*radius],
+      ];
+      for (const p of pts) {
+        verts.push(p[0], p[1], p[2]);
+        const nx = p[0]/radius, nz = p[2]/radius;
+        norms.push(nx, 0, nz);
+        colors.push(col[0], col[1], col[2]);
+      }
     }
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -195,10 +235,10 @@ const GL3D = (() => {
     const nbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norms), gl.STATIC_DRAW);
-    const ibo = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(faces), gl.STATIC_DRAW);
-    return { vbo, nbo, ibo, count: faces.length };
+    const cbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colors), gl.STATIC_DRAW);
+    return { vbo, nbo, cbo, count: verts.length / 3 };
   }
 
   /* ── Grid ─────────────────────────────────────────── */
@@ -215,20 +255,20 @@ const GL3D = (() => {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
   }
 
-  /* ── Draw part ────────────────────────────────────── */
-  function drawPart(part, modelMat, color) {
+  /* ── Draw part (de-indexed, drawArrays) ───────────── */
+  function drawPart(part, modelMat) {
     gl.uniformMatrix4fv(uModel, false, modelMat);
-    gl.uniform3fv(uColor, color);
     gl.bindBuffer(gl.ARRAY_BUFFER, part.vbo);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, part.nbo);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, part.ibo);
-    gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, part.cbo);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, part.count);
   }
 
   /* ── Render frame ─────────────────────────────────── */
-  let jointAngles = [0, 0, 0, 0]; // j1, j2, j3, j4
+  let jointAngles = [0, 0, 0, 0];
 
   function render() {
     requestAnimationFrame(render);
@@ -246,73 +286,54 @@ const GL3D = (() => {
     const view = lookAt([eyeX, eyeY, eyeZ], camTarget, [0, 1, 0]);
     const vp = multiply(proj, view);
 
-    gl.uniform3fv(uLightDir, normalize([0.4, 0.8, 0.5]));
+    // Desktop-matching light direction
+    gl.uniform3fv(uLightDir, normalize([0.35, -0.45, 0.82]));
 
-    // Grid
+    // Grid — disable color attrib, use constant
     const gridModel = mat4();
-    const gridMVP = multiply(vp, gridModel);
-    gl.uniformMatrix4fv(uMVP, false, gridMVP);
+    gl.uniformMatrix4fv(uMVP, false, multiply(vp, gridModel));
     gl.uniformMatrix4fv(uModel, false, gridModel);
-    gl.uniform3fv(uColor, [0.15, 0.15, 0.25]);
     gl.bindBuffer(gl.ARRAY_BUFFER, gridVBO);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     gl.disableVertexAttribArray(1);
+    gl.disableVertexAttribArray(2);
     gl.vertexAttrib3f(1, 0, 1, 0);
+    gl.vertexAttrib3f(2, 0.15, 0.15, 0.25);
     gl.drawArrays(gl.LINES, 0, gridCount);
     gl.enableVertexAttribArray(1);
+    gl.enableVertexAttribArray(2);
 
     const q1 = jointAngles[0] * DEG;
     const q2 = jointAngles[1] * DEG;
     const q3 = jointAngles[2] * DEG;
     const q4 = jointAngles[3] * DEG;
 
-    const colors = [
-      [0.25, 0.3, 0.4],  // base
-      [0.3, 0.35, 0.5],  // link1
-      [0.2, 0.4, 0.55],  // link2
-      [0.15, 0.35, 0.5]  // link3
-    ];
-
     // Part 0: Base (static)
     let m0 = mat4();
-    let mvp0 = multiply(vp, m0);
-    gl.uniformMatrix4fv(uMVP, false, mvp0);
-    drawPart(meshParts[0], m0, colors[0]);
+    gl.uniformMatrix4fv(uMVP, false, multiply(vp, m0));
+    drawPart(meshParts[0], m0);
 
-    // Part 1: Link1 — rotates around J1 (Y axis at base)
+    // Part 1: Link1 — J1 rotation
     let m1 = rotateY(mat4(), q1);
     gl.uniformMatrix4fv(uMVP, false, multiply(vp, m1));
-    drawPart(meshParts[1 % meshParts.length], m1, colors[1]);
+    drawPart(meshParts[1 % meshParts.length], m1);
 
-    // Part 2: Link2 — J1 rotation + translate to J2 + rotate J2 (X axis)
+    // Part 2: Link2 — J1 + translate to J2 + J2 rotation
     let m2 = rotateY(mat4(), q1);
     m2 = translate(m2, 0, H1, 0);
     m2 = rotateX(m2, -q2);
     gl.uniformMatrix4fv(uMVP, false, multiply(vp, m2));
-    drawPart(meshParts[2 % meshParts.length], m2, colors[2]);
+    drawPart(meshParts[2 % meshParts.length], m2);
 
-    // Part 3: Link3 — J1 + translate J2 + J2 rot + translate L2 + J3 rot
+    // Part 3: Link3 — J1 + J2 + translate L2 + J3 + J4 roll
     let m3 = rotateY(mat4(), q1);
     m3 = translate(m3, 0, H1, 0);
     m3 = rotateX(m3, -q2);
     m3 = translate(m3, 0, L2, 0);
     m3 = rotateX(m3, -q3);
-    // J4 roll
     m3 = rotateZ(m3, q4);
     gl.uniformMatrix4fv(uMVP, false, multiply(vp, m3));
-    drawPart(meshParts[3 % meshParts.length], m3, colors[3]);
-
-    // TCP marker (small sphere effect)
-    let tcpM = rotateY(mat4(), q1);
-    tcpM = translate(tcpM, 0, H1, 0);
-    tcpM = rotateX(tcpM, -q2);
-    tcpM = translate(tcpM, 0, L2, 0);
-    tcpM = rotateX(tcpM, -q3);
-    tcpM = translate(tcpM, 0, L3, 0);
-    // Draw a small point for TCP
-    gl.uniformMatrix4fv(uMVP, false, multiply(vp, tcpM));
-    gl.uniformMatrix4fv(uModel, false, tcpM);
-    gl.uniform3fv(uColor, [0.3, 0.8, 1.0]);
+    drawPart(meshParts[3 % meshParts.length], m3);
   }
 
   function normalize(v) {
@@ -340,7 +361,6 @@ const GL3D = (() => {
 
     canvas.addEventListener('touchend', () => { dragging = false; });
 
-    // pinch zoom
     let lastPinchDist = 0;
     canvas.addEventListener('touchstart', e => {
       if (e.touches.length === 2) {
@@ -361,7 +381,6 @@ const GL3D = (() => {
       }
     }, { passive: true });
 
-    // mouse fallback
     canvas.addEventListener('mousedown', e => { dragging = true; lastTouch = {x:e.clientX,y:e.clientY}; });
     canvas.addEventListener('mousemove', e => {
       if (!dragging) return;
@@ -383,7 +402,7 @@ const GL3D = (() => {
     if (!gl) { console.error('WebGL yok'); return; }
 
     function resize() {
-      const dpr = 1; // keep 1 for performance
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = canvas.clientWidth * dpr;
       canvas.height = canvas.clientHeight * dpr;
     }
@@ -391,8 +410,7 @@ const GL3D = (() => {
     new ResizeObserver(resize).observe(canvas);
 
     gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
-    gl.clearColor(0.03, 0.03, 0.06, 1);
+    gl.clearColor(0.08, 0.08, 0.12, 1);
 
     const vs = compileShader(VS, gl.VERTEX_SHADER);
     const fs = compileShader(FS, gl.FRAGMENT_SHADER);
@@ -401,14 +419,15 @@ const GL3D = (() => {
     gl.attachShader(program, fs);
     gl.bindAttribLocation(program, 0, 'aPos');
     gl.bindAttribLocation(program, 1, 'aNorm');
+    gl.bindAttribLocation(program, 2, 'aCol');
     gl.linkProgram(program);
     gl.useProgram(program);
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
+    gl.enableVertexAttribArray(2);
 
     uMVP = gl.getUniformLocation(program, 'uMVP');
     uModel = gl.getUniformLocation(program, 'uModel');
-    uColor = gl.getUniformLocation(program, 'uColor');
     uLightDir = gl.getUniformLocation(program, 'uLightDir');
 
     buildGrid();
@@ -417,7 +436,6 @@ const GL3D = (() => {
     render();
   }
 
-  /* ── Public API ───────────────────────────────────── */
   return {
     init,
     update(j1, j2, j3, j4) {
@@ -426,5 +444,4 @@ const GL3D = (() => {
   };
 })();
 
-/* Global hook for app.js */
 window.updateRobot3D = (j1, j2, j3, j4) => GL3D.update(j1, j2, j3, j4);
