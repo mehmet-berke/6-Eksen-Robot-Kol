@@ -1,0 +1,36 @@
+[kurulum rehberi] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[control] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[monitor] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[record] 3 sorun
+  - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
+  - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[events] 2 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+  - sığmıyor: QComboBox 'Tümü' 118x30 < 118x33
+[calib] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 802 px (+354)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/tool] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/motion] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/system] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 783 px (+335)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/files] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+[acil durum] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 483 px (+20)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17

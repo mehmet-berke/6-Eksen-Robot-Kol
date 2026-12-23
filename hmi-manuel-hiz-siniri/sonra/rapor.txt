@@ -1,0 +1,113 @@
+## 1366x768 (ölçek %100, pencere 1366x698)
+[kurulum rehberi] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[control] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[monitor] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[record] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[events] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[calib] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 802 px (+306)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/tool] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/motion] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/system] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 783 px (+287)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/files] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+[acil durum] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+
+## 1920x1080 (ölçek %100, pencere 1920x1010)
+[kurulum rehberi] sorun yok
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] sorun yok
+[events] sorun yok
+[calib] sorun yok
+[settings] sorun yok
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] sorun yok
+[settings/files] sorun yok
+[otomatik kontrol] 1 sorun
+  - ekran dışı: ControlPage#page @120,96 1824x885
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
+[acil durum] sorun yok
+
+## 1920x1080-125 (ölçek %125, pencere 1536x794)
+[kurulum rehberi] 2 sorun
+  - ekran dışı: Toast @1197,669 340x36
+  - ekran dışı: Toast @1197,713 340x36
+[control] sorun yok
+[program] sorun yok
+[monitor] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1440x669
+[events] sorun yok
+[calib] sorun yok
+[settings] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 802 px (+210)
+[settings/tool] sorun yok
+[settings/motion] sorun yok
+[settings/system] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
+[settings/files] sorun yok
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1440x669
+[acil durum] sorun yok
+
+## 1920x1080-150 (ölçek %150, pencere 1280x650)
+[kurulum rehberi] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[control] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[monitor] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[record] 3 sorun
+  - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
+  - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[events] 2 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+  - sığmıyor: QComboBox 'Tümü' 118x30 < 118x33
+[calib] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 802 px (+354)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/tool] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/motion] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/system] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 783 px (+335)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[settings/files] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+[acil durum] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 483 px (+20)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 152x17 < 238x17

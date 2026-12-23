@@ -1,0 +1,32 @@
+[kurulum rehberi] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[control] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[program] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[monitor] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[record] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[events] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[calib] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 802 px (+306)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/tool] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/motion] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/system] 2 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 783 px (+287)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[settings/files] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
+[otomatik kontrol] sorun yok
+[otomatik program] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+[acil durum] 1 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
