@@ -1,8 +1,10 @@
-[kurulum rehberi] 3 sorun
+[kurulum rehberi] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 633 px (+72)
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
   - sığmıyor: QPushButton#mode_manual 'MANUEL' 72x24 < 82x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
-[control] 3 sorun
+[control] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
   - sığmıyor: QPushButton#mode_manual 'MANUEL' 72x24 < 82x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
@@ -49,14 +51,16 @@
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
   - sığmıyor: QPushButton#mode_manual 'MANUEL' 72x24 < 82x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
-[otomatik kontrol] 2 sorun
+[otomatik kontrol] 3 sorun
+  - kaydırma çubuğu: QScrollArea görünen 561 px, içerik 609 px (+48)
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [otomatik program] 3 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - ekran dışı: ProgramPage#page @120,96 1270x573
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
-[acil durum] 3 sorun
+[acil durum] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 511 px, içerik 637 px (+126)
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 147x17 < 238x17
   - sığmıyor: QPushButton#mode_manual 'MANUEL' 72x24 < 82x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
