@@ -2,7 +2,8 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @98,96 1440x669
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
