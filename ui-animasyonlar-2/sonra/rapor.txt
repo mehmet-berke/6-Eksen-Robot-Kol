@@ -1,8 +1,7 @@
 ## 1366x768 (ölçek %100, pencere 1366x698)
 [kurulum rehberi] sorun yok
 [control] sorun yok
-[program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+[program] sorun yok
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
