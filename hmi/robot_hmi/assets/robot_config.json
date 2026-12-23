@@ -2,7 +2,7 @@
   "h1": 162.8,
   "a1": 0.0,
   "l2": 248.2,
-  "l3": 333.5,
+  "l3": 251.1,
   "lateral": 40.9,
   "maps": [
     {
@@ -20,5 +20,13 @@
   ],
   "floor_z": 0.0,
   "clearance": 20.0,
-  "design_rev": 2
+  "design_rev": 3,
+  "wrist": {
+    "enabled": true,
+    "h5": 41.0,
+    "j6_offset": 66.25,
+    "flange": 80.75,
+    "tool": 77.0,
+    "horn": 5.4
+  }
 }

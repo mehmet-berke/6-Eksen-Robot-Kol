@@ -8,6 +8,7 @@ from robot_hmi.calibration import (FIT_PARAMS, LIMIT_MARGIN_DEG, CalibrationResu
                                    limit_delta, limits_from_probe, point_errors, ratio_from_turn, rms)
 from robot_hmi.config import GEAR_RATIO, JOINTS
 from robot_hmi.kinematics import KinematicModel
+from tests.kin3r import KM
 
 POSES = [(0, 10, 20), (30, -20, 40), (-45, 30, -30), (60, 0, 90), (10, 45, -60), (-90, 20, 15),
          (120, -40, 70), (-150, 60, -90)]
@@ -86,20 +87,20 @@ def test_limit_delta_shows_difference_from_code():
 # --------------------------------------------------------------- l3 ve yanal ofset
 
 def test_l3_from_upright_inverts_forward_kinematics():
-    m = KinematicModel(l3=190.0)
+    m = KM(l3=190.0)
     z = float(m.fk([0, 0, 0]).tcp[2])
     assert l3_from_upright(z, m) == pytest.approx(190.0)
 
 
 def test_l3_from_folded_uses_lateral_and_shoulder_offset():
-    m = KinematicModel(l3=205.0, lateral=40.0, a1=12.0)
+    m = KM(l3=205.0, lateral=40.0, a1=12.0)
     f = m.fk([0, 0, 90])
     reach = math.hypot(f.tcp[0], f.tcp[1])
     assert l3_from_folded(reach, m) == pytest.approx(205.0, abs=1e-6)
 
 
 def test_l3_rejects_impossible_measurement():
-    m = KinematicModel()
+    m = KM()
     with pytest.raises(ValueError):
         l3_from_upright(m.h1 + m.l2 - 1, m)                 # uç omuzun altında olamaz
     with pytest.raises(ValueError):
@@ -115,36 +116,36 @@ def test_lateral_is_the_measured_offset_itself():
 # ------------------------------------------------------------------ çok noktalı uyum
 
 def test_fit_recovers_true_lengths_from_exact_points():
-    truth = KinematicModel(h1=170.0, l2=250.0, l3=205.0, lateral=38.0)
-    fit = fit_model(KinematicModel(), samples_from(truth), FIT_PARAMS)
+    truth = KM(h1=170.0, l2=250.0, l3=205.0, lateral=38.0)
+    fit = fit_model(KM(), samples_from(truth), FIT_PARAMS)
     assert fit.after_rms < 0.01 and fit.improved
     for p in FIT_PARAMS:
         assert getattr(fit.model, p) == pytest.approx(getattr(truth, p), abs=0.05)
 
 
 def test_fit_tolerates_measurement_noise():
-    truth = KinematicModel(l3=200.0, lateral=25.0)
-    fit = fit_model(KinematicModel(), samples_from(truth, noise=1.5), FIT_PARAMS)
+    truth = KM(l3=200.0, lateral=25.0)
+    fit = fit_model(KM(), samples_from(truth, noise=1.5), FIT_PARAMS)
     assert fit.after_rms < 2.0
     assert fit.model.l3 == pytest.approx(200.0, abs=4) and fit.model.lateral == pytest.approx(25.0, abs=4)
 
 
 def test_fit_single_parameter_only_moves_that_one():
-    start = KinematicModel()
-    truth = KinematicModel(l3=215.0)
+    start = KM()
+    truth = KM(l3=215.0)
     fit = fit_model(start, samples_from(truth), ("l3",))
     assert fit.model.l3 == pytest.approx(215.0, abs=0.05)
     assert fit.model.l2 == start.l2 and fit.model.lateral == start.lateral
 
 
 def test_fit_on_matching_model_reports_no_improvement():
-    m = KinematicModel()
+    m = KM()
     fit = fit_model(m, samples_from(m), FIT_PARAMS)
     assert not fit.improved and "iyileşmedi" in fit.note and fit.after_rms < 1e-6
 
 
 def test_fit_rejects_too_few_points_and_unknown_params():
-    m = KinematicModel()
+    m = KM()
     with pytest.raises(ValueError):
         fit_model(m, samples_from(m, POSES[:1]), FIT_PARAMS)      # 3 denklem < 4 parametre
     with pytest.raises(ValueError):
@@ -154,18 +155,18 @@ def test_fit_rejects_too_few_points_and_unknown_params():
 
 
 def test_fit_stays_inside_physical_bounds_with_absurd_points():
-    m = KinematicModel()
+    m = KM()
     bad = [Sample(p, (9999.0, -9999.0, 9999.0)) for p in POSES]
     fit = fit_model(m, bad, FIT_PARAMS)
     assert 1 <= fit.model.l3 <= 2000 and abs(fit.model.lateral) <= 300 and 1 <= fit.model.h1 <= 2000
 
 
 def test_rms_and_point_errors_agree():
-    truth = KinematicModel(l3=210.0)
+    truth = KM(l3=210.0)
     ss = samples_from(truth)
-    errs = point_errors(KinematicModel(), ss)
+    errs = point_errors(KM(), ss)
     assert len(errs) == len(ss)
-    assert rms(KinematicModel(), ss) == pytest.approx(math.sqrt(sum(e * e for e in errs) / len(errs)))
+    assert rms(KM(), ss) == pytest.approx(math.sqrt(sum(e * e for e in errs) / len(errs)))
 
 
 # ----------------------------------------------------------------------- toplu sonuç
@@ -176,9 +177,9 @@ def test_result_dict_is_json_ready_and_round_trips_samples():
     cal.ratios["J1"] = ratio_from_turn(90, 88, GEAR_RATIO, "J1")
     cal.limits["J2"] = limits_from_probe(-85.0, 85.0, "J2")
     cal.lengths["l3"] = 201.25
-    cal.samples = samples_from(KinematicModel(l3=201.25))
-    cal.fit_before = KinematicModel()
-    cal.fit = fit_model(KinematicModel(), cal.samples, FIT_PARAMS)
+    cal.samples = samples_from(KM(l3=201.25))
+    cal.fit_before = KM()
+    cal.fit = fit_model(KM(), cal.samples, FIT_PARAMS)
     cal.notes.append("ölçüm: açıölçer ±0.5°")
     d = json.loads(json.dumps(cal.as_dict(), ensure_ascii=False))
     assert d["schema_version"] == 1

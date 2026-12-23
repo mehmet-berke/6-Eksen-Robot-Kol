@@ -1,9 +1,10 @@
-"""Montaj1.STEP -> HMI 3B ikizinin parça mesh'leri (hmi/robot_hmi/assets/meshes/robot_meshes.npz).
+"""Montaj1.STEP (+ bilek modülü) -> HMI 3B ikizinin parça mesh'leri (hmi/robot_hmi/assets/meshes/robot_meshes.npz).
 
 Yalnız geliştiricide çalışır; uygulama bu betiği değil, ürettiği küçük .npz dosyasını kullanır.
-Gerekenler: build123d (OCP ile), numpy, fast-simplification (yalnız servo gövdesi için).
+Gerekenler: build123d, numpy, fast-simplification.
 
-    python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz
+    python mechanical/step_to_meshes.py Montaj1.STEP hmi/robot_hmi/assets/meshes/robot_meshes.npz \
+        [bilek_modulu_v3_1_montaj.step]
 
 Ne yapar:
 1. Eklem eksenlerini montajdaki silindir yüzlerinden bulur: J1/J2/J3 = "1.33" dişli parçalarının
@@ -17,6 +18,11 @@ Ne yapar:
    (asıl modelleri 67 bin üçgen).
 5. Her üçgen köşesine yumuşak normal yazar (keskin kenar eşiği CREASE_DEG): eğri yüzeyler düz ve pürüzsüz
    gölgelenir, kutu kenarları keskin kalır. Viewer bu normalleri piksel başına ara değerler.
+6. Bilek modülü montajı (verilirse; robot-kol/bilek-modulu/v3.1/STEP/bilek_modulu_v3_1_montaj.step, J4 servo
+   çerçevesinde): J4_sabit (J4 halkası, ön kola bağlı) -> wrist0, J4_cikis -> link4 (J4 ile döner), J5_cikis ->
+   link5 (J5), J6_cikis -> link6 (J6, uç flanşı). Servolar ve kornalar gövdelerin içinde kaldığı için alınmaz.
+   J4 servo çerçevesi Montaj1.STEP'te ölçülen J4_FRAME ile ön kola yerleşir; `wrist` anahtarı bu çerçeveyi
+   (orijin, x, y, z) ve `wrist_dims` J5 yüksekliği, J6 kaçıklığı ve flanş yüzünü tutar (HMI eklem dönüşümleri).
 Gripper (MakerWorld modeli, paylaşılamaz lisans) montajda yok ve buraya hiç girmez; HMI onu sade çizer.
 """
 from __future__ import annotations
@@ -37,6 +43,15 @@ REDUCTION = {"mg996R_v2.step": 0.9}   # parça başına seyreltme oranı (varsay
 DEFAULT_REDUCTION = 0.0       # CAD üçgenlemesi olduğu gibi: seyreltme yüzeyleri köşeli yapıyordu
 CREASE_DEG = 40.0
 FLANGE_FROM_J3_MM = 256.5      # J3 ekseninden MG996R korna yüzüne (ön kol boyunca)
+# J4 servosu (MG996R, montajda NAUO16) çerçevesi, Montaj1.STEP dünya koordinatında: bilek modülü tasarımı
+# (robot-kol/bilek-modulu/kaynak/bilek.py) bu çerçevede çizildi. Orijin: mil ekseni, servo gövde üst düzlemi.
+J4_FRAME = {"origin": (-47.06, -405.14, 136.0), "x": (-0.997, 0.078, 0.011), "z": (-0.069, -0.803, -0.592)}
+WRIST_DIMS = (41.0, 66.25, 80.75)     # J5 ekseni yüksekliği, J6 ekseni kaçıklığı (y), flanş yüzü (z); bilek v3.1
+WRIST_LINKS = {"wrist0": ("J4_sabit", "J4_cikis"), "link4": ("J4_cikis", "J5_cikis"),
+               "link5": ("J5_cikis", "J6_cikis"), "link6": ("J6_cikis", None)}
+WRIST_SKIP = ("MG996R", "korna")      # gövde içinde, görünmez
+WRIST_MAT = {"halka": 1, "flans": 1}  # koyu eklem halkaları ve flanş; gövdeler 0
+WRIST_REDUCTION = 0.6
 
 
 def _unit(v):
@@ -45,15 +60,12 @@ def _unit(v):
 
 
 def _cylinders(shape, radius, tol=0.05):
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cylinder
+    from build123d import GeomType
     out = []
     for f in shape.faces():
-        s = BRepAdaptor_Surface(f.wrapped)
-        if s.GetType() == GeomAbs_Cylinder and abs(s.Cylinder().Radius() - radius) < tol:
-            ax = s.Cylinder().Axis()
-            p, d = ax.Location(), ax.Direction()
-            out.append((np.array([p.X(), p.Y(), p.Z()]), _unit([d.X(), d.Y(), d.Z()]), f.area))
+        if f.geom_type == GeomType.CYLINDER and abs(f.radius - radius) < tol:
+            ax = f.axis_of_rotation
+            out.append((np.array(tuple(ax.position)), _unit(tuple(ax.direction)), f.area))
     if not out:
         raise SystemExit(f"r{radius} silindiri bulunamadı")
     return max(out, key=lambda c: c[2])[:2]
@@ -66,8 +78,11 @@ def _tess(shape, tol=(0.5, 0.5)):
 
 def _fresh_tess(shape):
     """Montajdaki hazır üçgenlemeyi atıp TESS toleransıyla yeniden üçgenler."""
-    from OCP.BRepTools import BRepTools
-    BRepTools.Clean_s(shape.wrapped)
+    try:
+        from OCP.BRepTools import BRepTools
+        BRepTools.Clean_s(shape.wrapped)
+    except (ImportError, TypeError):            # build123d'nin kendi OCP derlemesi: önbellek zaten temiz
+        pass
     return _tess(shape, TESS)
 
 
@@ -126,7 +141,59 @@ def _ry(a):
     return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
 
-def main(step_path, out_path):
+def _leaves(node, stop):
+    """Bilek montajı düğümünün katı yaprakları; `stop` etiketli alt montaja (sonraki eklem) girmez."""
+    kids = list(getattr(node, "children", []) or [])
+    if not kids:
+        return [node]
+    out = []
+    for k in kids:
+        if stop is not None and k.label == stop:
+            continue
+        out += _leaves(k, stop)
+    return out
+
+
+def _find(node, label):
+    if node.label == label:
+        return node
+    for k in getattr(node, "children", []) or []:
+        f = _find(k, label)
+        if f is not None:
+            return f
+    return None
+
+
+def wrist_meshes(path, to_model):
+    """Bilek montajı -> {link: (V, F, M)} model sıfır duruşunda. to_model: J4 çerçevesi noktaları -> model."""
+    import fast_simplification
+    from build123d import import_step
+    asm = import_step(path)
+    out = {}
+    for link, (label, stop) in WRIST_LINKS.items():
+        node = _find(asm, label)
+        if node is None:
+            raise SystemExit(f"bilek montajında {label} yok")
+        vs, fs, ms, n0 = [], [], [], 0
+        for leaf in _leaves(node, stop):
+            name = leaf.label or ""
+            if any(k in name for k in WRIST_SKIP):
+                continue
+            pts, tri = _fresh_tess(leaf)
+            pv, pf = _weld(to_model(pts), tri)
+            a, b = fast_simplification.simplify((pv / 100).astype(np.float32), pf.astype(np.int32),
+                                                target_reduction=WRIST_REDUCTION)
+            pv, pf = _weld(a.astype(float) * 100, b)
+            mat = next((m for k, m in WRIST_MAT.items() if k in name.lower().replace("ş", "s")), 0)
+            vs.append(pv)
+            fs.append(pf + n0)
+            ms.append(np.full(len(pf), mat, np.uint8))
+            n0 += len(pv)
+        out[link] = (np.concatenate(vs), np.concatenate(fs), np.concatenate(ms))
+    return out
+
+
+def main(step_path, out_path, wrist_path=None):
     import fast_simplification
     from build123d import import_step
     asm = import_step(step_path)
@@ -199,13 +266,31 @@ def main(step_path, out_path):
     fad0 = fa @ _ry(-q2s).T @ _ry(-q3s).T
     flange = sh0 + ((flange_tube[2] - sh0[2]) / fad0[2]) * fad0       # J4 mili üzerinde, korna yüzü
     out["joints"] = np.array([s, e0, flange], np.float32)
+    if wrist_path:
+        R0 = _ry(-q3s) @ _ry(-q2s) @ rot                   # montaj -> sıfır duruşu (yön)
+        o = fore(tf(np.array(J4_FRAME["origin"])))[0]
+        z = _unit(R0 @ _unit(J4_FRAME["z"]))
+        x = R0 @ _unit(J4_FRAME["x"])
+        x = _unit(x - (x @ z) * z)
+        y = np.cross(z, x)
+        d = shp - np.array(J4_FRAME["origin"])
+        assert np.linalg.norm(d - (d @ _unit(J4_FRAME["z"])) * _unit(J4_FRAME["z"])) < 0.1, "J4_FRAME mil ekseninde değil"
+        basis = np.stack([x, y, z], axis=1)
+        for link, (V, F, M) in wrist_meshes(wrist_path, lambda p: p @ basis.T + o).items():
+            out[link + "_v"] = V.astype(np.float32)
+            out[link + "_f"] = F.astype(np.uint16)
+            out[link + "_m"] = M
+            out[link + "_n"] = np.round(corner_normals(V, F) * 127).astype(np.int8)
+        out["wrist"] = np.array([o, x, y, z], np.float32)
+        out["wrist_dims"] = np.array(WRIST_DIMS, np.float32)
+        print(f"bilek: J4 servo üstü J3'ten {(o - e0)[2]:.2f} mm, yanal {o[1]:.2f}, x {o[0]:.2f}")
     np.savez_compressed(out_path, **out)
     print(f"h1 {s[2]:.1f}  l2 {l2:.1f}  J3->J4 ucu {flange[2] - e0[2]:.1f}  yanal (TCP) {flange[1]:.1f} mm")
     print(f"montaj duruşu: J2 {math.degrees(q2s):.1f}°, J3 {math.degrees(q3s):.1f}°")
-    print("üçgen:", {k: len(out[k + '_f']) for k in LINKS})
+    print("üçgen:", {k[:-2]: len(out[k]) for k in out if k.endswith("_f")})
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:])
