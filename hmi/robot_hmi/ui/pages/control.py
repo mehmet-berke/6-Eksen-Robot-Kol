@@ -875,7 +875,7 @@ class ControlPage(Page):
         self.btn_home.setEnabled(not busy and not at_home and v.check_move(s, home).ok)
         self.btn_home.setText("Home'da" if at_home else "Home'a git")
         self.btn_home.setToolTip(f"Kayıtlı home: {self._pose_text(home)}")
-        self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale)
+        self.btn_teach.setEnabled(s.connected and s.homed and not s.tlm_stale and not busy)
         show_last = bool(s.last_pose) and not s.homed and s.connected
         self.btn_last.setVisible(show_last)
         if show_last:
