@@ -19,6 +19,17 @@ class Fault:
     cause: str         # neden oldu
     remedy: str        # ne yapmalı
 
+    @property
+    def priority(self) -> str:
+        """Öncelik: kritik (kilitler, CLEAR FAULT ister) · uyarı (kilitlemez) · bilgi."""
+        return PRIORITY.get(self.level, "bilgi")
+
+
+# Öncelik adları ve sırası (alarm listesi kritik olanı üstte gösterir)
+PRIORITY = {"error": "kritik", "warn": "uyarı", "info": "bilgi"}
+PRIORITY_ORDER = ("kritik", "uyarı", "bilgi")
+PRIORITY_UPPER = {"kritik": "KRİTİK", "uyarı": "UYARI", "bilgi": "BİLGİ"}   # str.upper() Türkçe İ'yi bilmez
+
 
 _LIST = (
     # --- güvenlik -------------------------------------------------------
@@ -83,6 +94,29 @@ def describe(key: str, detail: str = "") -> str:
     if f is None:
         return f"{key} {d}".strip()
     return f"{f.code} · {f.title}" + (f" ({d})" if d else "")
+
+
+def all_faults() -> tuple:
+    """Katalogdaki her kod, kod sırasıyla (Olaylar > Alarm kodları tablosu)."""
+    return tuple(sorted(_LIST, key=lambda f: (f.code[0] != "E", f.code)))
+
+
+def priority(key: str) -> str:
+    """Bilinmeyen kod kritik sayılır: cihazdan gelen tanımsız alarm da kilitler."""
+    f = lookup(key)
+    return f.priority if f else "kritik"
+
+
+def explain(key: str, detail: str = "") -> dict:
+    """Alarm kartının üç satırı: ne oldu / neden olabilir / ne yapmalı (+ kod ve öncelik)."""
+    f = lookup(key)
+    d = detail.strip()
+    if f is None:
+        return {"code": key.split(" ", 1)[0].upper(), "priority": "kritik",
+                "what": f"{key} {d}".strip(), "cause": "Katalogda olmayan bir cihaz kodu.",
+                "remedy": "Olaylar sayfasındaki seri konsolu ve Markdown raporu saklayın; CLEAR FAULT deneyin."}
+    return {"code": f.code, "priority": f.priority, "what": f.title + (f" ({d})" if d else ""),
+            "cause": f.cause, "remedy": f.remedy}
 
 
 def remedy(key: str) -> str:

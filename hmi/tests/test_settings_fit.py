@@ -38,14 +38,18 @@ def test_settings_content_never_wider_than_view(app, size):
         w.resize(*size)
         w.show()
         w._goto(w.pages.index(w.settings))
-        pump(app, 0.6)
-        sa = next(s for s in w.settings.findChildren(QScrollArea) if s.widget() is not None and s.isVisible())
-        assert sa.widget().width() <= sa.viewport().width(), "Ayarlar kartları sağdan kesiliyor"
-        m = w.settings.masonry
-        need = max([m.COL_MIN] + [c.minimumSizeHint().width() for c in m.cards])
-        sp = m.row.spacing()
-        if sa.viewport().width() >= 2 * need + sp:      # iki sütun sığıyorsa tek sütuna düşmemeli
-            assert m._n >= 2
+        pump(app, 0.4)
+        for key in w.settings.categories:                     # her kategori sayfası ayrı denetlenir
+            w.settings.set_category(key)
+            pump(app, 0.3)
+            sa = next(s for s in w.settings.findChildren(QScrollArea)
+                      if s.widget() is not None and s.isVisible())
+            assert sa.widget().width() <= sa.viewport().width(), f"Ayarlar/{key} kartları sağdan kesiliyor"
+            m = w.settings.masonries[key]
+            need = max([m.COL_MIN] + [c.minimumSizeHint().width() for c in m.cards])
+            sp = m.row.spacing()
+            if len(m.cards) >= 2 and sa.viewport().width() >= 2 * need + sp:   # iki sütun sığıyorsa
+                assert m._n >= 2, key
     finally:
         w.close()
         ctl.shutdown()

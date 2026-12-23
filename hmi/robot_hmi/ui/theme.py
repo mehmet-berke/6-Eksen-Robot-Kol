@@ -102,6 +102,10 @@ DANGER_SOLID = "#d70015"   # E-STOP zemini; beyaz yazıyla 5.4:1
 DANGER_SOLID_HI = "#ea1b2c"
 DANGER_SOLID_DOWN = "#a8000f"
 IDLE_LED = "#5a5b63"
+# Simülasyon (MOCK) işareti: alarm/uyarı/tamam renklerinden ayrı, mor (IEC 60073'te anlamı yok)
+SIM = "#bf5af2"            # pencere kenarı (simülasyonda)
+SIM_DK = "#2e1440"         # rozet zemini
+SIM_TEXT = "#ecd5fb"       # rozet yazısı
 
 # Pencere düğmeleri (macOS tarzı kapat / küçült / büyüt)
 WIN_CLOSE = "#ff5f57"
@@ -161,6 +165,7 @@ STYLESHEET = f"""
 QMainWindow {{ background: {BG}; }}
 QWidget#root {{ background: qlineargradient(x1:0, y1:0, x2:0.35, y2:1, stop:0 {BG_TOP}, stop:1 {BG});
     border: 1px solid {GLASS_EDGE}; }}
+QWidget#root[sim="true"] {{ border: 3px solid {SIM}; }}
 QStackedWidget#pages, QScrollArea, QScrollArea > QWidget > QWidget#page, QWidget#page {{ background: transparent; }}
 
 /* Üst bar (başlık çubuğu) ve gezinme: cam */
@@ -214,6 +219,25 @@ QLabel#badge_ok {{ background: {OK_DK}; color: {OK_LED}; border-radius: {RADIUS_
     padding: 2px 8px; {_t('xs')} }}
 QLabel#badge_warn {{ background: {WARN_DK}; color: {WARN}; border-radius: {RADIUS_SM}px;
     padding: 2px 8px; {_t('xs')} }}
+
+/* Ayarlar kategorileri (sol menü) */
+QPushButton#catbtn {{ background: transparent; border: 1px solid transparent; border-radius: {RADIUS_MD}px;
+    color: {TEXT_DIM}; text-align: left; padding: 8px 12px; {_t('md')} font-weight: 600; }}
+QPushButton#catbtn:hover {{ background: {GLASS_BTN}; color: {TEXT}; }}
+QPushButton#catbtn:checked {{ background: {ACCENT_TINT}; border-color: {ACCENT_HI}; color: {TEXT}; }}
+QPushButton#catbtn:focus {{ border-color: {ACCENT_HI}; }}
+
+/* Çalışma modu ve simülasyon rozetleri (üst bar) */
+QPushButton#mode_manual {{ background: {WARN_DK}; border: 1px solid {WARN}; color: {WARN_TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
+QPushButton#mode_manual:hover {{ border-color: {WARN_TEXT}; }}
+QPushButton#mode_auto {{ background: {ACCENT_DK}; border: 1px solid {ACCENT_HI}; color: {TEXT};
+    {_t('sm')} font-weight: 700; letter-spacing: .6px; padding: 0px 10px; min-height: 20px; }}
+QPushButton#mode_auto:hover {{ border-color: {TEXT}; }}
+QLabel#sim_badge {{ background: {SIM_DK}; color: {SIM_TEXT}; border: 1px solid {SIM}; border-radius: {RADIUS_SM}px;
+    padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
+QLabel#real_badge {{ background: {GLASS_BTN}; color: {TEXT}; border-radius: {RADIUS_SM}px;
+    padding: 1px 8px; {_t('xs')} font-weight: 700; letter-spacing: .6px; }}
 
 /* Alarm bandı (görünürlük korunur) */
 QFrame#alarmbar {{ background: {ALARM_DK}; border: none; border-bottom: 1px solid {ALARM}; }}
