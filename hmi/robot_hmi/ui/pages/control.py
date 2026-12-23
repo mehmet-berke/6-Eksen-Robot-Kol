@@ -851,9 +851,14 @@ class ControlPage(Page):
             self._track_goal(home)
 
     def _lock_manual(self, s):
-        """Otomatik mod: J4 ve gripper elle sürülmez (bırakma düğmeleri serbest kalır)."""
+        """Otomatik mod: J4–J6 ve gripper elle sürülmez (bırakma düğmeleri serbest kalır)."""
         for b in (self.j4_row.minus, self.j4_row.plus, self.btn_j4_zero):
             b.setEnabled(False)
+        for row in getattr(self, "wr_rows", {}).values():          # J5/J6 (fw0.16)
+            row.minus.setEnabled(False)
+            row.plus.setEnabled(False)
+        if hasattr(self, "btn_wr_zero"):
+            self.btn_wr_zero.setEnabled(False)
         for b in self.grip_buttons:
             if b is not getattr(self, "btn_grip_off", None):
                 b.setEnabled(False)

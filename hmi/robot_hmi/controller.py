@@ -469,6 +469,8 @@ class RobotController:
             return self.j4_move(deg, speed)
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         r = self.validator.check_wrist(self.store.snapshot(), joint, deg, self.wrist_limits(joint))
         if r.ok:
             try:
@@ -484,6 +486,8 @@ class RobotController:
             return self.j4_jog(direction)
         if self.runner.active:
             return Result(False, "Program çalışıyor")
+        if (lock := self._manual_only()) is not None:
+            return lock
         s = self.store.snapshot()
         r = self.validator.check_wrist(s, joint)
         if not r.ok:

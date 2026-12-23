@@ -58,6 +58,7 @@ def test_auto_mode_locks_manual_motion_but_allows_home(waiter):
         assert "OTOMATİK" in " ".join(e.text for e in ev.history())
         for r in (c.jog(0, 1), c.jog_xyz(0, 1), c.move_j([10, 0, 0]), c.move_l(c.model.tcp([5, 10, 20])),
                   c.zero(), c.zero_upright(), c.gripper(50), c.gripper_touch(), c.j4_move(10), c.j4_jog(1),
+                  c.wrist_move(5, 10), c.wrist_jog(6, 1),
                   c.console("MOVEJ 10 0 0"), c.console("ZERO")):
             assert not r.ok and r.reason == AUTO_LOCKED
         assert c.set_op_mode(MANUAL).ok
