@@ -1,4 +1,4 @@
-"""Olaylar sayfası: kilitli alarmlar, olay geçmişi, seri konsol."""
+"""Olaylar sayfası: kilitli alarmlar (öncelik, neden, çözüm), olay geçmişi, seri konsol, alarm kodları."""
 from __future__ import annotations
 
 import os
@@ -7,8 +7,8 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-                               QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ... import faults
 from ...report import build_report, save_report
@@ -19,6 +19,22 @@ from .base import Ctx, Page
 # Tür yalnızca renkle değil, işaretle de ayrılır (renk körlüğü ve siyah-beyaz çıktı).
 LEVEL = {"info": ("·  Bilgi", theme.TEXT_DIM), "ok": ("✓  Tamam", theme.OK_LED),
          "warn": ("⚠  Uyarı", theme.WARN), "error": ("✕  Hata", theme.ALARM_HI)}
+# Alarm önceliği: işaret + renk (kritik kilitler, uyarı kilitlemez)
+PRIO = {"kritik": ("✕  KRİTİK", theme.ALARM_HI), "uyarı": ("⚠  UYARI", theme.WARN),
+        "bilgi": ("·  BİLGİ", theme.TEXT_DIM)}
+
+
+def alarm_lines(code: str, text: str, ts: float | None = None) -> str:
+    """Aktif alarm satırı: öncelik + kod + ne oldu, altında neden olabilir ve ne yapmalı."""
+    prio, _ = PRIO.get(faults.priority(code), PRIO["kritik"])
+    when = f"   {time.strftime('%H:%M:%S', time.localtime(ts))}" if ts else ""
+    lines = [f"{prio}{when}   {text}"]
+    cause, rem = faults.cause(code), faults.remedy(code)
+    if cause:
+        lines.append(f"     Neden olabilir: {cause}")
+    if rem:
+        lines.append(f"     Ne yapmalı: {rem}")
+    return "\n".join(lines)
 
 
 class EventsPage(Page):
@@ -45,7 +61,7 @@ class EventsPage(Page):
         self.alarms = QListWidget()
         self.alarms.setWordWrap(True)
         self.alarms.setMinimumHeight(96)
-        self.alarms.setMaximumHeight(220)
+        self.alarms.setMaximumHeight(260)
         a.body.addWidget(self.alarms)
         ll.addWidget(a)
         e = Card("Olay geçmişi")
@@ -87,12 +103,55 @@ class EventsPage(Page):
         c.body.addLayout(row)
         c.body.addWidget(label("Hareket komutları da Safety Gate'ten geçer. JOG yalnızca panelden (dead-man).",
                                "faint", wrap=True))
-        split.addWidget(c)
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.addTab(c, "Seri konsol")
+        self.tabs.addTab(self._build_catalog(), "Alarm kodları")
+        split.addWidget(self.tabs)
         split.setSizes([560, 520])
 
         self._log_count = 0
         self._ev_seen = 0
         self._alarm_key = None
+
+    def _build_catalog(self) -> Card:
+        """Her alarm/uyarı kodu: öncelik, ne oldu, neden olabilir, ne yapmalı (alarm yokken de okunur)."""
+        k = Card("Alarm kodları · neden ve çözüm")
+        k.body.addWidget(label("Kritik alarm hareketi kilitler ve CLEAR FAULT ister; uyarı kilitlemez.",
+                               "faint", wrap=True))
+        rows = faults.all_faults()
+        t = self.catalog = QTableWidget(len(rows), 5)
+        t.setHorizontalHeaderLabels(["KOD", "ÖNCELİK", "NE OLDU", "NEDEN OLABİLİR", "NE YAPMALI"])
+        t.verticalHeader().setVisible(False)
+        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        t.setSelectionMode(QAbstractItemView.NoSelection)
+        t.setShowGrid(False)
+        t.setWordWrap(True)
+        hh = t.horizontalHeader()
+        for col in (0, 1):
+            hh.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Interactive)
+        t.setColumnWidth(2, 150)
+        hh.setSectionResizeMode(3, QHeaderView.Stretch)
+        hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        for r, f in enumerate(rows):
+            name, col = PRIO[f.priority]
+            for c, v in enumerate((f.code, f"{name.split()[0]}  {f.priority.capitalize()}", f.title, f.cause, f.remedy)):
+                it = QTableWidgetItem(v)
+                it.setToolTip(v)
+                if c == 1:
+                    it.setForeground(QColor(col))
+                elif c in (3, 4):
+                    it.setForeground(QColor(theme.TEXT_DIM))
+                t.setItem(r, c, it)
+        t.resizeRowsToContents()
+        k.body.addWidget(t, 1)
+        return k
+
+    def resizeEvent(self, ev):  # noqa: N802 (Qt adı)
+        super().resizeEvent(ev)
+        if hasattr(self, "catalog"):
+            self.catalog.resizeRowsToContents()     # sarılan satırlar yeni genişliğe göre
 
     def save_report(self) -> str:
         """Olay geçmişi + durum + model → %APPDATA%\\RobotHMI\\reports\\rapor_<tarih>.md"""
@@ -138,11 +197,10 @@ class EventsPage(Page):
             self._alarm_key = key
             self.alarms.clear()
             if s.alarms:
-                for a in s.alarms:
-                    rem = faults.remedy(a.code)
-                    it = QListWidgetItem(f"⚠  {time.strftime('%H:%M:%S', time.localtime(a.ts))}   {a.text}"
-                                         + (f"\n     Ne yapmalı: {rem}" if rem else ""))
-                    it.setForeground(QColor(theme.ALARM_HI))
+                order = {p: i for i, p in enumerate(faults.PRIORITY_ORDER)}
+                for a in sorted(s.alarms, key=lambda a: (order.get(faults.priority(a.code), 0), -a.ts)):
+                    it = QListWidgetItem(alarm_lines(a.code, a.text, a.ts))
+                    it.setForeground(QColor(PRIO.get(faults.priority(a.code), PRIO["kritik"])[1]))
                     self.alarms.addItem(it)
             else:
                 it = QListWidgetItem("Aktif alarm yok")
