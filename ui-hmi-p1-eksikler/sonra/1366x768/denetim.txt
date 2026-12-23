@@ -1,7 +1,7 @@
 [kurulum rehberi] sorun yok
 [control] sorun yok
 [program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 549 px (+59)
 [monitor] sorun yok
 [record] sorun yok
 [events] sorun yok
@@ -13,5 +13,5 @@
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - kaydırma çubuğu: QScrollArea görünen 490 px, içerik 549 px (+59)
 [acil durum] sorun yok
