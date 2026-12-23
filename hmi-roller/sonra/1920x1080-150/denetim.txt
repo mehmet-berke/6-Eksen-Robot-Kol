@@ -1,0 +1,66 @@
+[kurulum rehberi] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[control] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[program] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[monitor] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[record] 5 sorun
+  - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
+  - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[events] 4 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QComboBox 'Tümü' 118x30 < 118x33
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[calib] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[settings] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 802 px (+354)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[settings/tool] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[settings/motion] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[settings/system] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 783 px (+335)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[settings/files] 3 sorun
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[otomatik kontrol] 2 sorun
+  - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 74x24 < 95x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[otomatik program] 3 sorun
+  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 74x24 < 95x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
+[acil durum] 4 sorun
+  - kaydırma çubuğu: QScrollArea görünen 463 px, içerik 483 px (+20)
+  - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
+  - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
+  - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
