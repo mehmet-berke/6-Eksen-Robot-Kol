@@ -44,7 +44,7 @@ FIRST_POWER = (
     "24 V'u aç. X1'de 24 V var; E-STOP basılı olduğu için X2'de **0 V** olmalı.",
     "LM2596'yı yüksüz 5.00 V'a ayarla (ESP32'ye bağlı değilken).",
     "E-STOP'u bırak: X2'de 24 V görünmeli. Tekrar bas: 0 V'a inmeli.",
-    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.17` görünmeli.",
+    "24 V'u kapat, USB'yi tak. Seri ekranda (115200) `BOOT robot-kol fw0.18` görünmeli.",
     "EN pinlerini (27, 33, 21) ölç: açılışta ~3.3 V, **Motorları aç** sonrası ~0 V, kapat sonrası ~3.3 V.",
     "Sürücü Vref'lerini ~1.1 V'a ayarla (0.11 Ω sense dirençli modülde ≈0.8 A RMS).",
     "Son adım: enerjiyi kes, bobin çiftlerini ölçüp (çift arası ~1.5 Ω) motorları tak.",
@@ -198,7 +198,7 @@ def _trouble_md() -> str:
             ("Port listesinde COM yok",
              "USB kablosu veri desteklemiyor olabilir; CP210x/CH340 sürücüsünü kurun, kabloyu değiştirin."),
             ("Bağlandı ama telemetri yok",
-             "Firmware fw0.17 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.17` satırını arayın."),
+             "Firmware fw0.18 yüklü mü? `pio device monitor` ile `BOOT robot-kol fw0.18` satırını arayın."),
             ("Sürekli alarm, buton basılı değil",
              "`esp32dev-estop` profili buton bağlı değilken yüklendi: varsayılan profille yeniden yükleyin. "
              "Buton bağlıysa GPIO34'teki dış pull-up direncini kontrol edin (yoksa pin yüzer)."),

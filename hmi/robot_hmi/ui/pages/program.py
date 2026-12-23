@@ -169,6 +169,19 @@ class ProgramPage(Page):
         for b in (self.b_check, self.b_preview):
             r2.addWidget(b)
         run.body.addLayout(r2)
+        # Kaldığı yerden devam (fark analizi #12): alarm / STOP / kopma sonrası yarıda kalan adımdan
+        self.resume_row = QWidget()
+        r3 = QHBoxLayout(self.resume_row)
+        r3.setContentsMargins(0, 0, 0, 0)
+        r3.setSpacing(theme.SPACE_2)
+        self.lbl_resume = label("", "faint", wrap=True)
+        self.b_resume = _btn("Kaldığı yerden devam", "play",
+                             tip="Yarıda kalan adımı baştan çalıştırır: kol bulunduğu yerden o adımın hedefine gider")
+        self.b_resume.clicked.connect(self._resume)
+        r3.addWidget(self.lbl_resume, 1)
+        r3.addWidget(self.b_resume)
+        self.resume_row.hide()
+        run.body.addWidget(self.resume_row)
         self.run_status = label("Hazır değil", "dim", wrap=True)
         run.add_header_widget(self.run_status)      # durum başlık satırında: kart bir satır kısalır
         # toplam ilerleme halkası (yalnız program çalışırken)
@@ -784,6 +797,47 @@ class ProgramPage(Page):
         if err:
             self.ctx.notify("warn", f"Program başlatılamaz: {err}")
 
+    def resume_point(self):
+        """Bu sayfadaki programa uyan devam noktası (program değiştiyse None)."""
+        rp = self.ctx.ctl.runner.resume_point
+        return rp if rp is not None and rp.matches(self.program) else None
+
+    @staticmethod
+    def recovery_text(s, rp, can_move: bool) -> str:
+        """Kurtarma adımları: neyin hazır olduğu, sırayla."""
+        def mark(ok, text):
+            return ("✓ " if ok else "○ ") + text
+        steps = [mark(s.connected, "bağlı"), mark(not s.latched, "CLEAR FAULT"), mark(s.enabled, "motorlar"),
+                 mark(s.homed, "referans")]
+        head = f"Adım {rp.index + 1}/{rp.total}'de kaldı ({rp.why})."
+        return head + "  " + " · ".join(steps) + ("" if can_move else "  → sırayla tamamlayın")
+
+    def _resume(self):
+        r = self.ctx.ctl.runner
+        rp = self.resume_point()
+        if r.active or rp is None:
+            return
+        s = self.ctx.store.snapshot()
+        chk = self.ctx.ctl.validator.check_move(s, s.angles)
+        if not chk.ok:
+            self.ctx.notify("warn", f"Devam edilemez: {chk.reason}")
+            return
+        step = self.program.steps[rp.index]
+        how = {"MOVE_J": "MoveJ ile", "MOVE_L": "düz çizgide (MoveL)"}.get(step.type)
+        move = (f"Kol bulunduğu yerden {how} adım {rp.index + 1}'in hedefine gidecek; yol ilk sefer "
+                "bulunduğu yerden farklı olabilir. ") if how else ""
+        if not self.ctx.confirm("Kaldığı yerden devam",
+                                f"'{rp.name}' adım {rp.index + 1}/{rp.total}'den ({step.describe()}) devam edecek. "
+                                f"{move}Önceki adımlar tekrar edilmez: gripper ve bilek oldukları yerde kalır. Devam?",
+                                "Devam et"):
+            return
+        mode = MODES[self.mode.currentIndex()][0]
+        err = r.start(self.program, mode, rp.index)
+        if err:
+            self.ctx.notify("warn", f"Devam edilemez: {err}")
+        else:
+            self.ctx.notify("info", f"Kaldığı yerden devam: adım {rp.index + 1}")
+
     def _check(self):
         """Programı mevcut pozdan başlayarak planla ve sorunları bildir."""
         if not self.program.steps:
@@ -926,6 +980,13 @@ class ProgramPage(Page):
             self.b_pause.setText("Devam" if paused else "Duraklat")
             self.b_pause.setIcon(icons.icon("play" if paused else "pause", theme.TEXT_DIM))
         self.b_abort.setEnabled(active)
+        rp = None if active else self.resume_point()
+        self.resume_row.setVisible(rp is not None)
+        if rp is not None:
+            txt = self.recovery_text(s, rp, can_move)
+            if self.lbl_resume.text() != txt:
+                self.lbl_resume.setText(txt)
+            self.b_resume.setEnabled(can_move)
         for b in (self.b_wait, self.b_grip, self.b_j4, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not edit_lock)
         if self.name_edit.isReadOnly() != auto:

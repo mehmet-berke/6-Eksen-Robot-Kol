@@ -14,9 +14,9 @@ UR tarzı, sıfırdan tasarlanan, 3D baskı robot kol. Mekanik CAD, kontrol elek
 
 **Pin değişikliği (fw0.17 / HMI v1.15.1):** E-STOP **GPIO4 → GPIO34** (yalnız giriş, iç pull-up yok: dış pull-up şart), J6 servosu **GPIO5 → GPIO4** (GPIO5 strapping pini açılışta servoyu seğirtebiliyordu). Kart v0.4 bu pinlerle çizildi.
 
-**Fark analizindeki eksikler (E-STOP hariç) işleniyor (23 Aralık):** v1.17.0 Olaylar süzgeci/CSV, yedekle/geri yükle, ayar bütünlüğü ve değişiklik günlüğü; v1.18.0 manuel modda uç ≤250 mm/s; v1.19.0 Operatör/Mühendis rolü (PIN), I/O sayfası ve kaldığı yerden devam sıradaki sürümlerde.
+**Fark analizindeki eksikler (E-STOP hariç) işlendi (23 Aralık):** v1.17.0 Olaylar süzgeci/CSV, yedekle/geri yükle, ayar bütünlüğü ve değişiklik günlüğü; v1.18.0 manuel modda uç ≤250 mm/s; v1.19.0 Operatör/Mühendis rolü (PIN); v1.20.0 kaldığı yerden devam ve I/O kartı (fw0.18 `IO`).
 
-**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.19.0, firmware fw0.17, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
+**Yazılım ve elektronik tasarımı hazır; hiçbir şey gerçek donanımda denenmedi.** Sürümler: HMI v1.20.0, firmware fw0.18, testler CI'da geçiyor. **Gripper gerçek parçaya göre ayarlandı** (MG90S, Arduino'da ölçülen 40° açık / 180° kapalı; firmware 175° kullanır). Nesneyi ezmeden tutar. Varsayılan derlemede kapalı, `esp32dev-gripper` profiliyle yüklenir (aşağıdaki "Gripper" bölümü). **J4 bilek servosu (MG996R, GPIO23, ±90°) eklendi** (fw0.12, aynı profil): Kontrol sayfasında Jog kartında J4 satırı, uç (TCP) `Montaj1.STEP`'ten 333.5 mm. **3B ikiz artık Berke'nin gerçek tasarımı** (v1.11.0): `Montaj1.STEP`'ten çıkarılan dört parça mesh'i, gripper sade model. v1.11.1'den beri yüzeyler pürüzsüz (üçgen izi yok) ve yeşil hedef önizlemesi de gerçek parçalarla çizilir. v1.11.5'ten beri ekran kartıyla (OpenGL) çizilir, akıcı; GL yoksa eski yazılımsal yol (`ROBOT_HMI_3D=software` ile zorlanır).
 
 Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu artık taklit üzerinden değil, **doğrudan birbirine bağlanarak** sınanıyor (aşağıda "Uçtan uca test").
 
@@ -31,6 +31,12 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - **Verilen kararlar:** üç eksen de yalnızca 38.4:1 redüktör (14/45 ek dişli yok); servolar prototip 1 dışı; ESP32 LM2596'dan, servolar sonra XL4016'dan; ana sigorta 3 A gecikmeli; GitHub'da tek dal (`main`).
 
 ## Yapılanlar
+
+**23 Aralık 2026: Kaldığı yerden devam, I/O kartı ve dijital girişler (HMI v1.20.0 / fw0.18)**
+- [x] **Kaldığı yerden devam** (fark analizi #12): program alarm, STOP, E-STOP, bağlantı kopması ya da zaman aşımıyla yarıda kalınca yürütücü adımı saklar (`ProgramRunner.resume_point`: program özeti, adım, neden). Program sayfasında **Kaldığı yerden devam** satırı kurtarma adımlarını sırayla gösterir (✓/○ bağlı · CLEAR FAULT · motorlar · referans) ve hepsi tamamken düğme açılır. Onay penceresi adımı ve hareket türünü söyler: kol bulunduğu yerden o adımın hedefine MoveJ / MoveL ile gider, önceki adımlar tekrar edilmez (gripper ve bilek oldukları yerde). Program değişirse (içerik özeti tutmazsa) satır kaybolur; yeni başlatma ve tamamlanma noktayı siler.
+- [x] **I/O** (fark analizi #11): firmware fw0.18'de `IO` komutu: boş kalan yalnız-giriş pinleri **GPIO35, GPIO36, GPIO39** (`IO_IN_PINS`; GPIO36 kart v0.4'te Limit 1) ve fiziksel E-STOP pini. Arayüz fw0.18 ve üstünde 5 Hz sorgular (konsola yazmaz), İzleme sayfasında **I/O · dijital girişler** kartı her girişi ve E-STOP pinini canlı gösterir. 34–39'da iç direnç yok: sensör dış pull-up (10 kΩ 3V3'e) ya da pull-down ile bağlanmalı. **Çıkış yok** (kartta boş çıkış pini kalmadı), bu yüzden zorlama da yok. MOCK `di` ile girişleri taklit eder.
+- [x] Testler: `test_devam.py` (devam noktası, aynı program şartı, Program sayfasında akış), `test_io.py` (firmware simülasyonunda IO, pin eşliği, ayrıştırma, sessiz sorgu, İzleme kartı).
+- Yapılmadı: program adımı olarak "girişi bekle" (Fikir 2 PLC hücresi için sıradaki adım), çıkış ve zorlama (donanım gerekiyor).
 
 **23 Aralık 2026: Operatör / Mühendis rolü, PIN'li (HMI v1.19.0)**
 - [x] Fark analizi #7. Üst barda mod düğmesinin yanında **OPERATÖR / MÜHENDİS** düğmesi. Uygulama her açılışta Operatör başlar; Mühendis'e geçiş PIN ister (ilk seferde PIN belirletir, iki kez girilir; 4–8 rakam, 0000 gibi tek rakam tekrarı olmaz). **Otomatik'e geçince** ve **10 dakika dokunulmazsa** Operatör'e döner; düğmeye basınca hemen döner. 5 yanlış PIN 60 sn kilitler.
@@ -852,6 +858,7 @@ Ayrıca `test_endtoend.py` içindeki sözleşme testi, MOCK simülatörün firmw
 | `ESTOP` | Acil durdur, kilitler |
 | `STOP` | Kontrollü dur |
 | `CLEAR` | Kilitli alarmı temizle |
+| `IO` | Dijital girişleri bildir: `IO di=<bitler> n=<sayı> estop=<1/0/-1>` (fw0.18; bit i = `IO_IN_PIN[i]` HIGH; estop -1 = E-STOP profili kapalı) |
 | `LAST` | Cihazda saklı son pozu bildir: `LAST <clean> j1 j2 j3 homed=<0/1>` (fw0.7) |
 | `EN 0/1` | Sürücüleri kapat/aç (`EN 0` referansı siler) |
 | `ZERO` | Kol dik sıfır pozunda: mevcut konum 0°, referans tamam |
@@ -1200,6 +1207,10 @@ Testler: `hmi/run_tests.bat` veya `cd hmi && python -m pytest -q tests` (gelişt
 
 Sürüm numarası tek yerde durur: `hmi/robot_hmi/config.py` içindeki `APP_VERSION`. Kurulum paketi,
 exe'nin sürüm bilgisi ve GitHub Actions bu değeri okur (test denetler).
+
+**HMI v1.20.0 / fw0.18 — 23 Aralık 2026**
+- Program sayfasında kaldığı yerden devam ve kurtarma adımları.
+- İzleme sayfasında I/O kartı: GPIO35/36/39 girişleri ve E-STOP pini canlı (firmware `IO` komutu).
 
 **HMI v1.19.0 — 23 Aralık 2026**
 - Operatör / Mühendis rolü: ayar kaydetme, kalibrasyonu ayara yazma, home pozu, firmware, geri yükleme ve seri konsol Mühendis PIN'i ister; Otomatik'e geçince ve 10 dk sonra Operatör'e döner.

@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 
 APP_NAME = "Robot Kol HMI"
-APP_VERSION = "1.19.0"
+APP_VERSION = "1.20.0"
 # CI derlemesinde tam sürüm (ör. "1.9.0.12"); boşsa APP_VERSION kullanılır.
 BUILD_VERSION = ""
 # Ekranda gösterilen ve güncelleme karşılaştırmasında kullanılan TEK sürüm. Her yer bunu okur;
@@ -45,6 +45,9 @@ JOG_PERIOD_S = 0.075         # basılı tutulan butonda JOG tick aralığı (50-
 JOG_TTL_MS = 150
 J4_JOG_TTL_MS = 300           # J4 servo jog: arayüz bir an takılınca bilek durup yeniden kalkmasın (firmware üst sınırı 300)
 TLM_PERIOD_MS = 20           # 50 Hz telemetri
+IO_POLL_S = 0.2              # fw0.18 dijital girişler: IO sorgusu aralığı (I/O sayfası)
+# firmware/src/config.h IO_IN_PINS ile aynı sıra (tests/test_io.py denetler): (GPIO, not)
+IO_INPUTS = ((35, "boş giriş"), (36, "kart v0.4'te Limit 1"), (39, "boş giriş"))
 TLM_STALE_S = 0.5            # bu süre telemetri gelmezse durum bilinmiyor sayılır
 UI_FPS = 30
 RING_CAPACITY = 50 * 30      # 30 sn @ 50 Hz
