@@ -105,7 +105,7 @@ HAZARD = "#ffc400"          # E-STOP çevresindeki sarı-siyah uyarı şeridi (e
 HAZARD_DARK = "#17181c"
 IDLE_LED = "#5a5b63"
 # Simülasyon (MOCK) işareti: alarm/uyarı/tamam renklerinden ayrı, mor (IEC 60073'te anlamı yok)
-SIM = "#bf5af2"            # pencere kenarı (simülasyonda)
+SIM = "#bf5af2"            # SİMÜLASYON rozetinin kenarı
 SIM_DK = "#2e1440"         # rozet zemini
 SIM_TEXT = "#ecd5fb"       # rozet yazısı
 
@@ -167,7 +167,6 @@ STYLESHEET = f"""
 QMainWindow {{ background: {BG}; }}
 QWidget#root {{ background: qlineargradient(x1:0, y1:0, x2:0.35, y2:1, stop:0 {BG_TOP}, stop:1 {BG});
     border: 1px solid {GLASS_EDGE}; }}
-QWidget#root[sim="true"] {{ border: 3px solid {SIM}; }}
 QStackedWidget#pages, QScrollArea, QScrollArea > QWidget > QWidget#page, QWidget#page {{ background: transparent; }}
 
 /* Üst bar (başlık çubuğu) ve gezinme: cam */
