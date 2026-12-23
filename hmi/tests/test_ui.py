@@ -250,8 +250,10 @@ def test_home_at_jogged_pose_is_kept(app, win):
     assert pump(app, 2, lambda: s().enabled and s().device_speed == 100)
     btn = w.control.rows[1].plus                                        # referans yokken J2'yi eğ
     QTest.mousePress(btn, Qt.LeftButton)
-    # yavaş CI'da sabit 1.5 sn basılı tutmak yetmiyordu (kol <1° gidiyordu): eklem yol alana dek tut
-    pump(app, 5, lambda: s().angles[1] > 8)
+    # Sabit 1.5 sn yük altında yetmiyordu: arayüz takılınca jog tikleri 150 ms TTL'yi kaçırıp kol
+    # her seferinde S rampasıyla sıfırdan kalkıyor (Windows CI'da 0.5–2.7°). Eğim oluşana dek tut.
+    pump(app, 1.5)                      # normal hızda eskisi gibi ~15° (sonraki testler bu home'la başlar)
+    assert pump(app, 6.5, lambda: s().angles[1] > 6), f"jog yürümedi: {s().angles}"
     QTest.mouseRelease(btn, Qt.LeftButton)
     # fw0.14 ivmesiyle J2 %100'de (15 °/s) bırakınca ~1.1 s'de durur (+ jog TTL); duruş bitmeden ZERO -> BUSY
     pump(app, 1.8)
@@ -320,8 +322,8 @@ def test_xyz_jog_and_move_l_from_ui(app, win):
     z0 = w.ctl.model.tcp(s().angles)[2]
     btn = w.control.cart_rows[2].plus
     QTest.mousePress(btn, Qt.LeftButton)
-    # yavaş CI'da sabit 0.8 sn yetmiyordu: uç 12 mm yükselene dek tut (en çok 4 sn)
-    pump(app, 4, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)
+    pump(app, 0.8)
+    assert pump(app, 5.2, lambda: w.ctl.model.tcp(s().angles)[2] - z0 > 12)  # yük altında da yol alsın
     QTest.mouseRelease(btn, Qt.LeftButton)
     assert pump(app, 3, lambda: s().fsm == "READY")
     p = w.ctl.model.tcp(s().angles)
@@ -602,9 +604,11 @@ def test_page_switch_slides_in_and_settles(app, win):
     pump(app, 0.4)
     w._goto(1)
     page = w.stack.currentWidget()
-    # kayarak giriyor: ilk kare sağdan başlar (yüklü CI'da 190 ms'lik kayma ilk bakıştan önce bitebiliyordu)
+    # Kayma animasyonu kuruldu mu: konumu örneklemek yavaş makinede tutmuyordu (ilk kare animasyon
+    # süresinden geç gelince sayfa doğrudan yerinde çizilir; Windows CI'da hep 0 okundu).
+    from PySide6.QtCore import QPropertyAnimation
     anim = page.findChild(QPropertyAnimation, "fx_slide")
-    assert anim is not None and anim.startValue().x() > anim.endValue().x()
+    assert anim is not None and anim.startValue().x() > anim.endValue().x()   # sağdan kayarak giriyor
     assert pump(app, 1.0, lambda: page.pos().x() == 0)                  # ve tam yerine oturuyor
 
 
