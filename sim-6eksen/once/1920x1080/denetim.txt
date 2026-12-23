@@ -1,4 +1,6 @@
-[kurulum rehberi] sorun yok
+[kurulum rehberi] 2 sorun
+  - ekran dışı: Toast @1587,891 340x33
+  - ekran dışı: Toast @1587,932 340x33
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
@@ -10,6 +12,8 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik kontrol] 1 sorun
+  - ekran dışı: ControlPage#page @120,96 1824x885
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
 [acil durum] sorun yok

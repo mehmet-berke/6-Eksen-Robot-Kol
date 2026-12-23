@@ -2,7 +2,8 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1440x669
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -13,5 +14,6 @@
   - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1440x669
 [acil durum] sorun yok

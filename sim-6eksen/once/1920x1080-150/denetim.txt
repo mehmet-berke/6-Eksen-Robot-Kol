@@ -3,7 +3,8 @@
 [program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
 [monitor] sorun yok
-[record] 2 sorun
+[record] 3 sorun
+  - ekran dışı: RecordPage#page @98,96 1184x525
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
   - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
 [events] sorun yok

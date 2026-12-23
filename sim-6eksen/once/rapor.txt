@@ -16,11 +16,13 @@
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
 [otomatik program] 1 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - ekran dışı: ProgramPage#page @120,96 1270x573
 [acil durum] sorun yok
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
-[kurulum rehberi] sorun yok
+[kurulum rehberi] 2 sorun
+  - ekran dışı: Toast @1587,891 340x33
+  - ekran dışı: Toast @1587,932 340x33
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
@@ -32,8 +34,10 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik kontrol] 1 sorun
+  - ekran dışı: ControlPage#page @120,96 1824x885
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1824x885
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
@@ -41,7 +45,8 @@
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] sorun yok
+[record] 1 sorun
+  - ekran dışı: RecordPage#page @97,96 1440x669
 [events] sorun yok
 [calib] sorun yok
 [settings] 1 sorun
@@ -52,7 +57,8 @@
   - kaydırma çubuğu: QScrollArea görünen 592 px, içerik 783 px (+191)
 [settings/files] sorun yok
 [otomatik kontrol] sorun yok
-[otomatik program] sorun yok
+[otomatik program] 1 sorun
+  - ekran dışı: ProgramPage#page @120,96 1440x669
 [acil durum] sorun yok
 
 ## 1920x1080-150 (ölçek %150, pencere 1280x650)
@@ -61,7 +67,8 @@
 [program] 1 sorun
   - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
 [monitor] sorun yok
-[record] 2 sorun
+[record] 3 sorun
+  - ekran dışı: RecordPage#page @98,96 1184x525
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
   - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
 [events] sorun yok
