@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Optional
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
@@ -18,7 +18,7 @@ from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_
 from ...kinematics import KinematicModel, save_model, user_config_path
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
-from .. import icons, theme
+from .. import addons, icons, theme
 from ..firmware_card import FirmwareCard
 from ..widgets import Card, label, set_role
 from .base import Ctx, Page
@@ -30,6 +30,9 @@ FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("l3", "Ön kol J3 → TCP", 1, 2000),
           ("floor_z", "Zemin yüksekliği", -2000, 2000),
           ("clearance", "Zemin güvenlik payı", 0, 500))
+
+
+MODEL_BUSY_TIP = "Program çalışıyor: kinematik ayarı değiştirmek için önce programı durdurun."
 
 
 class _Masonry:
@@ -182,6 +185,9 @@ class SettingsPage(Page):
         row.addWidget(b_def)
         row.addWidget(b_rev)
         row.addWidget(b_home)
+        # Program koşarken model değişirse kol hareketin ortasında başka kinematikle sürülür.
+        self._model_btns = [(b_def, b_def.toolTip()), (b_home, b_home.toolTip()), (b_save, "")]
+        self._model_busy = None
         row.addStretch(1)
         row.addWidget(b_save)
         k.body.addLayout(row)
@@ -224,7 +230,7 @@ class SettingsPage(Page):
 
         # hareket / yörünge
         mv = Card("Hareket ve yörünge")
-        self.chk_smooth = QCheckBox("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
+        self.chk_smooth = addons.ToggleSwitch("Yumuşak MoveJ (S-curve yörünge olarak gönder)")
         self.chk_smooth.setToolTip("MoveJ'yi firmware'in yamuk rampası yerine jerk sınırlı yörünge olarak "
                                    "planlar: daha az titreşim, biraz daha uzun süre.")
         self.chk_smooth.toggled.connect(self._smooth_changed)
@@ -273,10 +279,10 @@ class SettingsPage(Page):
         self.ed_token.editingFinished.connect(self._token_changed)
         gu.addWidget(self.ed_token, 2, 1)
         up.body.addLayout(gu)
-        self.chk_auto = QCheckBox("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
+        self.chk_auto = addons.ToggleSwitch("Otomatik kontrol ve indirme (açılışta ve 5 dakikada bir)")
         self.chk_auto.toggled.connect(self._auto_changed)
         up.body.addWidget(self.chk_auto)
-        self.chk_exit = QCheckBox("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
+        self.chk_exit = addons.ToggleSwitch("İndirilen güncellemeyi uygulama kapanırken kendiliğinden kur")
         self.chk_exit.setToolTip("Kapalıysa yalnızca üst bardaki Güncelle düğmesiyle kurulur.")
         self.chk_exit.toggled.connect(self._exit_install_changed)
         up.body.addWidget(self.chk_exit)
@@ -471,6 +477,12 @@ class SettingsPage(Page):
 
     def refresh(self, s):
         self.fw_card.refresh(s)
+        busy = self.ctx.ctl.runner.active
+        if busy != self._model_busy:
+            self._model_busy = busy
+            for b, tip in self._model_btns:
+                b.setEnabled(not busy)
+                b.setToolTip(MODEL_BUSY_TIP if busy else tip)
         if not s.connected:
             txt = "Bağlı değil: ayar bağlanınca cihaza gönderilir."
         elif not s.has_tlm:
@@ -541,6 +553,8 @@ class SettingsPage(Page):
         return self._kin_dirty
 
     def _load_defaults(self):
+        if self._model_locked():
+            return
         if not self.ctx.confirm("Varsayılana dön",
                                 "Alanlar paketle gelen varsayılan ölçülere dönecek. Ölçülen değerler "
                                 "alanlardan silinir (kaydedene kadar dosyaya yazılmaz). Devam?",
@@ -569,7 +583,33 @@ class SettingsPage(Page):
                 sp.setValue(jm.offset_deg)
         finally:
             self._kin_loading = False
+        self._base = m
         self._clear_kin_dirty()
+        self._show_workspace(m)
+
+    def set_model(self, m: KinematicModel):
+        """Model başka yerde değişti (Kalibrasyon 'Ayara yaz', uyum, home): alanlar onu göstersin.
+
+        Eskiden alanlar yalnız açılışta yükleniyordu; kalibrasyondan sonra 'Kaydet ve uygula'
+        ölçülen l3 / yanal ofseti eski değerlerle eziyordu. Kaydedilmemiş elle değişiklik varsa
+        yalnız modelde gerçekten değişen alanlar güncellenir, kullanıcının diğer düzenlemeleri kalır."""
+        base = getattr(self, "_base", None)
+        if base is None or not self._kin_dirty:
+            self._load(m)
+            return
+        self._kin_loading = True
+        try:
+            for key, sp in self.f.items():
+                if getattr(m, key) != getattr(base, key):
+                    sp.setValue(getattr(m, key))
+            for cb, sp, jm, jb in zip(self.sign, self.off, m.maps, base.maps):
+                if jm.sign != jb.sign:
+                    cb.setCurrentIndex(0 if jm.sign > 0 else 1)
+                if jm.offset_deg != jb.offset_deg:
+                    sp.setValue(jm.offset_deg)
+        finally:
+            self._kin_loading = False
+        self._base = m
         self._show_workspace(m)
 
     def _show_workspace(self, m: KinematicModel):
@@ -581,7 +621,15 @@ class SettingsPage(Page):
                             f"{sec.safe.sum() / max(1, sec.reach.sum()) * 100:.0f}% "
                             f"(Kontrol sayfasında 3B 'Hacim' düğmesi)")
 
+    def _model_locked(self) -> bool:
+        if self.ctx.ctl.runner.active:
+            self.ctx.notify("warn", MODEL_BUSY_TIP)
+            return True
+        return False
+
     def _reset_home(self):
+        if self._model_locked():
+            return
         if not self.ctx.confirm("Home'u dik duruş yap",
                                 "Kayıtlı home pozu 0° / 0° / 0° olacak. Önceki home pozu kaybolur ve "
                                 "\"Home'a git\" bundan sonra dik duruşa gider. Devam?",
@@ -597,6 +645,8 @@ class SettingsPage(Page):
         self.ctx.notify("ok", "Home: dik duruş (0°)")
 
     def _save(self):
+        if self._model_locked():
+            return
         d = {key: sp.value() for key, sp in self.f.items()}
         d["maps"] = [{"sign": 1.0 if cb.currentIndex() == 0 else -1.0, "offset_deg": sp.value()}
                      for cb, sp in zip(self.sign, self.off)]
