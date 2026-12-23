@@ -73,6 +73,7 @@ AMBIENT = 0.38
 VIEWS = {"3B": (-55.0, 18.0), "Ön": (-90.0, 4.0), "Yan": (0.0, 4.0), "Üst": (-90.0, 85.0)}
 VIEW_TWEEN_S = 0.38             # görünüm düğmesiyle kamera kayarak döner (v1.13)
 TRAIL_S = 2.0                   # uç izi: son 2 saniyelik yol, yaşlandıkça söner
+TRAIL_REDRAW_S = 0.12           # iz sönerken yeniden çizim aralığı
 
 
 class Viewer3D(QWidget):
@@ -390,7 +391,11 @@ class Viewer3D(QWidget):
             n_old = sum(1 for p in self._trail if now - p[3] > TRAIL_S)
             if n_old:
                 del self._trail[:n_old]
-            self._dirty = True                              # iz söner: her karede yeniden çiz
+            # iz söner: kol dururken saniyede ~8 kez yeniden çizmek yeter (her karede tam 3B çizim
+            # yazılımsal yolda işlemciyi doldurup jog tiklerini geciktiriyordu)
+            if n_old or now - getattr(self, "_trail_drawn", 0.0) >= TRAIL_REDRAW_S:
+                self._trail_drawn = now
+                self._dirty = True
         if self._preview is not None:
             self._tick_preview()
             return

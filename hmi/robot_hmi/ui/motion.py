@@ -166,6 +166,7 @@ class PulseDot(QWidget):
     """Durum noktası: renk yumuşak geçer, `beat()` ile çevresinden bir halka yayılıp söner."""
 
     BEAT_MS = 700
+    BEAT_GAP_S = 3.0          # nabızlar arası en az süre: sürekli yeniden çizim işlemciyi yormasın (jog akıcılığı)
 
     def __init__(self, size: int = 7, color: str | None = None, parent=None):
         super().__init__(parent)
@@ -174,6 +175,7 @@ class PulseDot(QWidget):
         self._from = QColor(self._color)
         self._to = QColor(self._color)
         self._beat = 0.0
+        self._last_beat = -1e9
         self.setFixedSize(size + 6, size + 6)     # eski noktayla aynı yer: üst bar sığmaya devam etsin
         self._col_anim = anim(self, 260, self._col_step)
         self._beat_anim = anim(self, self.BEAT_MS, self._beat_step, ease=QEasingCurve.OutQuad)
@@ -183,7 +185,11 @@ class PulseDot(QWidget):
         self.update()
 
     def _beat_step(self, k: float):
-        self._beat = k
+        # 8 kademe yeter: her kare yeniden çizim yarı saydam üst barı ve pencereyi de boyatıyordu
+        q = min(1.0, round(k * 8) / 8)
+        if q == self._beat:
+            return
+        self._beat = q
         self.update()
 
     def set_color(self, c: QColor | str):
@@ -199,9 +205,12 @@ class PulseDot(QWidget):
             self.update()
 
     def beat(self) -> bool:
-        """Önceki nabız bittiyse yenisini başlatır (çok sık çağrı nabzı hızlandırmaz)."""
-        if self._beat_anim.state() == QVariantAnimation.Running:
+        """Son nabızdan BEAT_GAP_S geçtiyse yenisini başlatır (40 Hz telemetri nabzı hızlandırmaz, ekranı
+        sürekli yeniden çizdirmez)."""
+        now = time.monotonic()
+        if self._beat_anim.state() == QVariantAnimation.Running or now - self._last_beat < self.BEAT_GAP_S:
             return False
+        self._last_beat = now
         self._beat_anim.start()
         return True
 

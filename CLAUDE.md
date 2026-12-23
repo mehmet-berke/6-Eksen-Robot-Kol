@@ -37,6 +37,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] İzleme: kayıt sürerken yanıp sönen kırmızı nokta ve geçen süre. Kayıt: kayıt yokken 3B alanında döngülü kol çizimi ve "Kayıt aç"; yüklenirken akan çubuk; oynatma alarm aralığındayken çubuk kırmızı atar. Olaylar: yeni satır açılarak girer ve 1 sn vurgulu kalır; rapor düğmesinde tik.
 - [x] Kalibrasyon: adım çubuğu akarak ilerler, sayfa kayarak değişir; çok noktalı uyumda sonuç halkası hatanın ne kadar azaldığını gösterir (hesap anlık olduğu için dönen halka yerine sonuç halkası). Ayarlar: kaydedilmemiş değişiklikte Kaydet düğmesi nabız atar; firmware yükleme bitince kart kenarı bir kez yeşil yanar. Genel: kart üzerine gelinince gölge büyür; yardım penceresi belirerek açılır.
 - [x] Güvenlik: üste binen katmanların hepsi fare olayı almaz; animasyonlar geçersiz değeri atlar (yakalanmayan hata E-STOP tetiklerdi); sayısal okumalar animasyonsuz.
+- [x] İşlemci yükü: telemetri nabzı en sık 3 sn'de bir ve 8 kademeyle (her karede yarı saydam üst bar ve pencere yeniden boyanıyordu), uç izi sönerken 3B saniyede ~8 kare, program sayfasında Duraklat düğmesi her karede yeniden kurulmuyor. Boşta işlemci kullanımı önceki sürümle aynı; yük altında jog tikleri gecikmesin diye.
 - [x] 31 yeni test (`test_motion.py`).
 
 **23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**

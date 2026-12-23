@@ -866,8 +866,11 @@ class ProgramPage(Page):
         can_move = self.ctx.ctl.validator.check_move(s, s.angles).ok
         self.b_run.setEnabled(not active and can_move and bool(self.program.steps))
         self.b_pause.setEnabled(active)
-        self.b_pause.setText("Devam" if state == "PAUSED" else "Duraklat")
-        self.b_pause.setIcon(icons.icon("play" if state == "PAUSED" else "pause", theme.TEXT_DIM))
+        paused = state == "PAUSED"
+        if getattr(self, "_pause_shown", None) != paused:      # her karede ikon kurmak düğmeyi sürekli boyatıyordu
+            self._pause_shown = paused
+            self.b_pause.setText("Devam" if paused else "Duraklat")
+            self.b_pause.setIcon(icons.icon("play" if paused else "pause", theme.TEXT_DIM))
         self.b_abort.setEnabled(active)
         for b in (self.b_wait, self.b_grip, self.b_j4, self.b_up, self.b_down, self.b_del):
             b.setEnabled(not edit_lock)
