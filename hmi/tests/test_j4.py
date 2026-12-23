@@ -533,7 +533,7 @@ def test_estop_during_j4_step_holds_on_firmware(e2e, exe_both):
 
 def test_app_mock_port_has_gripper_and_j4():
     """Arayüzdeki MOCK seçeneği tam donanımlı kolu (6 eksen bilek profili) taklit etmeli; yoksa J4–J6 satırları
-    simülasyonda görünmez (v1.15.2)."""
+    simülasyonda görünmez (v1.15.3)."""
     import ast
     src = open(os.path.join(os.path.dirname(__file__), "..", "robot_hmi", "ui", "main_window.py"), encoding="utf-8").read()
     calls = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)

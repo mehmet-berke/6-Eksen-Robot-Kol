@@ -32,7 +32,6 @@ from .widgets import EStopButton, SpeedBar, StatePill, StatusLed, label, set_css
 
 MOCK = "MOCK"
 ToastHostMax = 3
-SIM_EDGE = 3        # simülasyonda pencerenin mor kenarı (px); theme: QWidget#root[sim="true"]
 
 
 class GlobalKeyFilter(QObject):
@@ -543,7 +542,7 @@ class MainWindow(QMainWindow):
         h.addWidget(self.msg_icon)
         h.addWidget(self.msg_text, 1)
         sb.addWidget(w, 1)
-        # Simülasyon / gerçek robot rozeti: durum çubuğunun sağında (simülasyonda pencere de mor çerçeveli)
+        # Simülasyon / gerçek robot rozeti: durum çubuğunun sağında (pencere kenarı çerçevesiz, Berke 23 Ara)
         self.sim_badge = QLabel("SİMÜLASYON")         # rol: sim_badge / real_badge (theme.STYLESHEET)
         self.sim_badge.setObjectName("sim_badge")
         self.sim_badge.setAlignment(Qt.AlignCenter)
@@ -634,14 +633,6 @@ class MainWindow(QMainWindow):
         set_role(self.sim_badge, "sim_badge" if sim else "real_badge")
         self.sim_badge.setToolTip("MOCK simülatöre bağlı: komutlar gerçek robota gitmiyor" if sim else
                                   f"{s.port} üzerinden gerçek robota bağlı: komutlar kolu hareket ettirir")
-        # Simülasyonda pencere kenarı mor (QSS: QWidget#root[sim="true"]); üst katman yok, çizim maliyeti yok
-        root = self.centralWidget()
-        if bool(root.property("sim")) != sim:
-            root.setProperty("sim", sim)
-            root.style().unpolish(root)
-            root.style().polish(root)
-            m = SIM_EDGE if sim else 0                  # kenar, üst bar ve sayfaların altında kalmasın
-            root.layout().setContentsMargins(m, m, m, m)
 
     def _on_speed(self, v: int, send: bool = True):
         self.lbl_speed.setText(f"%{v}" + ("  YÜKSEK" if v > 50 else ""))
