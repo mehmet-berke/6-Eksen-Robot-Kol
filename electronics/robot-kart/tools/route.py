@@ -30,10 +30,10 @@ with kicad_pcb.edit(B) as b:
     plan+=[{"net":netof("Q1",1),"layers":K,"width":.5}]+[{"net":netof(d,2),"layers":K} for d in("D3","D5","D7","D10")]
     plan+=[{"net":netof("A1",19),"width":1.2}]
     plan+=[netof(f"J{k}",1) for k in(10,11,12,13)]
-    plan+=["/IO25","/IO14","/IO18","/TMC_TX"]
+    plan+=[("A1.22","R28.2"),"/IO25","/IO14","/IO18","/TMC_TX"]
     plan+=["/LIMIT1","/LIMIT2","/LIMIT3","/ESTOP"]
     plan+=["/STEP1","/DIR1","/EN1","/STEP2","/DIR2","/EN2","/STEP3","/DIR3","/EN3","/TMC_UART"]
-    plan+=["/SERVO1","/SERVO2","/SERVO3"]+[{"net":netof(f"R{8+i}",2),"layers":{"B.Cu":1,"F.Cu":3}} for i in range(3)]
+    plan+=["/SERVO1","/SERVO2","/SERVO3","/SERVO4"]+[{"net":netof(r,2),"layers":{"B.Cu":1,"F.Cu":3}} for r in("R8","R9","R10","R32")]
     plan+=[{"net":"+5V","width":1.2},{"net":"+3V3","width":.5}]
     b.refill_zones()
     r=route(b,plan,layers=F,via_cost=3); b.refill_zones()

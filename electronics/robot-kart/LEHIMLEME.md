@@ -1,6 +1,6 @@
-# Elle lehimleme – Robot Kart v0.3
+# Elle lehimleme – Robot Kart v0.4
 
-Bütün parçalar normal havyayla lehimlenir, sıcak hava gerekmez. 57 SMD parça var, en küçüğü 0805 (2 × 1,25 mm). Parça değerleri: [MALZEME.md](MALZEME.md). Yerler ve yönler: `robot-kart-ust.png`, `robot-kart-sema.pdf`.
+Bütün parçalar normal havyayla lehimlenir, sıcak hava gerekmez. 60 SMD parça var, en küçüğü 0805 (2 × 1,25 mm). Parça değerleri: [MALZEME.md](MALZEME.md). Yerler ve yönler: `robot-kart-ust.png`, `robot-kart-sema.pdf`.
 
 ## Gerekenler
 
