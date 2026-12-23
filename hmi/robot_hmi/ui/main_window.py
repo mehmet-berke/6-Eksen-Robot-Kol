@@ -801,10 +801,12 @@ class MainWindow(QMainWindow):
             self.lbl_speed_dev.setText("cihazda onaylı" + (f" · {cap}" if cap else ""))
         else:
             self.lbl_speed_dev.setText(cap or " ")
-        self.lbl_speed_dev.setToolTip(
-            f"Manuel modda kol ucu en çok {self.ctl.manual_limit:.0f} mm/s gider (ISO 10218-1 azaltılmış hız): "
-            "kol uzanmışken J1 jog'u, bilek servoları ve uzun MoveJ'ler kendiliğinden yavaşlar. "
-            "Otomatik modda sınır yok." if self.ctl.speed_capped else "")
+        if self.ctl.speed_capped != getattr(self, "_cap_tip", None):    # ipucu yalnız mod değişince kurulur
+            self._cap_tip = self.ctl.speed_capped
+            self.lbl_speed_dev.setToolTip(
+                f"Manuel modda kol ucu en çok {self.ctl.manual_limit:.0f} mm/s gider (ISO 10218-1 azaltılmış hız): "
+                "kol uzanmışken J1 jog'u, bilek servoları ve uzun MoveJ'ler kendiliğinden yavaşlar. "
+                "Otomatik modda sınır yok." if self.ctl.speed_capped else "")
         self.btn_stop.setEnabled(s.connected)
         self._refresh_mode(s)
 
