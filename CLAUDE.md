@@ -47,7 +47,7 @@ Yazılım tarafı yüklemeye hazır sayılıyor: firmware kodu ile arayüz kodu 
 - [x] **Program koşarken model değişmez (#51):** Ayarlar "Kaydet ve uygula" / "Home'u dik duruş yap" / "Varsayılana dön", Kalibrasyon "Ayara yaz" / "Uyumu ayara yaz" ve Kontrol "Programa ekle" pasif; ipucu nedenini söyler.
 - [x] **Ayarlar sığar, oklar görünür (#52):** sütun sayısı kaydırma alanının görünen genişliğinden ve kartların en küçük genişliğinden (1–3); %125'te 366 px, %150'de 104 px kesik kalıyordu. Açılır kutu / sayı kutusu okları `assets/ui/*.svg`.
 - [x] **Windows CI kararlılığı (#56):** testlerde otomatik güncelleme kapalı (`conftest.py`), yük altında jog/sayfa kayması testleri zamanlamadan bağımsız.
-- [ ] **Açık (karar kullanıcıda):** arayüz takılınca (yavaş/meşgul PC) eklem jog tikleri 150 ms TTL'yi kaçırıyor, kol S rampasıyla her seferinde sıfırdan kalkıyor ve çok yavaş ilerliyor (yük altında 6 sn'de 0.4°). J4'teki gibi `JOG_TTL_MS` 300 ms öneri; bırakınca zaten açık STOP gidiyor, TTL yalnız arayüz donarsa devreye girer.
+- [x] **Karar (kullanıcı, 23 Aralık): `JOG_TTL_MS` 150 ms kalıyor.** Bilinen etki: arayüz takılınca (yavaş/meşgul PC) eklem jog tikleri 150 ms TTL'yi kaçırabilir, kol S rampasıyla sıfırdan kalkıp yavaş ilerler. 300 ms önerisi kullanıcı kararıyla uygulanmadı.
 
 **23 Aralık 2026: Manuel/Otomatik mod, SİMÜLASYON göstergesi, alarm neden/çözüm, 3B numaralı yol, Ayarlar kategorileri (HMI v1.14.0)**
 - [x] Robot kol arayüzleri araştırma raporunun 14.2 bölümündeki P1 maddeleri (#1, #3, #4, #5, #6). Kullanıcı: "Rapordaki HMI eksiklerini kontrol edelim."
