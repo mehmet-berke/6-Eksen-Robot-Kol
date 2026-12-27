@@ -5,7 +5,7 @@ import time
 import numpy as np
 import pytest
 from PySide6.QtCore import QPropertyAnimation, QAbstractAnimation, QEvent, QPoint, Qt
-from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtGui import QColor, QCursor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QWidget
 
@@ -583,6 +583,10 @@ def test_button_glow_fades_in_and_is_removed_after_leave(app, win):
     btn = QPushButton("Dene", win)
     btn.setObjectName("primary")
     btn.show()
+    # İmleç gerçekten düğmenin üstünde olsun: yoksa işletim sistemi (Windows CI) imlecin gerçek
+    # yerine göre kendi Leave olayını gönderip yapay Enter'ın başlattığı parlamayı geri çeviriyordu.
+    QCursor.setPos(btn.mapToGlobal(btn.rect().center()))
+    pump(app, 0.1)
     QApplication.sendEvent(btn, QEvent(QEvent.Enter))
     eff = fx.ButtonGlow.effect(btn, create=False)
     assert eff is not None
