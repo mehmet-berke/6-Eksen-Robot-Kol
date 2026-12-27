@@ -1,17 +1,20 @@
 """Olaylar sayfası: kilitli alarmlar (öncelik, neden, çözüm), olay geçmişi, seri konsol, alarm kodları."""
 from __future__ import annotations
 
+import csv
+import io
 import os
 import time
 
 from PySide6.QtCore import QEasingCurve, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
                                QListWidgetItem, QPlainTextEdit, QPushButton, QSplitter, QTabWidget,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ... import faults
-from ...report import build_report, save_report
+from ...kinematics import atomic_write_text
+from ...report import build_report, report_dir, save_report
 from .. import icons, motion, theme
 from ..widgets import Card, badge, label
 from .base import Ctx, Page
@@ -22,6 +25,36 @@ LEVEL = {"info": ("·  Bilgi", theme.TEXT_DIM), "ok": ("✓  Tamam", theme.OK_LE
 # Alarm önceliği: işaret + renk (kritik kilitler, uyarı kilitlemez)
 PRIO = {"kritik": ("✕  KRİTİK", theme.ALARM_HI), "uyarı": ("⚠  UYARI", theme.WARN),
         "bilgi": ("·  BİLGİ", theme.TEXT_DIM)}
+
+
+# Olay geçmişi filtresi: (menü adı, tür anahtarları); None = hepsi
+LEVEL_FILTERS = (("Tümü", None), ("Hata", ("error",)), ("Uyarı", ("warn",)),
+                 ("Hata + uyarı", ("error", "warn")), ("Tamam", ("ok",)), ("Bilgi", ("info",)))
+LEVEL_CSV = {"info": "Bilgi", "ok": "Tamam", "warn": "Uyarı", "error": "Hata"}
+
+
+def filter_events(events, levels=None, query: str = "") -> list:
+    """Olay geçmişini türe ve metne göre süzer (büyük/küçük harf ve Türkçe İ/ı farkı gözetmez)."""
+    q = fold(query.strip())
+    return [e for e in events
+            if (levels is None or e.level in levels) and (not q or q in fold(e.text))]
+
+
+def fold(text: str) -> str:
+    """Arama için harf katlama: 'İ'.lower() Python'da 'i̇' olur, Türkçe I/ı da eşlensin."""
+    return text.replace("İ", "i").replace("I", "ı").lower().replace("ı", "i")
+
+
+def events_csv(events) -> str:
+    """Olayları Excel'in Türkçe ayarında doğrudan açılan CSV'ye çevirir (; ayraç, UTF-8 BOM)."""
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\r\n")
+    w.writerow(["Tarih", "Saat", "Tür", "Mesaj"])
+    for e in events:
+        lt = time.localtime(e.ts)
+        w.writerow([time.strftime("%Y-%m-%d", lt), time.strftime("%H:%M:%S", lt),
+                    LEVEL_CSV.get(e.level, e.level), e.text])
+    return "\ufeff" + buf.getvalue()
 
 
 def alarm_lines(code: str, text: str, ts: float | None = None) -> str:
@@ -52,7 +85,7 @@ class EventsPage(Page):
         ll.setSpacing(theme.SPACE_1)
         a = Card("Aktif alarmlar · kilitli")
         self.b_clear = QPushButton("CLEAR FAULT")
-        self.b_clear.setObjectName("danger")
+        self.b_clear.setObjectName("reset")              # IEC 60073: kırmızı yalnız acil durum, reset mavi
         self.b_clear.setToolTip("Kilitli alarmı temizler. Sebebi gidermeden temizlemek alarmı geri getirir.")
         self.b_clear.clicked.connect(lambda: self.ctx.report(self.ctx.ctl.clear_fault()))
         self.alarm_badge = badge("0", "ok")
@@ -70,7 +103,29 @@ class EventsPage(Page):
         self.b_report.setToolTip("Sürüm, durum, kinematik model ve olay geçmişini tek dosyaya yazar "
                                  "(sorun bildirirken bunu gönderin)")
         self.b_report.clicked.connect(self.save_report)
+        self.b_csv = QPushButton("CSV")
+        self.b_csv.setIcon(icons.icon("save", theme.TEXT_DIM))
+        self.b_csv.setToolTip("Süzülen olayları Excel'de açılan CSV dosyasına yazar (reports klasörü)")
+        self.b_csv.clicked.connect(self.save_csv)
+        e.add_header_widget(self.b_csv)
         e.add_header_widget(self.b_report)
+        fr = QHBoxLayout()
+        fr.setSpacing(theme.SPACE_1)
+        self.cb_level = QComboBox()
+        self.cb_level.setAccessibleName("Olay türü süzgeci")
+        for text, levels in LEVEL_FILTERS:
+            self.cb_level.addItem(text, levels)
+        self.cb_level.currentIndexChanged.connect(self._refilter)
+        self.ed_search = QLineEdit()
+        self.ed_search.setAccessibleName("Olaylarda ara")
+        self.ed_search.setPlaceholderText("Ara: kod, eklem, mesaj…")
+        self.ed_search.setClearButtonEnabled(True)
+        self.ed_search.textChanged.connect(self._refilter)
+        self.lbl_count = label("0 olay", "faint")
+        fr.addWidget(self.cb_level)
+        fr.addWidget(self.ed_search, 1)
+        fr.addWidget(self.lbl_count)
+        e.body.addLayout(fr)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["SAAT", "TÜR", "MESAJ"])
         self.table.verticalHeader().setVisible(False)
@@ -112,6 +167,7 @@ class EventsPage(Page):
 
         self._log_count = 0
         self._ev_seen = 0
+        self._ev_key = None
         self._alarm_key = None
 
     def _build_catalog(self) -> Card:
@@ -200,6 +256,63 @@ class EventsPage(Page):
         self._row_fade = f
         a.start()
 
+    @property
+    def filter_levels(self):
+        return self.cb_level.currentData()
+
+    def visible_events(self) -> list:
+        """Süzgeçten geçen olaylar, eskiden yeniye."""
+        return filter_events(self.ctx.events.history(), self.filter_levels, self.ed_search.text())
+
+    def _refilter(self, *_):
+        self._ev_key = None
+        self._fill_events(animate=False)
+
+    def _fill_events(self, animate: bool = True):
+        hist = self.ctx.events.history()
+        key = (len(hist), hist[-1].ts if hist else 0.0, hist[-1].text if hist else "")
+        if key == self._ev_key:
+            return
+        self._ev_key = key
+        fresh = max(0, len(hist) - self._ev_seen)
+        self._ev_seen = len(hist)
+        shown = list(reversed(filter_events(hist, self.filter_levels, self.ed_search.text())))
+        self.table.setRowCount(len(shown))
+        for r, ev in enumerate(shown):
+            name, col = LEVEL.get(ev.level, ("?", theme.TEXT_DIM))
+            items = (time.strftime("%H:%M:%S", time.localtime(ev.ts)), name, ev.text)
+            for c, v in enumerate(items):
+                it = QTableWidgetItem(v)
+                if c == 0:
+                    it.setForeground(QColor(theme.TEXT_FAINT))
+                    it.setToolTip(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ev.ts)))
+                elif c == 1:
+                    it.setForeground(QColor(col))
+                elif c == 2:
+                    it.setToolTip(v)
+                self.table.setItem(r, c, it)
+        filtered = self.filter_levels is not None or bool(self.ed_search.text().strip())
+        self.lbl_count.setText(f"{len(shown)} / {len(hist)} olay" if filtered else f"{len(hist)} olay")
+        self.b_csv.setEnabled(bool(shown))
+        if animate and fresh and not filtered:
+            self._animate_new(min(fresh, 5))
+
+    def save_csv(self) -> str:
+        """Süzülen olaylar -> %APPDATA%\\RobotHMI\\reports\\olaylar_<tarih>.csv (Excel'de doğrudan açılır)."""
+        events = self.visible_events()
+        if not events:
+            self.ctx.notify("warn", "Yazılacak olay yok")
+            return ""
+        path = os.path.join(report_dir(), f"olaylar_{time.strftime('%Y%m%d_%H%M%S')}.csv")
+        try:
+            atomic_write_text(path, events_csv(events))
+        except OSError as exc:
+            self.ctx.notify("error", f"CSV yazılamadı: {exc}")
+            return ""
+        self.ctx.notify("ok", f"{len(events)} olay CSV'ye yazıldı: {os.path.basename(path)} (reports klasörü)")
+        motion.play_tick_icon(self.b_csv, theme.OK_LED, restore=icons.icon("save", theme.TEXT_DIM))
+        return path
+
     def _send(self):
         txt = self.cmd.text().strip()
         self.cmd.clear()
@@ -213,24 +326,7 @@ class EventsPage(Page):
         self._log_count, lines = self.ctx.log.since(self._log_count)
         if lines:
             self.console.appendPlainText("\n".join(lines))
-        hist = self.ctx.events.history()
-        if len(hist) != self._ev_seen or (hist and self.table.rowCount() and
-                                          self.table.item(0, 2).text() != hist[-1].text):
-            fresh = max(0, len(hist) - self._ev_seen)
-            self._ev_seen = len(hist)
-            self.table.setRowCount(len(hist))
-            for r, ev in enumerate(reversed(hist)):
-                name, col = LEVEL.get(ev.level, ("?", theme.TEXT_DIM))
-                items = (time.strftime("%H:%M:%S", time.localtime(ev.ts)), name, ev.text)
-                for c, v in enumerate(items):
-                    it = QTableWidgetItem(v)
-                    if c == 0:
-                        it.setForeground(QColor(theme.TEXT_FAINT))
-                    elif c == 1:
-                        it.setForeground(QColor(col))
-                    self.table.setItem(r, c, it)
-            if fresh:
-                self._animate_new(min(fresh, 5))
+        self._fill_events()
         key = tuple((a.code, a.text) for a in s.alarms)
         if key != self._alarm_key:
             self._alarm_key = key

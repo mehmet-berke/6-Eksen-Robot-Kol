@@ -270,6 +270,12 @@ QPushButton#danger {{ background: {ALARM_DK}; border-color: {ALARM}; color: {ALA
 QPushButton#danger:hover {{ background: #5c1d1b; border-color: {ALARM_HI}; }}
 QPushButton#danger:focus {{ background: #5c1d1b; border-color: {ALARM_TEXT}; }}
 
+/* Reset (CLEAR FAULT): IEC 60073 mavisi, kırmızı yalnız acil durum için */
+QPushButton#reset {{ background: {ACCENT_SOLID}; border: 1px solid {ACCENT_HI}; color: {TEXT_ON_ACCENT}; }}
+QPushButton#reset:hover {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#reset:focus {{ background: {ACCENT_SOLID_HI}; border-color: {TEXT}; }}
+QPushButton#reset:disabled {{ background: rgba(255,255,255,0.04); border-color: {GLASS_EDGE}; color: {TEXT_FAINT}; }}
+
 QPushButton#seg, QPushButton#seg_first, QPushButton#seg_last {{
     {_t('sm')} font-weight: 600; padding: 6px 12px; min-height: {HIT_MIN - 14}px;
 }}

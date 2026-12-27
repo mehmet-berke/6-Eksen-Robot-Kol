@@ -27,10 +27,12 @@ Dirsek "yukarı": dirsek, omuz→TCP doğrusunun üstünde (hedef yönünden bak
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field
 from typing import List, NamedTuple, Optional, Sequence
 
@@ -654,7 +656,7 @@ def load_model(path: Optional[str] = None) -> KinematicModel:
             continue
         if changed and p == user_config_path():
             try:
-                save_model(model, p)
+                save_model(model, p, source="Sürüm göçü")
             except OSError:
                 pass
         return model
@@ -680,7 +682,114 @@ def atomic_write_text(path: str, text: str) -> None:
         raise
 
 
-def save_model(model: KinematicModel, path: Optional[str] = None) -> str:
+CHANGE_LOG_FILE = "ayar_gunlugu.csv"
+
+
+def config_hash_path(path: Optional[str] = None) -> str:
+    """Ayar dosyasının SHA256 özeti yanında durur (ISO 10218-1:2025 5.3.5: ayar bütünlüğü)."""
+    return (path or user_config_path()) + ".sha256"
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def config_integrity(path: Optional[str] = None) -> str:
+    """'ok' · 'missing' (dosya yok) · 'unsigned' (özet yok: eski sürüm yazdı) · 'changed' (uygulama dışında değişmiş)."""
     path = path or user_config_path()
-    atomic_write_text(path, model.to_json())
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+    except OSError:
+        return "missing"
+    try:
+        with open(config_hash_path(path), encoding="utf-8") as f:
+            want = f.read().split()[0].lower()
+    except (OSError, IndexError):
+        return "unsigned"
+    return "ok" if want == _sha256(text) else "changed"
+
+
+def _flat(d, prefix: str = "") -> dict:
+    """{'maps': [{'sign': 1}]} -> {'maps[1].sign': 1}: değişiklik günlüğü için düz anahtarlar."""
+    out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            out.update(_flat(v, f"{prefix}.{k}" if prefix else str(k)))
+    elif isinstance(d, list) and d and isinstance(d[0], (dict, list)):
+        for i, v in enumerate(d, start=1):
+            out.update(_flat(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = d
+    return out
+
+
+def _fmt(v) -> str:
+    if isinstance(v, float):
+        return f"{v:g}"
+    if isinstance(v, list):
+        return " ".join(_fmt(x) for x in v)
+    return "" if v is None else str(v)
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, list) or isinstance(b, list):
+        return (isinstance(a, list) and isinstance(b, list) and len(a) == len(b)
+                and all(_same(x, y) for x, y in zip(a, b)))
+    try:
+        return abs(float(a) - float(b)) < 1e-6
+    except (TypeError, ValueError):
+        return a == b
+
+
+def config_changes(old: Optional[dict], new: dict) -> List[tuple]:
+    """(alan, eski, yeni) listesi; sayılarda 1e-6 altı fark yok sayılır."""
+    if not old:
+        return [("(dosya)", "", "ilk kayıt")]
+    a, b = _flat(old), _flat(new)
+    return [(key, _fmt(a.get(key)), _fmt(b.get(key))) for key in sorted(set(a) | set(b))
+            if key != "design_rev" and not _same(a.get(key), b.get(key))]
+
+
+def change_log_path() -> str:
+    from .config import data_dir
+    return os.path.join(data_dir(), CHANGE_LOG_FILE)
+
+
+def log_changes(changes: Sequence[tuple], source: str = "") -> None:
+    """Değişiklik günlüğüne ekler: tarih;saat;kaynak;alan;eski;yeni (Excel'de ; ayraçla açılır)."""
+    if not changes:
+        return
+    path = change_log_path()
+    new = not os.path.exists(path)
+    lt = time.localtime()
+    day, clock = time.strftime("%Y-%m-%d", lt), time.strftime("%H:%M:%S", lt)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        if new:
+            f.write("\ufeffTarih;Saat;Kaynak;Alan;Eski;Yeni\r\n")
+        for key, old, val in changes:
+            cells = [day, clock, source or "-", key, old, val]
+            f.write(";".join(c.replace(";", ",").replace("\n", " ") for c in cells) + "\r\n")
+
+
+def save_model(model: KinematicModel, path: Optional[str] = None, source: str = "") -> str:
+    """Atomik kayıt + SHA256 özeti; kullanıcı ayarına yazılırken değişen alanlar günlüğe eklenir."""
+    path = path or user_config_path()
+    old = None
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        pass
+    text = model.to_json()
+    atomic_write_text(path, text)
+    try:
+        atomic_write_text(config_hash_path(path), _sha256(text) + "\n")
+    except OSError:
+        pass
+    if os.path.abspath(path) == os.path.abspath(user_config_path()):
+        try:
+            log_changes(config_changes(old, model.to_dict()), source)
+        except OSError:
+            pass
     return path

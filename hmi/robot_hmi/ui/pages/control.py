@@ -683,6 +683,8 @@ class ControlPage(Page):
         self.btn_wr_off.setEnabled(not busy and any(s.wrist_state(j) in ("H", "M") for j in (5, 6)))
         if busy:
             state = "Program çalışıyor."
+        elif s.latched and "R" in (s.j5_state, s.j6_state):
+            state = "Kilitli alarm: CLEAR FAULT gerekir. Serbest eklem tutmuyor."
         elif s.latched:
             state = "Kilitli alarm: J5/J6 bulundukları açıda tutuyor."
         elif "R" in (s.j5_state, s.j6_state):
@@ -718,6 +720,8 @@ class ControlPage(Page):
         self.btn_j4_off.setEnabled(s.j4_state in ("H", "M") and not busy)    # kilitliyken de
         if busy:
             state = "Program çalışıyor: J4 programdan sürülüyor."
+        elif s.latched and s.j4_state == "R":
+            state = "Kilitli alarm: CLEAR FAULT gerekir. J4 serbest, tutmuyor."
         elif s.latched:
             state = "Kilitli alarm: J4 bulunduğu açıda tutuyor. J4 bırak ile serbest kalır."
         elif s.j4_state == "R":
@@ -726,7 +730,8 @@ class ControlPage(Page):
             state = f"J4 {text} · motorlar kapalıyken de döner, STOP ve E-STOP yerinde tutar."
         short = state
         if self._density == "compact":            # kısa ekranda tek satır; tamamı ipucunda
-            short = ("Programdan sürülüyor" if busy else "Kilitli alarm: J4 tutuyor" if s.latched
+            short = ("Programdan sürülüyor" if busy else "Kilitli alarm: CLEAR FAULT" if s.latched and s.j4_state == "R"
+                     else "Kilitli alarm: J4 tutuyor" if s.latched
                      else "Önce J4 0° ile açı verin" if s.j4_state == "R" else f"J4 {text}")
         self.j4_state.setToolTip(state)
         self._set_note(self.j4_state, short, warn=bool(s.latched))
@@ -831,13 +836,17 @@ class ControlPage(Page):
         """Ekrandaki pozu home olarak kaydet; referans yoksa aynı anda referansı da al."""
         s, ctl = self.ctx.store.snapshot(), self.ctx.ctl
         pose = tuple(round(a, 3) for a in s.angles)
+        if s.homed and not self.ctx.confirm(
+                "Burayı home yap", f"Kayıtlı home pozu {self._pose_text(pose)} olacak. Önceki home kaybolur ve "
+                "\"Home'a git\" bundan sonra buraya gider. Devam?", "Home yap"):
+            return
         res = ctl.validator.check_zero(s, pose) if s.homed else ctl.zero(pose)
         if not self.ctx.report(res, f"Home kaydedildi: {self._pose_text(pose)}"):
             return
         self._set_targets(pose)
         model = replace(ctl.model, home=pose)
         try:
-            save_model(model)
+            save_model(model, source="Kontrol: burayı home yap")
         except OSError as e:
             self.ctx.notify("error", f"Home dosyaya kaydedilemedi, yalnızca bu oturumda geçerli: {e}")
         self.model_changed.emit(model)
@@ -846,6 +855,11 @@ class ControlPage(Page):
         """Kolu düz yap: kol elle dik getirildi; ekran koşulsuz dik çizer, referans buradan alınır."""
         ctl = self.ctx.ctl
         pose = ctl.upright_pose()
+        if self.ctx.store.snapshot().homed and not self.ctx.confirm(
+                "Kolu düz yap", "Kol şu an referanslı. Devam ederseniz kol elle dimdik getirilmiş sayılır ve "
+                "referans buradan yeniden alınır; kol gerçekten dik değilse konum yanlış olur. Devam?",
+                "Referansı yeniden al", danger=True):
+            return
         if self.ctx.report(ctl.zero_upright(), "Kol dik kabul edildi, referans alındı"):
             self._set_targets(pose)
 
@@ -983,7 +997,7 @@ class ControlPage(Page):
         if cur is not None:
             self.setup_progress.setText(f"adım {cur + 1}/{len(self.steps)}")
         self._setup_anim(cur)
-        self.steps[0].btn.setEnabled(not s.connected)
+        self.steps[0].btn.setEnabled(not s.connected and not getattr(self.ctx.window, "_busy_link", False))
         self.steps[1].btn.setEnabled(v.check_enable(s, True).ok)
         zero_ok = v.check_zero(s).ok and not auto
         self.steps[2].btn.setEnabled(zero_ok)
@@ -1023,6 +1037,8 @@ class ControlPage(Page):
             hint = AUTO_HINT
         elif not s.connected:
             hint = "Bağlantı yok."
+        elif s.latched:
+            hint = "Kilitli alarm: sebebi giderip CLEAR FAULT'a basın."
         elif not s.enabled:
             hint = "Jog için motorları açın."
         elif not s.homed:
@@ -1034,7 +1050,7 @@ class ControlPage(Page):
         if self.driving:                        # dead-man geri bildirimi: komut aktığı görünsün
             hint = "Sürülüyor — bırakınca durur."
         self._set_note(self.jog_hint, hint,
-                       warn=s.connected and s.enabled and (not s.homed or (xyz and sing)))
+                       warn=s.connected and (s.latched or (s.enabled and (not s.homed or (xyz and sing)))))
 
         # sürücü
         self.btn_enable.setText("Motorları kapat" if s.enabled else "Motorları aç")
@@ -1139,6 +1155,8 @@ class ControlPage(Page):
         self._set_ring(pos, s.grip_state)
         if busy:
             hint = "Program çalışıyor: gripper programdan sürülüyor."
+        elif s.latched and s.grip_state == "R":
+            hint = "Kilitli alarm: CLEAR FAULT gerekir. Gripper serbest, tutmuyor."
         elif s.latched:
             hint = "Kilitli alarm: gripper bulunduğu yerde tutuyor. Bırak ile serbest kalır."
         elif s.grip_state == "R":

@@ -10,14 +10,16 @@ from typing import Optional
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout,
                                QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
-from PySide6.QtWidgets import QButtonGroup, QSizePolicy, QStackedWidget
+from PySide6.QtWidgets import QButtonGroup, QFileDialog, QSizePolicy, QStackedWidget
 
 from ...config import (ACC_RISE_S, VERSION, BLEND_MAX_FRAC, GEAR_RATIO, GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG,
                        GRIPPER_SLOW_PCT_S, GRIPPER_SLOW_ZONE_PCT, GRIPPER_SPEED_PCT_S, grip_deg_to_us,
                        HB_PERIOD_S, HB_TIMEOUT_S,
                        J4_CENTER_MAX, J4_CENTER_MIN, J4_MAX_DEG, J4_MAX_VEL_DEG_S, J4_MIN_DEG,
                        J4_US_CENTER_DEFAULT, J4_US_PER_DEG, JOG_TTL_MS, JOINTS, LINEAR_MAX_MM_S, STEPS_PER_DEG, TLM_PERIOD_MS, data_dir)
-from ...kinematics import KinematicModel, save_model, user_config_path
+from ... import backup
+from ...kinematics import (KinematicModel, change_log_path, config_integrity, save_model,
+                           user_config_path)
 from ...updater import CHANNELS, DEFAULT_CHANNEL, RELEASES_PAGE
 from ...workspace import section as workspace_section
 from .. import addons, icons, motion, theme
@@ -30,7 +32,7 @@ CATEGORIES = (("robot", "Robot", "Kinematik, tahrik"),
               ("tool", "Takım / Gripper", "Gripper, J4 bilek"),
               ("motion", "Hareket ve limitler", "MoveJ, S-curve, blend"),
               ("system", "Sistem", "Firmware, güncelleme"),
-              ("files", "Dosyalar", "Klasörler"))
+              ("files", "Dosyalar", "Yedek, klasörler"))
 
 FIELDS = (("h1", "Taban → omuz (J2) yüksekliği", 1, 2000),
           ("a1", "Omuz yatay ofseti", -1000, 1000),
@@ -359,6 +361,8 @@ class SettingsPage(Page):
 
         p = Card("Dosyalar")
         for text, path in (("Veri klasörü", data_dir()), ("Kinematik ayarı", user_config_path()),
+                           ("Ayar değişiklik günlüğü", change_log_path()),
+                           ("Yedekler", backup.backup_dir()),
                            ("Günlük (log)", os.path.join(data_dir(), "logs"))):
             r = QGridLayout()
             r.setHorizontalSpacing(theme.SPACE_3)
@@ -380,6 +384,29 @@ class SettingsPage(Page):
                           else "Klasör açma yalnızca Windows'ta çalışır")
         p.body.addWidget(b_open, 0, Qt.AlignLeft)
         grid.add(p)
+
+        # yedekle / geri yükle (fark analizi #5) ve ayar bütünlüğü (#9)
+        bk = Card("Yedekle / geri yükle")
+        bk.body.addWidget(label("Kinematik ayar, kalibrasyon, programlar ve arayüz tercihleri tek .zip dosyasına "
+                                "yazılır; GitHub erişim anahtarı yedeğe girmez. Geri yüklemeden önce mevcut "
+                                "durum otomatik yedeklenir, bozuk ya da değiştirilmiş yedek reddedilir.",
+                                "faint", wrap=True))
+        rb = QHBoxLayout()
+        self.b_backup = QPushButton("Yedek al…")
+        self.b_backup.setIcon(icons.icon("save", theme.TEXT_DIM))
+        self.b_backup.clicked.connect(self._backup_asked)
+        self.b_restore = QPushButton("Yedekten geri yükle…")
+        self.b_restore.setIcon(icons.icon("undo", theme.TEXT_DIM))
+        self.b_restore.setToolTip("Program çalışırken ve robot hareket ederken kapalı")
+        self.b_restore.clicked.connect(self._restore_asked)
+        rb.addWidget(self.b_backup)
+        rb.addWidget(self.b_restore)
+        rb.addStretch(1)
+        bk.body.addLayout(rb)
+        bk.body.addWidget(label("Ayar bütünlüğü", "cardtitle"))
+        self.lbl_integrity = label("", "faint", wrap=True)
+        bk.body.addWidget(self.lbl_integrity)
+        grid.add(bk)
         grid = self.masonries["tool"]
 
         # gripper (fw0.11): servo uç açıları; cihaza µs olarak hemen gönderilir (fw0.15: tutarken de)
@@ -455,6 +482,12 @@ class SettingsPage(Page):
         for log in self.fw_card.findChildren(QPlainTextEdit):     # yükleme günlüğü kartı uzatmasın
             log.setMaximumHeight(120)
         self._load(ctx.ctl.model)
+        self.load_prefs()
+        self.show_integrity()
+
+    def load_prefs(self):
+        """Tercihlerden (hmi.ini) gripper, J4, hareket ve güncelleme ayarlarını yükler ve cihaza uygular."""
+        ctx = self.ctx
         prefs = getattr(ctx.window, "prefs", None)
         closed, opened = GRIPPER_CLOSED_DEG, GRIPPER_OPEN_DEG
         if prefs is not None:
@@ -541,6 +574,11 @@ class SettingsPage(Page):
 
     def refresh(self, s):
         self.fw_card.refresh(s)
+        why = self._restore_blocked()
+        if why != getattr(self, "_restore_why", None):      # her karede ipucu kurmak arayüzü yoruyordu
+            self._restore_why = why
+            self.b_restore.setEnabled(not why)
+            self.b_restore.setToolTip(why or "Doğrulanmış yedeği geri yükler (önce mevcut durum yedeklenir)")
         busy = self.ctx.ctl.runner.active
         if busy != self._model_busy:
             self._model_busy = busy
@@ -600,6 +638,97 @@ class SettingsPage(Page):
         prefs = getattr(self.ctx.window, "prefs", None)
         if prefs is not None:
             prefs.setValue("motion/smooth_movej", bool(on))
+
+    # ---------------------------------------------------------- yedek ve bütünlük
+    def _prefs(self):
+        return getattr(self.ctx.window, "prefs", None)
+
+    def prefs_dict(self) -> dict:
+        prefs = self._prefs()
+        if prefs is None:
+            return {}
+        return {k: prefs.value(k) for k in prefs.allKeys()}
+
+    INTEGRITY_TEXT = {
+        "ok": "✓ Kinematik ayar dosyası son kaydedildiği gibi (SHA256 özeti doğru).",
+        "missing": "Ayar dosyası henüz yok: paketle gelen tasarım ölçüleri kullanılıyor.",
+        "unsigned": "Ayar dosyasının özeti yok (eski sürüm kaydetmiş). Bir sonraki kayıtta özet yazılır.",
+        "changed": "⚠ Ayar dosyası uygulama dışında değişmiş: değerleri Robot kategorisinde kontrol edin, "
+                   "doğruysa 'Kaydet ve uygula' ile onaylayın.",
+    }
+
+    def show_integrity(self) -> str:
+        state = config_integrity()
+        self.lbl_integrity.setText(self.INTEGRITY_TEXT[state] + " Her kayıt değişiklik günlüğüne yazılır "
+                                   f"({os.path.basename(change_log_path())}).")
+        return state
+
+    def backup_to(self, path: str) -> str:
+        try:
+            out = backup.make_backup(path, self.prefs_dict())
+        except OSError as e:
+            self.ctx.notify("error", f"Yedek yazılamadı: {e}")
+            return ""
+        self.ctx.notify("ok", f"Yedek alındı: {os.path.basename(out)}")
+        motion.play_tick_icon(self.b_backup, theme.OK_LED, restore=icons.icon("save", theme.TEXT_DIM))
+        return out
+
+    def _backup_asked(self):
+        os.makedirs(backup.backup_dir(), exist_ok=True)
+        path, _ = QFileDialog.getSaveFileName(self, "Yedek al", backup.default_backup_path(),
+                                              "Robot HMI yedeği (*.zip)")
+        if path:
+            self.backup_to(path if path.lower().endswith(".zip") else path + ".zip")
+
+    def _restore_asked(self):
+        os.makedirs(backup.backup_dir(), exist_ok=True)
+        path, _ = QFileDialog.getOpenFileName(self, "Yedekten geri yükle", backup.backup_dir(),
+                                              "Robot HMI yedeği (*.zip)")
+        if path:
+            self.restore_from(path)
+
+    def _restore_blocked(self) -> str:
+        s = self.ctx.store.snapshot()
+        if self.ctx.ctl.runner.active:
+            return "Program çalışıyor: geri yükleme için önce programı durdurun."
+        if s.connected and s.moving:
+            return "Kol hareket ediyor: durmasını bekleyin."
+        return ""
+
+    def restore_from(self, path: str) -> bool:
+        """Yedeği doğrular, onay ister, yazar; model ve tercihler hemen uygulanır."""
+        why = self._restore_blocked() or (self.ctx.ctl.role_block("Yedekten geri yükleme")
+                                          if hasattr(self.ctx.ctl, "role_block") else "")
+        if why:
+            self.ctx.notify("warn", why)
+            return False
+        info = backup.inspect_backup(path)
+        if not info.ok:
+            self.ctx.notify("error", info.reason)
+            return False
+        when = f" ({info.created}, v{info.app_version})" if info.created else ""
+        if not self.ctx.confirm("Yedekten geri yükle",
+                                f"{os.path.basename(path)}{when} geri yüklenecek: {info.summary}. Mevcut kinematik "
+                                "ayar ve kalibrasyonun yerine geçer, aynı adlı programların üzerine yazılır. "
+                                "Mevcut durum önce otomatik yedeklenir. Referans (home) gerekebilir. Devam?",
+                                "Geri yükle", danger=True):
+            return False
+        try:
+            before = backup.restore_backup(info, self.prefs_dict())
+        except (OSError, ValueError) as e:
+            self.ctx.notify("error", f"Geri yüklenemedi: {e}")
+            return False
+        prefs = self._prefs()
+        if prefs is not None:
+            for k, v in info.prefs.items():
+                prefs.setValue(k, v)
+            prefs.sync()
+        self.load_prefs()
+        self._load(info.model)
+        self.model_changed.emit(info.model)
+        self.show_integrity()
+        self.ctx.notify("ok", f"Yedek geri yüklendi ({info.summary}). Önceki durum: {os.path.basename(before)}")
+        return True
 
     def set_category(self, key: str):
         """Soldaki menüden kategori seç (ör. 'system': firmware önerisi gelince oraya açılır)."""
@@ -722,7 +851,7 @@ class SettingsPage(Page):
             return
         m = replace(self.ctx.ctl.model, home=(0.0, 0.0, 0.0))
         try:
-            save_model(m)
+            save_model(m, source="Ayarlar: home dik duruş")
         except OSError as e:
             self.ctx.notify("error", f"Home kaydedilemedi: {e}")
             return
@@ -738,7 +867,7 @@ class SettingsPage(Page):
         d["home"] = list(self.ctx.ctl.model.home)              # home pozu Kontrol sayfasından yönetilir
         try:
             m = KinematicModel.from_dict(d)
-            path = save_model(m)
+            path = save_model(m, source="Ayarlar")
         except (ValueError, OSError) as e:
             self.ctx.notify("error", f"Ayar kaydedilemedi: {e}")
             return
