@@ -57,7 +57,7 @@
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [otomatik program] 3 sorun
-  - kaydırma çubuğu: QScrollArea görünen 496 px, içerik 549 px (+53)
+  - ekran dışı: ProgramPage#page @120,96 1270x573
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 72x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 [acil durum] 4 sorun
@@ -67,12 +67,12 @@
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 72x24 < 91x22
 
 ## 1920x1080 (ölçek %100, pencere 1920x1010)
-[kurulum rehberi] sorun yok
+[kurulum rehberi] 1 sorun
+  - kaydırma çubuğu: QScrollArea görünen 873 px, içerik 1030 px (+157)
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
-[record] 1 sorun
-  - ekran dışı: RecordPage#page @97,96 1824x885
+[record] sorun yok
 [events] sorun yok
 [calib] sorun yok
 [settings] sorun yok
@@ -80,15 +80,15 @@
 [settings/motion] sorun yok
 [settings/system] sorun yok
 [settings/files] sorun yok
-[otomatik kontrol] sorun yok
+[otomatik kontrol] 2 sorun
+  - ekran dışı: ControlPage#page @120,96 1824x885
+  - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 82x24 < 95x22
 [otomatik program] 1 sorun
   - ekran dışı: ProgramPage#page @120,96 1824x885
 [acil durum] sorun yok
 
 ## 1920x1080-125 (ölçek %125, pencere 1536x794)
-[kurulum rehberi] 2 sorun
-  - ekran dışı: Toast @1200,669 340x36
-  - ekran dışı: Toast @1200,713 340x36
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
@@ -128,7 +128,8 @@
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
   - sığmıyor: QPushButton#mode_manual 'MANUEL' 74x24 < 82x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
-[record] 5 sorun
+[record] 6 sorun
+  - ekran dışı: RecordPage#page @97,96 1184x525
   - kabından taşıyor: ArmLoop 'Hareketli kol çizimi' (155, 9, 220, 150) > EmptyArm#emptyoverlay 530x120
   - metin kırpık: QLabel#empty 'Henüz bir kayıt açılmadı. İzleme sayfası' 512x30 (gereken yükseklik 38)
   - metin kırpık: QLabel#faint 'cihazda onaylı · manuelde uç ≤250 mm/s' 151x17 < 238x17
@@ -170,7 +171,7 @@
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 74x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
 [otomatik program] 3 sorun
-  - kaydırma çubuğu: QScrollArea görünen 448 px, içerik 549 px (+101)
+  - ekran dışı: ProgramPage#page @120,96 1184x525
   - sığmıyor: QPushButton#mode_auto 'OTOMATİK' 74x24 < 95x22
   - sığmıyor: QPushButton#role_op 'OPERATÖR' 74x24 < 91x22
 [acil durum] 4 sorun

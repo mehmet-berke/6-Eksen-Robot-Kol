@@ -1,6 +1,4 @@
-[kurulum rehberi] 2 sorun
-  - ekran dışı: Toast @1200,669 340x36
-  - ekran dışı: Toast @1200,713 340x36
+[kurulum rehberi] sorun yok
 [control] sorun yok
 [program] sorun yok
 [monitor] sorun yok
