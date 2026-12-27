@@ -9,9 +9,9 @@ from PySide6.QtCore import QEasingCurve
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QComboBox, QGridLayout, QHBoxLayout, QPushButton
 
-from ...config import JOINTS, data_dir
+from ...config import IO_INPUTS, JOINTS, data_dir
 from .. import icons, motion, theme
-from ..widgets import Card, label, set_css, set_role
+from ..widgets import Card, StatusLed, label, set_css, set_role
 from .base import Ctx, Page
 
 WINDOWS = ((10, "10 sn"), (30, "30 sn"))
@@ -93,7 +93,28 @@ class MonitorPage(Page):
         rl.addWidget(self.rec_lbl, 0, 4)
         rl.setColumnStretch(4, 1)
         rec.body.addLayout(rl)
-        self.root.addWidget(rec)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(theme.SPACE_1)
+        bottom.addWidget(rec, 3)
+
+        # I/O (fark analizi #11, fw0.18): dijital girişler ve fiziksel E-STOP pini, canlı
+        io = self.io_card = Card("I/O · dijital girişler")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(theme.SPACE_2)
+        self.io_leds = []
+        for i, (pin, note) in enumerate(IO_INPUTS):
+            led = StatusLed(f"DI{i + 1} · GPIO{pin}: —", small=True)
+            led.setToolTip(f"GPIO{pin}: {note}. İç pull-up yok, sensör dış pull-up/down ile bağlanır.")
+            grid.addWidget(led, i // 2, i % 2)
+            self.io_leds.append(led)
+        self.io_estop = StatusLed("E-STOP · GPIO34: —", small=True)
+        grid.addWidget(self.io_estop, (len(IO_INPUTS) + 1) // 2, 0, 1, 2)
+        io.body.addLayout(grid)
+        self.io_note = label("", "faint", wrap=True)
+        io.body.addWidget(self.io_note)
+        bottom.addWidget(io, 2)
+        self.root.addLayout(bottom)
+        self._io_key = None
 
     def _blink(self, k: float):
         self.rec_dot.set_color(motion.mix(theme.ALARM_DK, theme.ALARM, k))
@@ -122,7 +143,37 @@ class MonitorPage(Page):
                 return
             self.ctx.notify("info", f"Kayıt başladı: {os.path.basename(path)}")
 
+    def refresh_io(self, s):
+        """Girişler 5 Hz okunur; çıkış yok (kartta boş çıkış pini kalmadı)."""
+        key = (s.connected, s.has_io, s.di, s.di_count, s.estop_pin)
+        if key == self._io_key:
+            return
+        self._io_key = key
+        known = s.connected and s.has_io and s.di is not None
+        for i, (led, (pin, _)) in enumerate(zip(self.io_leds, IO_INPUTS)):
+            if known and i < s.di_count:
+                on = bool(s.di >> i & 1)
+                led.set(theme.OK_LED if on else theme.IDLE_LED, f"DI{i + 1} · GPIO{pin}: {'1 HIGH' if on else '0 LOW'}")
+            else:
+                led.set(theme.IDLE_LED, f"DI{i + 1} · GPIO{pin}: —")
+        if known and s.estop_pin is not None:
+            self.io_estop.set(theme.ALARM if s.estop_pin else theme.OK_LED,
+                              "E-STOP · GPIO34: " + ("AÇIK (basılı ya da kablo kopuk)" if s.estop_pin else "kapalı (normal)"))
+        else:
+            self.io_estop.set(theme.IDLE_LED, "E-STOP · GPIO34: profil kapalı" if known else "E-STOP · GPIO34: —")
+        if not s.connected:
+            note = "Bağlı değil."
+        elif not s.has_io:
+            note = "Bu firmware girişleri bildirmiyor: fw0.18 yükleyin (Ayarlar > Firmware yükleme)."
+        elif s.di is None:
+            note = "Girişler okunuyor…"
+        else:
+            note = ("Boştaki giriş rastgele okunur: dış pull-up (10 kΩ 3V3'e) ya da pull-down şart. "
+                    "Çıkış yok: kartta boş çıkış pini kalmadı.")
+        self.io_note.setText(note)
+
     def refresh(self, s):
+        self.refresh_io(s)
         live = s.connected and not s.tlm_stale
         for v, a in zip(self.vals, s.angles):
             v.setText(f"{a:+.2f}°" if s.connected else "—")

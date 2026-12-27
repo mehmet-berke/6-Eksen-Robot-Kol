@@ -834,6 +834,8 @@ class ControlPage(Page):
 
     def _set_home(self):
         """Ekrandaki pozu home olarak kaydet; referans yoksa aynı anda referansı da al."""
+        if not self.ctx.require_engineer("home pozunu değiştirmek"):
+            return
         s, ctl = self.ctx.store.snapshot(), self.ctx.ctl
         pose = tuple(round(a, 3) for a in s.angles)
         if s.homed and not self.ctx.confirm(
@@ -1048,7 +1050,7 @@ class ControlPage(Page):
         else:
             hint = "Bırakınca durur. Limit ve zemin koruması etkin."
         if self.driving:                        # dead-man geri bildirimi: komut aktığı görünsün
-            hint = "Sürülüyor — bırakınca durur."
+            hint = self.ctx.ctl.speed_note or "Sürülüyor — bırakınca durur."
         self._set_note(self.jog_hint, hint,
                        warn=s.connected and (s.latched or (s.enabled and (not s.homed or (xyz and sing)))))
 

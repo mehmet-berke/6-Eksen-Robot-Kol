@@ -5,7 +5,7 @@ import time
 import numpy as np
 import pytest
 from PySide6.QtCore import QPropertyAnimation, QAbstractAnimation, QEvent, QPoint, Qt
-from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtGui import QColor, QCursor, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QStackedWidget, QWidget
 
@@ -157,14 +157,15 @@ def test_step_jog_and_movej_and_ik(app, win):
     QTest.mouseClick(w.control.rows[1].plus, Qt.LeftButton)
     assert pump(app, 4, lambda: abs(s().angles[1] - 1.0) < 0.05 and s().fsm == "READY")
     w.control.spins[0].setValue(5)
-    pump(app, 0.1)
+    # Git düğmesi önceki hareket bitince bir sonraki UI karesinde açılır; CI'da kare gecikebilir.
+    assert pump(app, 2, lambda: w.control.btn_go.isEnabled())
     QTest.mouseClick(w.control.btn_go, Qt.LeftButton)
     assert pump(app, 6, lambda: abs(s().angles[0] - 5) < 0.05 and s().fsm == "READY")
     w.control.tabs.setCurrentIndex(1)
     for sp, v in zip(w.control.xyz, (200, 0, 450)):
         sp.setValue(v)
     w.control.elbow.setCurrentIndex(1)                                  # yukarı
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_ik.isEnabled())
     QTest.mouseClick(w.control.btn_ik, Qt.LeftButton)
     assert pump(app, 15, lambda: s().fsm == "READY" and
                 abs(w.ctl.model.tcp(s().angles)[2] - 450) < 1 and abs(w.ctl.model.tcp(s().angles)[0] - 200) < 1)
@@ -274,7 +275,7 @@ def test_home_at_jogged_pose_is_kept(app, win):
 
     w.ctl.move_j([10, 0, 0])
     assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 10) < 0.05)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_home.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.btn_home, Qt.LeftButton)                 # home = kaydedilen eğik poz
     assert pump(app, 6, lambda: s().fsm == "READY" and all(abs(a - b) < 0.05 for a, b in zip(s().angles, pose)))
 
@@ -291,14 +292,14 @@ def test_home_at_jogged_pose_is_kept(app, win):
     assert pump(app, 2, lambda: not s().latched and abs(s().angles[1]) < 0.01)
     w.ctl.set_enable(True)
     assert pump(app, 2, lambda: s().enabled)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.steps[2].btn.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.steps[2].btn, Qt.LeftButton)             # Kol home'da
     assert pump(app, 2, lambda: s().homed and abs(s().angles[1] - pose[1]) < 0.02)
 
     # Referans varken tek tık: yalnızca kaydeder, referansa dokunmaz
     w.ctl.move_j([5, 5, 5])
     assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 5) < 0.05)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_zero.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.btn_zero, Qt.LeftButton)
     assert all(abs(a - 5) < 0.06 for a in load_model().home) and s().homed
     w.settings._reset_home()
@@ -582,6 +583,10 @@ def test_button_glow_fades_in_and_is_removed_after_leave(app, win):
     btn = QPushButton("Dene", win)
     btn.setObjectName("primary")
     btn.show()
+    # İmleç gerçekten düğmenin üstünde olsun: yoksa işletim sistemi (Windows CI) imlecin gerçek
+    # yerine göre kendi Leave olayını gönderip yapay Enter'ın başlattığı parlamayı geri çeviriyordu.
+    QCursor.setPos(btn.mapToGlobal(btn.rect().center()))
+    pump(app, 0.1)
     QApplication.sendEvent(btn, QEvent(QEvent.Enter))
     eff = fx.ButtonGlow.effect(btn, create=False)
     assert eff is not None

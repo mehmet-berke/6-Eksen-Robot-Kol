@@ -26,8 +26,8 @@ CAL_NAME = "calibration.json"
 PREFS_NAME = "prefs.json"
 PROGRAM_DIR = "programs"
 MAX_FILE_BYTES = 4 * 1024 * 1024          # tek dosya; yedekte büyük kayıtlar yok
-# Yedeğe girmeyen tercihler: gizli (erişim anahtarı) ve bu bilgisayara özgü (pencere, port)
-PREF_EXCLUDE_PREFIXES = ("update/token", "window/", "link/")
+# Yedeğe girmeyen tercihler: gizli (erişim anahtarı, Mühendis PIN özeti) ve bu bilgisayara özgü (pencere, port)
+PREF_EXCLUDE_PREFIXES = ("update/token", "auth/", "window/", "link/")
 
 
 def backup_dir() -> str:
