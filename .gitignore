@@ -33,3 +33,6 @@ Thumbs.db
 hmi/build/
 hmi/dist/
 hmi/installer/Output/
+node_modules/
+package.json
+package-lock.json

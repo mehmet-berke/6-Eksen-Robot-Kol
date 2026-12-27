@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0f">
+<title>Robot Kol</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%230a0a0f' width='100' height='100' rx='20'/><text x='50' y='68' text-anchor='middle' font-size='50'>🤖</text></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- Toast -->
+<div class="toast"></div>
+<!-- Viewer-only overlay -->
+<div class="viewer-only" style="display:none"></div>
+
+<!-- Status bar -->
+<div class="status-bar">
+  <div class="status-dot"></div>
+  <span class="status-text">Bağlanıyor…</span>
+  <span class="wifi-badge">📡 AP</span>
+  <span class="speed-val">25%</span>
+  <span class="fsm-badge">BOOT</span>
+</div>
+
+<div class="main">
+
+<!-- 3D Digital Twin -->
+<div class="section reveal">
+  <div class="section-title">3B Dijital İkiz</div>
+  <div class="viewer-wrap">
+    <canvas id="viewer3d"></canvas>
+    <span class="viewer-label">Döndürmek için sürükle · Yakınlaştır: iki parmak</span>
+  </div>
+</div>
+
+<!-- Motor & Home -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">Sürücü</div>
+    <div class="btn-row">
+      <button class="btn primary" id="btn-motor" onclick="toggleMotor()">⚡ Motorları Aç</button>
+      <button class="btn" id="btn-home" onclick="sendHome()">🏠 Home Al</button>
+      <button class="btn danger" id="btn-clear" onclick="sendClear()">🔓 Alarm Temizle</button>
+    </div>
+  </div>
+</div>
+
+<!-- Speed -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">Hız Çarpanı</div>
+    <div class="speed-wrap">
+      <span style="color:var(--dim);font-size:12px">10%</span>
+      <input type="range" class="speed-slider" id="speed-slider" min="10" max="100" value="25" step="5">
+      <span style="color:var(--dim);font-size:12px">100%</span>
+    </div>
+  </div>
+</div>
+
+<!-- Jog Controls -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">Eklem Jog</div>
+    <div class="step-sel" style="margin-bottom:10px">
+      <span class="step-opt" data-sz="0.1">0.1°</span>
+      <span class="step-opt active" data-sz="1">1°</span>
+      <span class="step-opt" data-sz="5">5°</span>
+      <span style="flex:1"></span>
+      <span style="font-size:11px;color:var(--dim);align-self:center">Basılı tut veya tek bas</span>
+    </div>
+
+    <!-- J1 -->
+    <div class="jog-row">
+      <span class="jog-label">J1</span>
+      <button class="jog-btn" onclick="jogStepBtn(1,-1)"
+        ontouchstart="jogStart(1,-1)" ontouchend="jogStop(1,-1)"
+        onmousedown="jogStart(1,-1)" onmouseup="jogStop(1,-1)" onmouseleave="jogStop(1,-1)">↺</button>
+      <div class="jog-bar"><div class="jog-fill" id="j1-fill"></div><span class="jog-val" id="j1-val">0.0°</span></div>
+      <button class="jog-btn" onclick="jogStepBtn(1,1)"
+        ontouchstart="jogStart(1,1)" ontouchend="jogStop(1,1)"
+        onmousedown="jogStart(1,1)" onmouseup="jogStop(1,1)" onmouseleave="jogStop(1,1)">↻</button>
+    </div>
+    <!-- J2 -->
+    <div class="jog-row">
+      <span class="jog-label">J2</span>
+      <button class="jog-btn" onclick="jogStepBtn(2,-1)"
+        ontouchstart="jogStart(2,-1)" ontouchend="jogStop(2,-1)"
+        onmousedown="jogStart(2,-1)" onmouseup="jogStop(2,-1)" onmouseleave="jogStop(2,-1)">↺</button>
+      <div class="jog-bar"><div class="jog-fill" id="j2-fill"></div><span class="jog-val" id="j2-val">0.0°</span></div>
+      <button class="jog-btn" onclick="jogStepBtn(2,1)"
+        ontouchstart="jogStart(2,1)" ontouchend="jogStop(2,1)"
+        onmousedown="jogStart(2,1)" onmouseup="jogStop(2,1)" onmouseleave="jogStop(2,1)">↻</button>
+    </div>
+    <!-- J3 -->
+    <div class="jog-row">
+      <span class="jog-label">J3</span>
+      <button class="jog-btn" onclick="jogStepBtn(3,-1)"
+        ontouchstart="jogStart(3,-1)" ontouchend="jogStop(3,-1)"
+        onmousedown="jogStart(3,-1)" onmouseup="jogStop(3,-1)" onmouseleave="jogStop(3,-1)">↺</button>
+      <div class="jog-bar"><div class="jog-fill" id="j3-fill"></div><span class="jog-val" id="j3-val">0.0°</span></div>
+      <button class="jog-btn" onclick="jogStepBtn(3,1)"
+        ontouchstart="jogStart(3,1)" ontouchend="jogStop(3,1)"
+        onmousedown="jogStart(3,1)" onmouseup="jogStop(3,1)" onmouseleave="jogStop(3,1)">↻</button>
+    </div>
+  </div>
+</div>
+
+<!-- J4 Bilek -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">J4 Bilek</div>
+    <div class="jog-row">
+      <span class="jog-label">J4</span>
+      <button class="jog-btn" onclick="jogStepBtn(4,-1)"
+        ontouchstart="jogStart(4,-1)" ontouchend="jogStop(4,-1)"
+        onmousedown="jogStart(4,-1)" onmouseup="jogStop(4,-1)" onmouseleave="jogStop(4,-1)">↺</button>
+      <div class="jog-bar"><span class="jog-val" id="j4-val">0.0°</span></div>
+      <button class="jog-btn" onclick="jogStepBtn(4,1)"
+        ontouchstart="jogStart(4,1)" ontouchend="jogStop(4,1)"
+        onmousedown="jogStart(4,1)" onmouseup="jogStop(4,1)" onmouseleave="jogStop(4,1)">↻</button>
+    </div>
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn" onclick="wsSend('J4 0')">J4 0°</button>
+      <button class="btn" onclick="wsSend('J4OFF')">Bırak</button>
+    </div>
+  </div>
+</div>
+
+<!-- Gripper -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">Gripper <span id="grip-val" style="color:var(--accent);float:right">0%</span></div>
+    <div class="grip-btns">
+      <button class="grip-btn" onclick="sendGrip('GRIP 100')">Aç</button>
+      <button class="grip-btn" id="grip-hold"
+        ontouchstart="gripHoldStart()" ontouchend="gripHoldStop()"
+        onmousedown="gripHoldStart()" onmouseup="gripHoldStop()" onmouseleave="gripHoldStop()">Tut</button>
+      <button class="grip-btn" onclick="sendGrip('GRIP 0')">Kapat</button>
+      <button class="grip-btn" onclick="sendGrip('GRIPOFF')">Bırak</button>
+    </div>
+  </div>
+</div>
+
+<!-- MoveJ -->
+<div class="section reveal">
+  <div class="card">
+    <div class="card-title">MoveJ Hedef</div>
+    <div class="movej-grid">
+      <span class="movej-label">J1</span><input class="movej-input" id="mj-j1" type="number" value="0" step="1">
+      <span class="movej-label">J2</span><input class="movej-input" id="mj-j2" type="number" value="0" step="1">
+      <span class="movej-label">J3</span><input class="movej-input" id="mj-j3" type="number" value="0" step="1">
+    </div>
+    <button class="btn primary" style="width:100%;margin-top:10px" onclick="sendMoveJ()">MoveJ Gönder</button>
+  </div>
+</div>
+
+<div class="bottom-pad"></div>
+</div>
+
+<!-- E-STOP -->
+<button class="estop-btn">E-STOP</button>
+
+<script src="/gl3d.js"></script>
+<script src="/app.js"></script>
+<script>
+// Gripper hold (dead-man)
+let gripHoldTimer = null;
+function gripHoldStart() {
+  if (S.viewerOnly) return;
+  const send = () => {
+    wsSend('GRIP ' + Math.max(0, Math.round(S.grip) - 2) + ' 30');
+    gripHoldTimer = setTimeout(send, 75);
+  };
+  send();
+}
+function gripHoldStop() {
+  clearTimeout(gripHoldTimer);
+  wsSend('GRIPHOLD');
+}
+
+// Init 3D
+document.addEventListener('DOMContentLoaded', () => {
+  const c = document.getElementById('viewer3d');
+  if (c) GL3D.init(c);
+});
+
+// PWA install
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

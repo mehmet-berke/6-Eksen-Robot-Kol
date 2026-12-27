@@ -6,8 +6,12 @@
 #include <FastAccelStepper.h>
 #include <Preferences.h>
 #include "config.h"
+#include "output.h"
 #include "gripper.h"
 #include "j4.h"
+#if WIFI_ENABLED
+#include "wifi_transport.h"
+#endif
 
 // MOVING = MOVEJ sürüyor, JOGGING = jog veya jog sonrası yavaşlama
 enum State : uint8_t { ST_NEEDS_HOME, ST_READY, ST_MOVING, ST_JOGGING, ST_FAULT_COMM, ST_FAULT_DRV, ST_ESTOP };
@@ -22,7 +26,7 @@ static bool motorsEnabled = false;
 static bool moveActive = false;     // MOVEJ sürüyor
 static uint8_t speedPct = 100;
 static uint32_t lastHbMs = 0;
-static bool hbSeen = false;
+bool hbSeen = false;
 static uint32_t tlmPeriodMs = 0;
 static uint32_t lastTlmMs = 0;
 
@@ -266,7 +270,7 @@ static void stopAll(bool hard) {
 static void loseReference(const char* why) {
   if (!homed) return;
   homed = false;
-  Serial.printf("WARN HOME_LOST %s\n", why);
+  outPrintf("WARN HOME_LOST %s\n", why);
 }
 
 // ---------------- Güç kesintisi sonrası güvenli başlatma ----------------
@@ -346,7 +350,7 @@ static void triggerEstop(const char* why) {
   stopAll(true);                 // P0: anında dur (tork tutulur)
   state = ST_ESTOP;
   if (homed) savePose(false);            // rampasız duruş: saklı poz güvenilmez
-  Serial.printf("ALARM ESTOP %s\n", why);
+  outPrintf("ALARM ESTOP %s\n", why);
   if (wasRunning) loseReference("ESTOP");   // rampasız duruşta adım kaçabilir
 }
 
@@ -357,20 +361,20 @@ static void triggerHwEstop() {
   loseReference("HW_ESTOP");
   setEnable(false);
   state = ST_ESTOP;
-  Serial.println("ALARM ESTOP HW");
+  outPrintln("ALARM ESTOP HW");
 }
 
 static void triggerCommFault() {
   stopAll(false);                // kontrollü duruş, tork tutulur
   state = ST_FAULT_COMM;
-  Serial.println("ALARM FAULT_COMM_TIMEOUT");
+  outPrintln("ALARM FAULT_COMM_TIMEOUT");
 }
 
 // Sürücü/motor arızası ve adım kaybı: kontrollü duruş, kilitli alarm, referans silinir.
 static void triggerFault(const char* code, int joint) {
   stopAll(false);
   state = ST_FAULT_DRV;
-  Serial.printf("ALARM %s J%d\n", code, joint + 1);
+  outPrintf("ALARM %s J%d\n", code, joint + 1);
   loseReference(code);
 }
 
@@ -395,7 +399,7 @@ static void setJog(int j, float v, uint32_t ttl, uint32_t now, float accScale = 
     float rem = v > 0 ? MAX_DEG[j] - stepDeg(j) : stepDeg(j) - MIN_DEG[j];
     if (rem < LIMIT_SLOW_DEG[j]) {
       slow = max(LIMIT_SLOW_MIN, rem / LIMIT_SLOW_DEG[j]);
-      if (!limitWarned[j]) { limitWarned[j] = true; Serial.printf("WARN LIMIT_NEAR J%d\n", j + 1); }
+      if (!limitWarned[j]) { limitWarned[j] = true; outPrintf("WARN LIMIT_NEAR J%d\n", j + 1); }
     } else limitWarned[j] = false;
   }
   // İvme hız çarpanıyla küçülmez: düşük hızda bırakınca kısa mesafede durur (%25'te ~1°, fw0.13'te ~0.5°)
@@ -462,7 +466,7 @@ static void diagService(uint32_t now) {
     diagSeen[i] = false;
     setEnable(false);                                 // sürücü arızası: enerjiyi kes
     state = ST_FAULT_DRV;
-    Serial.printf("ALARM DRIVER_FAULT J%d\n", i + 1);
+    outPrintf("ALARM DRIVER_FAULT J%d\n", i + 1);
     return;
   }
 }
@@ -478,13 +482,13 @@ static void poseService(uint32_t now) {
 }
 
 static void reportLast() {
-  Serial.printf("LAST %d %.2f %.2f %.2f homed=%d\n", lastClean ? 1 : 0,
-                lastPose[0], lastPose[1], lastPose[2], lastHomed);
+  outPrintf("LAST %d %.2f %.2f %.2f homed=%d\n", lastClean ? 1 : 0,
+            lastPose[0], lastPose[1], lastPose[2], lastHomed);
 }
 
 // ---------------- Komutlar ----------------
 static void reply(bool ok, const char* msg = "") {
-  Serial.printf("%s %s\n", ok ? "OK" : "ERR", msg);
+  outPrintf("%s %s\n", ok ? "OK" : "ERR", msg);
 }
 
 static void doMoveJ(float* a, int n) {
@@ -627,7 +631,7 @@ static void trajService() {
   }
 }
 
-static void handleLine(char* line) {
+void handleLine(char* line) {
   uint32_t now = millis();
   char* cmd = strtok(line, " \t\r");
   if (!cmd) return;
@@ -658,7 +662,7 @@ static void handleLine(char* line) {
     reply(true, "CLEAR"); return;
   }
   if (!strcmp(cmd, "STAT")) {
-    Serial.printf("STAT %s homed=%d en=%d speed=%u\n", STATE_NAME[state], homed, motorsEnabled, speedPct);
+    outPrintf("STAT %s homed=%d en=%d speed=%u\n", STATE_NAME[state], homed, motorsEnabled, speedPct);
     return;
   }
   if (!strcmp(cmd, "TLM") && n >= 1) { tlmPeriodMs = (uint32_t)max(0.0f, arg[0]); reply(true, "TLM"); return; }
@@ -762,6 +766,11 @@ static void handleLine(char* line) {
     if (arg[0] < wr[i].mn || arg[0] > wr[i].mx) { reply(false, "SOFT_LIMIT"); return; }
     wrSet(i, arg[0], n == 2 ? arg[1] : J4_MAX_VEL_DEG_S); reply(true, cmd); return;
   }
+#if WIFI_ENABLED
+  if (!strcmp(cmd, "WIFISTAT")) { wifiStat(); return; }
+  if (!strcmp(cmd, "WIFISET")) { wifiSet(line); return; }
+  if (!strcmp(cmd, "WIFIAP")) { wifiSetAP(line); return; }
+#endif
   reply(false, "UNKNOWN");
 }
 
@@ -786,12 +795,12 @@ static void readSerial() {
 static void telemetry(uint32_t now) {
   if (!tlmPeriodMs || now - lastTlmMs < tlmPeriodMs) return;
   lastTlmMs = now;
-  Serial.printf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u", (unsigned long)now, STATE_NAME[state],
-                stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
-  if (GRIPPER_ENABLED) Serial.printf(",%ld,%c", gripOn ? (long)lroundf(gripPos) : -1L, gripState());
-  else if (J4_ENABLED) Serial.printf(",-1,N");
-  for (int i = 0; i < WRIST_SERVOS; i++) Serial.printf(",%.1f,%c", wr[i].on ? wr[i].pos : 0.0f, wrState(i));
-  Serial.printf("\n");
+  outPrintf("T,%lu,%s,%.2f,%.2f,%.2f,%d,%d,%u", (unsigned long)now, STATE_NAME[state],
+            stepDeg(0), stepDeg(1), stepDeg(2), motorsEnabled, homed, speedPct);
+  if (GRIPPER_ENABLED) outPrintf(",%ld,%c", gripOn ? (long)lroundf(gripPos) : -1L, gripState());
+  else if (J4_ENABLED) outPrintf(",-1,N");
+  for (int i = 0; i < WRIST_SERVOS; i++) outPrintf(",%.1f,%c", wr[i].on ? wr[i].pos : 0.0f, wrState(i));
+  outPrintf("\n");
 }
 
 void setup() {
@@ -811,7 +820,7 @@ void setup() {
   for (int i = 0; i < 3; i++) {
     st[i] = engine.stepperConnectToPin(STEP_PIN[i]);
     if (!st[i]) {                                                        // sürücüler kapalı kalır
-      for (;;) { Serial.printf("ALARM STEPPER_INIT J%d\n", i + 1); delay(1000); }
+      for (;;) { outPrintf("ALARM STEPPER_INIT J%d\n", i + 1); delay(1000); }
     }
     st[i]->setDirectionPin(DIR_PIN[i], !DIR_INVERT[i]);
     st[i]->setAutoEnable(false);                                         // EN pini elle yönetilir
@@ -831,7 +840,11 @@ void setup() {
   savedClean = lastClean;
   savedHomed = lastHomed;
 
-  Serial.println("BOOT robot-kol fw0.17" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
+#if WIFI_ENABLED
+  wifiSetup(nvs);
+#endif
+
+  outPrintln("BOOT robot-kol fw0.17" BOOT_TAG GRIP_TAG J4_TAG J56_TAG " NEEDS_HOME (EN 1, JOG ile homing, sonra ZERO)");
   reportLast();
 }
 
@@ -864,4 +877,8 @@ void loop() {
   moveService(now);
   poseService(now);
   telemetry(now);
+#if WIFI_ENABLED
+  wifiLoop();
+  wsHeartbeatService(now);
+#endif
 }
