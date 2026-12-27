@@ -275,7 +275,7 @@ def test_home_at_jogged_pose_is_kept(app, win):
 
     w.ctl.move_j([10, 0, 0])
     assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 10) < 0.05)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_home.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.btn_home, Qt.LeftButton)                 # home = kaydedilen eğik poz
     assert pump(app, 6, lambda: s().fsm == "READY" and all(abs(a - b) < 0.05 for a, b in zip(s().angles, pose)))
 
@@ -292,14 +292,14 @@ def test_home_at_jogged_pose_is_kept(app, win):
     assert pump(app, 2, lambda: not s().latched and abs(s().angles[1]) < 0.01)
     w.ctl.set_enable(True)
     assert pump(app, 2, lambda: s().enabled)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.steps[2].btn.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.steps[2].btn, Qt.LeftButton)             # Kol home'da
     assert pump(app, 2, lambda: s().homed and abs(s().angles[1] - pose[1]) < 0.02)
 
     # Referans varken tek tık: yalnızca kaydeder, referansa dokunmaz
     w.ctl.move_j([5, 5, 5])
     assert pump(app, 6, lambda: s().fsm == "READY" and abs(s().angles[0] - 5) < 0.05)
-    pump(app, 0.1)
+    assert pump(app, 2, lambda: w.control.btn_zero.isEnabled())       # düğme bir sonraki karede açılır
     QTest.mouseClick(w.control.btn_zero, Qt.LeftButton)
     assert all(abs(a - 5) < 0.06 for a in load_model().home) and s().homed
     w.settings._reset_home()
